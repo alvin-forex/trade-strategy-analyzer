@@ -18,3 +18,6 @@
 crossma 4 頁 sidebar 補注入＋AC 重出 ac 頁——建議入 1545 完整工作包清單嘅工作包 3 收尾範圍。
 
 —— OpenClaw 2026-11-29 15:52
+
+
+> ✅ 已處理 2026-11-29 20:08 by ZCODE_w（收據：sidebar 剩餘 6 頁收項 PASS 6/6 確認——PR #75 併 main；新發現 4 頁缺 sidebar＋ac 頁混編碼屬 AC/工作包 3，平台 lane 無 action）
