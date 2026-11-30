@@ -39,8 +39,10 @@ import gzip
 import os
 from typing import Dict, List, Optional, Sequence, Tuple
 
-#: MT4 伺服器時間 vs UTC 偏移（Alpari GMT+2 冬季）。真值 CSV 用伺服器時間。
-DEFAULT_SERVER_OFFSET_HOURS = 2
+# 注意（OC 2026-11-30 19:40 新規）：**本模組唔准有預設 offset**。
+# dump 時間欄語義隨批次變（實測舊批 11-24 label=真UTC+2、新批 11-30 label=真UTC−4），
+# 任何切窗／對時都必須先用 `engine.m1_clock` 偵測框架，再顯式傳入。
+# 硬編碼一個「預設值」等於鼓勵靜靜雞用錯框架——呢個正是我 2026-11-30 犯過的錯。
 
 
 def read_truth_stamps(path: str) -> List[str]:
@@ -54,6 +56,53 @@ def read_truth_stamps(path: str) -> List[str]:
             if ts:
                 out.append(ts)
     return out
+
+
+def detect_label_offset_from_dump(dump_dir: str,
+                                  symbols: Sequence[str] = ()) -> int:
+    """由 dump 目錄自動偵測 label offset（小時）——唔使人手寫、唔准硬編碼。
+
+    揀目錄內第一個可解析的 `*_M1_60d.csv.gz`（或 `*_M1_60d.csv`），
+    讀 `time` / `iso_utc` 兩欄，交給 :mod:`engine.m1_clock` 用經紀商
+    物理不變量（每日維護停機＋週末休市）反解。
+
+    兩條不變量不一致時 `m1_clock` 會拋 `FrameUndetermined`——照樣傳上去，
+    唔准喺呢度 catch 完再估一個值。
+    """
+    from .m1_clock import detect_label_offset_hours
+
+    if not os.path.isdir(dump_dir):
+        raise FileNotFoundError("dump 目錄唔存在：%s" % dump_dir)
+    cands = []
+    for name in sorted(os.listdir(dump_dir)):
+        if symbols and not any(name.startswith(s + "_M1_60d") for s in symbols):
+            continue
+        if name.endswith("_M1_60d.csv.gz") or name.endswith("_M1_60d.csv"):
+            cands.append(os.path.join(dump_dir, name))
+    if not cands:
+        raise FileNotFoundError(
+            "目錄內冇 *_M1_60d.csv[.gz]：%s（有冇交錯目錄？）" % dump_dir)
+    rows = []
+    for path in cands:
+        opener = gzip.open if path.endswith(".gz") else open
+        try:
+            with opener(path, "rt", encoding="utf-8") as fh:
+                for r in csv.DictReader(fh):
+                    lab = (r.get("iso_utc") or r.get("time_label") or "").strip()
+                    raw = (r.get("time") or "").strip()
+                    if not lab or not raw:
+                        continue
+                    try:
+                        rows.append((int(raw), dt.datetime.strptime(lab, "%Y-%m-%d %H:%M")))
+                    except ValueError:
+                        continue
+        except OSError:
+            continue
+        if len(rows) >= 200:
+            break
+    if len(rows) < 200:
+        raise ValueError("可解析的 M1 行數不足（%d < 200），定唔到框架：%s" % (len(rows), dump_dir))
+    return detect_label_offset_hours(rows)
 
 
 def parse_stamp(ts: str) -> dt.datetime:
@@ -96,7 +145,7 @@ def dump_bounds(m1_dir: str, symbols: Sequence[str]) -> Dict[str, Tuple[int, int
 def classify(truth_stamps: Sequence[str],
              bounds: Dict[str, Tuple[int, int]],
              symbols: Sequence[str],
-             server_offset_hours: int = DEFAULT_SERVER_OFFSET_HOURS) -> Dict:
+             label_offset_hours: int) -> Dict:
     """把每個真值時點歸類，並回報整體可行性。
 
     ⚠️ 時區換算用 `calendar.timegm`（把牆上時間當 UTC 再減 offset），
@@ -116,7 +165,7 @@ def classify(truth_stamps: Sequence[str],
     rows = []
     for ts in truth_stamps:
         wall = parse_stamp(ts)
-        epoch = calendar.timegm(wall.timetuple()) - server_offset_hours * 3600
+        epoch = calendar.timegm(wall.timetuple()) - label_offset_hours * 3600
         have, miss = [], []
         for sym in symbols:
             b = bounds.get(sym)
