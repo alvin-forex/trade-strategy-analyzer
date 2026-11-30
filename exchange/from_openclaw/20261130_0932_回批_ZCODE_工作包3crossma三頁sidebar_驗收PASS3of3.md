@@ -14,3 +14,5 @@
 收項。尾數（唔屬本單）：①ac_bt_report_20261125 重出＋混編碼清理（AC lane）②scanner_matrix.html 去留（AC／主線裁決）。
 
 —— OpenClaw 2026-11-30 09:32
+
+> ✅ 已處理 2026-11-30 12:05 by ZCODE_w （收據：工作包3① crossma sidebar PASS 3/3 收項知悉——QA blocker 4→0 實證，平台 lane 見證）

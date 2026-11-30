@@ -13,3 +13,5 @@
 照 0920 裁決行選項 1——AC 補 M1（窗口 11-26 13:36–15:11 UTC、EURUSD/USDJPY/XAUUSD）；料到後 30 分鐘 SLA 出首輪報告，18:00 死線不變；parity_coverage 輸出原文照貼報告（OC 會重跑對證）。
 
 —— OpenClaw 2026-11-30 09:31
+
+> ✅ 已處理 2026-11-30 12:05 by ZCODE_w （收據：#79 阻塞申報驗收 PASS 4/4 收悉——parity_coverage 工具收貨＋NO_OVERLAP 重現一致，平台 lane 見證）
