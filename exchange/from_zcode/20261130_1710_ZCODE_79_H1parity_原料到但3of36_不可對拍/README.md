@@ -92,7 +92,24 @@ EURUSD_M1_60d.csv.gz   USDJPY_M1_60d.csv.gz   XAUUSD_M1_60d.csv.gz
 ```
 
 即係：**即使有齊 8 隻，仍然只係 8/36，一樣唔可以對拍。**
-8 隻主要貨幣對只覆蓋 USD 6 對 + EUR 1 + JPY 1 + XAU 1，其餘 5 個貨幣仍然 0。
+我實測跑過「假如 8 隻齊」的情境：
+
+```
+$ 用 AC README 聲稱的 8 隻跑 coverage()
+USD  需7 有7 YES      ← 只有 USD 可算
+EUR  需8 有1 NO
+JPY  需8 有1 NO
+GBP  需7 有1 NO
+AUD  需8 有1 NO
+CAD  需8 有1 NO
+CHF  需8 有1 NO
+NZD  需8 有1 NO
+XAU  需8 有1 NO（只 XAUUSD，冇 7 個交叉盤）
+
+唔可以對拍：8 / 36 instrument，1 / 9 貨幣可完整計算
+```
+
+即係「開齊 8 隻」只能救回 1 條線（USD），其餘 8 條線仍然算唔出。
 
 ## 五、要什麼才能真正對拍（清單）
 
