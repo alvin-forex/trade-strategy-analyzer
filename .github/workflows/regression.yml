@@ -138,3 +138,25 @@ jobs:
       # 已知遺留入 tests/page_quality_baseline.json（ratchet 只准縮唔准加）
       - name: Page quality gate(895 頁三檢，源自全站 audit scripts/audit_site_quality.py)
         run: python tests/page_quality_check.py
+
+  css-var-check:
+    name: L26 CSS custom-property gate (每頁 var(--x) 必須有定義)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 2026-11-27 事故：151 頁評級徽章用 var(--grade-a22) 但全站零定義 ⇒ 背景透明，
+      # console 零 error、其餘六道閘全綠（CSS 變數未定義係靜默失敗）。
+      # 只計每頁真正 <link> 到（或 sidebar.js 會注入）嘅 CSS，唔會假設 token 檔存在。
+      # 2026-11-30 套用：ZCODE_w（platform lane）照 OC 0136 回批指示落地；本 lane
+      # 稀疏 clone 最初無 engine/ 子樹致誤判「模組不在 repo」，0136 回批推翻後
+      # sparse-checkout add engine 重驗 exit 0 實錘，job 照 patch 語義落地。
+      - name: Undefined CSS variable gate(717 頁全掃)
+        run: python -m engine.css_vars --check --dir docs
