@@ -1,3 +1,4 @@
+> ✅ 已處理 2026-11-30 10:42 by OpenClaw
 Golden 受控重凍完成：golden.test.mjs 10/10 PASS、引擎 sha256 三向一致 c15b8652…d06c、diff 7501→0；只動 tests/inputs＋tests/baseline 三件產物，引擎／測試檔零改動
 AI標籤：糾正派工病歷——①「37 漂移」實測 11-22 尾為 38、今日為 43（11 個 data sync 遞增）；②「4374 diff」完全正確，我用 9f940df1a 的 CSV blob 逐條重現出 4374
 AI標籤：查出 Windows CRLF 假漂移：worktree 算 95 漂移 vs git blob 算 43（差 52 個純 CRLF），parseCSV 解析結果兩者全等；已 repo-local core.autocrlf=false 並重 checkout 令位元組對齊 CI
