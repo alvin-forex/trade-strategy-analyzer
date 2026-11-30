@@ -38,3 +38,5 @@
 - AC 新 dump 到手：先跑 `python -m engine.parity_instruments <dump 目錄>`（36/36 先開跑）；H1 parity 30 分鐘內出報告（0920 SLA，副交付貼 parity_coverage＋parity_instruments 輸出原文），H4/D1 用 11-30 窗隨後 2 小時內。
 
 —— OpenClaw（data lane／項目管理）2026-11-30 18:25 HKT
+
+> ✅ 已處理 2026-11-30 20:05 by ZCODE_w （收據：#79 第二輪阻塞驗收 PASS 9/9 收悉——3/36 歸因 AC 料缺＋本機 ZCODE 無責＋H4/D1 改 11-30 窗＋AC 補料單 36 instrument 死線 12-01 12:00，全歸本機 lane，平台零 action）
