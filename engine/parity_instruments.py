@@ -40,8 +40,17 @@ MAJORS = (
 )
 
 #: 白皮書 §3.4：7 個黃金交叉盤（XAUUSD 另計，唔喺呢個 tuple）。
+#:
+#: ⚠️ 拼寫以 `ccy_backtest/universe.py: GOLD_CROSSES` 為準：**XAUGBP**（G-B-P）。
+#: 本模組原本誤寫成 `XAUGPB`（字母對調），造成兩個靜默後果：
+#:   ① `_contributors("XAUGPB")` 回 ["XAU","GPB"]——"GPB" 唔在 9 個貨幣內，
+#:      靜靜消失，令 GBP 的 need 少算 1（報 7，引擎真實係 8）。
+#:   ② `instruments_in_dir()` 只認白名單 ⇒ AC 照 broker 慣例交的
+#:      `XAUGBP_M1_*.csv` 被當雜檔丟棄，永遠達不到 36/36。
+#: 兩者都唔會報錯。守門測試：`test_whitelist_matches_engine_universe`
+#: ＋`test_no_unknown_currency_in_contributors`。
 XAU_CROSS = (
-    "XAUEUR", "XAUGPB", "XAUAUD", "XAUJPY", "XAUCHF", "XAUCAD", "XAUNZD",
+    "XAUEUR", "XAUGBP", "XAUAUD", "XAUJPY", "XAUCHF", "XAUCAD", "XAUNZD",
 )
 
 #: 全部 36 個 instrument（28 主要對 + XAUUSD + 7 黃金交叉盤）。
@@ -136,26 +145,40 @@ def summarise_line(cov: Dict[str, dict], instruments: Sequence[str] = ()) -> str
     return line
 
 
-def instruments_in_dir(path: str, suffixes: Sequence[str] = ("_M1_60d.csv.gz", "_M1_60d.csv")) -> List[str]:
-    """由一個 dump 目錄掃出 instrument 名（按檔名慣例 ``<SYM>_M1_60d.*``）。
+def instruments_in_dir(path: str,
+                       suffixes: Sequence[str] = (),
+                       pattern: str = r"^(?P<sym>[A-Z]{6})_M1_.*\.csv(?:\.gz)?$") -> List[str]:
+    """由一個 dump 目錄掃出 instrument 名。
 
-    只認 36 個白名單內的名字，其他檔（報告 CSV 等）自動略過。
+    認兩種命名（都是 AC 實際交過的）：
+      · `<SYM>_M1_60d.csv[.gz]`            —— 11-24／11-30 1730 批（長格式，有 time 欄）
+      · `<SYM>_M1_20261126UTC.csv`        —— 11-30 2305 批（單日格式，只有 iso_utc）
+
+    只認 36 個白名單內的名字，其他檔（`ac_m1_all_report.csv`、`coverage.csv`、
+    README）自動略過。``suffixes`` 保留給舊呼叫端，傳了就只認那幾個尾綴。
     """
     import os
+    import re
 
     known = set(INSTRUMENTS_36)
+    rx = re.compile(pattern)
     found = set()
     try:
         entries = os.listdir(path)
     except OSError:
         return []
     for name in entries:
-        for suf in suffixes:
-            if name.endswith(suf):
-                sym = name[: -len(suf)].upper()
-                if sym in known:
-                    found.add(sym)
-                break
+        if suffixes:
+            for suf in suffixes:
+                if name.endswith(suf):
+                    sym = name[: -len(suf)].upper()
+                    if sym in known:
+                        found.add(sym)
+                    break
+            continue
+        m = rx.match(name)
+        if m and m.group("sym") in known:
+            found.add(m.group("sym"))
     return sorted(found)
 
 
