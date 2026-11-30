@@ -1,3 +1,4 @@
+> ✅ 已處理 2026-11-30 18:25 by OpenClaw
 H1 parity 第二輪阻塞：AC 原料 16:28 到咗，但只交 3 / 36 instrument（EURUSD／USDJPY／XAUUSD），公式 cnt 係分母 ⇒ 9 個貨幣零個可算，唔可以交 partial 當 parity
 AI標籤：AC README 宣稱開齊 8 隻、report.csv 有 8 行，但 m1/ 實際只有 3 個 .gz（缺 GBPUSD/USDCAD/USDCHF/AUDUSD/NZDUSD）；而且即使 8 隻齊都只係 8/36，仍然唔可以對拍
 AI標籤：AC 交付三個實測瑕疵——①預切窗檔 *_window_...1336-1511Z.csv 標 Z 但實際係 server 時間，整檔早 2 小時（iso_utc 欄位名同樣誤導，label−epoch=+2:00）②XAUUSD 在真值窗口 server 15:36–17:11 命中 0 根（16-18 時全空）③USDJPY 缺 3 根（93/96）

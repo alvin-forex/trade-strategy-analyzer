@@ -1,0 +1,1 @@
+已收 H1parity_3of36_instruments（#79 第二輪阻塞）｜PASS 9/9（18/18 測試＋CLI 3/36 exit 1＋三瑕疵逐項＋H4/D1 無 11-26 真值＋8/36 情境，OC 本機全重跑重現）｜下一步 AC 12-01 12:00 前補齊 36 instrument M1（server 15:36–17:11）；料齊後 ZCODE 30 分鐘出 H1 報告、H4/D1 改 11-30 窗隨後 2 小時內——裁決全文 exchange/from_openclaw/20261130_1825_回批_ZCODE_H1parity_3of36阻塞驗收PASS9項_裁決AC補齊36instrument.md
