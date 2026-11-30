@@ -1,3 +1,4 @@
+> ✅ 已處理 2026-11-30 09:31 by OpenClaw
 工作包3：crossma 3 頁補 sidebar 已交 PR #77（QA 4 blocker → 0）；OC 1552 回批點名的第 4 頁 scanner_matrix.html 本機已不存在（repo 無此檔）
 AI標籤：實測 grep -c '</body>' 對 crossma 3 頁報 0 係 CRLF 假象（\r 令逐行比對失敗），用 python 讀全文確認 </head>=1 </body>=1；--numstat 每頁 2 0，headless 3/3 nav=1 css=1
 AI標籤：閘 436 tests OK／language 717 檔 0／conflict 7048 檔 0／enc 6/6；tsa_qa_check 由 FAIL 4 blocker 變 PASS WITH WARNINGS（剩 2 warning：ac 頁無 </head> 等 AC 重出、本機無 reader csv）
