@@ -277,3 +277,96 @@ class FullUniverseSizeTests(unittest.TestCase):
                           symbols=("EURUSD", "USDJPY", "XAUUSD"))
         self.assertEqual(meta["coverage"], "partial 3/33")
         self.assertEqual(len(meta["missing_instruments"]), 30)
+
+
+class SingleDayIsoFormatTests(unittest.TestCase):
+    """⚠️ 2026-12-01 03:0x 揭發：`load_m1_dir` 只認 `<SYM>_M1_60d.csv.gz`，
+    而 OC 01:10 派 AC 的原料單寫「格式照 2305 慣例」——`<SYM>_M1_YYYYMMDDUTC.csv`，
+    欄位只有 `iso_utc,open,high,low,close,volume`（**冇 `time` 欄**）。
+
+    實測後果（main 上 e07a14 前）：
+        load_m1_dir(ac33 目錄, ('EURUSD',)) → {}      ← 完全讀唔到
+    33 隻多日料到手都會出「空」，30 分鐘承諾變成無限期除錯。
+    呢組測試鎖住兩種格式都要讀得到。
+    """
+
+    def _write_single_day(self, d: str, sym: str, start_utc: str, n: int = 300) -> str:
+        """造 2305 格式：只有 iso_utc 欄，無 time 欄。"""
+        base = dt.datetime.strptime(start_utc, "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
+        rows = ["iso_utc,open,high,low,close,volume"]
+        for i in range(n):
+            t = base + dt.timedelta(minutes=i)
+            b = 1.10 + 0.0002 * (i % 40)
+            rows.append(f"{t:%Y-%m-%d %H:%M},{b:.5f},{b + 0.0003:.5f},"
+                        f"{b - 0.0003:.5f},{b + 0.0001:.5f},{10 + i % 7}")
+        path = os.path.join(d, f"{sym}_M1_20261126UTC.csv")
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(rows) + "\n")
+        return path
+
+    def test_loads_single_day_iso_only_file(self):
+        """2305 格式（只有 iso_utc）必須讀得到，唔可以靜靜回空。"""
+        d = tempfile.mkdtemp()
+        self._write_single_day(d, "EURUSD", "2026-11-26 00:00")
+        data = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=0)
+        self.assertIn("EURUSD", data, "load_m1_dir 讀唔到單日 iso 格式")
+        self.assertEqual(len(data["EURUSD"]), 300)
+
+    def test_single_day_iso_epoch_is_exact_and_sorted(self):
+        """iso_utc 解析出的 epoch 必須精確，且按時間升序。"""
+        d = tempfile.mkdtemp()
+        self._write_single_day(d, "EURUSD", "2026-11-26 00:00", n=10)
+        rows = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=0)["EURUSD"]
+        self.assertEqual(rows[0][0], int(dt.datetime(2026, 11, 26, 0, 0, tzinfo=UTC).timestamp()))
+        self.assertEqual([r[0] for r in rows], sorted(r[0] for r in rows))
+        self.assertEqual(rows[1][0] - rows[0][0], 60)
+
+    def test_epoch_offset_applies_to_iso_format(self):
+        """iso_utc 亦係「真UTC + offset」（實測 2305 批 iso = 真UTC − 4）。"""
+        d = tempfile.mkdtemp()
+        self._write_single_day(d, "EURUSD", "2026-11-26 00:00", n=5)
+        zero = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=0)["EURUSD"][0][0]
+        shift4 = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=-4)["EURUSD"][0][0]
+        self.assertEqual(shift4 - zero, 4 * 3600)
+
+    def test_ignores_non_m1_files(self):
+        """coverage.csv／ac_m1_all_report.csv 唔可以當 instrument。"""
+        d = tempfile.mkdtemp()
+        self._write_single_day(d, "EURUSD", "2026-11-26 00:00", n=5)
+        for name in ("coverage.csv", "ac_m1_all_report.csv"):
+            open(os.path.join(d, name), "w").close()
+        self.assertEqual(list(load_m1_dir(d, ["EURUSD", "XAUUSD"], epoch_offset_hours=0)), ["EURUSD"])
+
+    def test_missing_symbol_is_skipped_not_fatal(self):
+        """caller 決定邊個 symbol 必需；缺席者靜靜略過（現有語義不變）。"""
+        d = tempfile.mkdtemp()
+        self._write_single_day(d, "EURUSD", "2026-11-26 00:00", n=5)
+        self.assertEqual(list(load_m1_dir(d, ["EURUSD", "GBPUSD"], epoch_offset_hours=0)),
+                         ["EURUSD"])
+
+    def test_iso_only_dump_is_detectable_by_m1_clock(self):
+        """單日 iso 格式亦要能反解框架 —— 否則 AC 交貨當日就卡在第一步。
+
+        m1_clock 需要 (time 欄 epoch, label)；iso-only 檔冇 time 欄，
+        所以要用「iso 當 label、由 iso 自身換算 epoch」。這條測試確認
+        detect_epoch_offset_from_dump 唔會因為缺 time 欄而爆。
+        """
+        d = tempfile.mkdtemp()
+        # 造 5 日、帶維護缺口（每日 21:54–22:15 真UTC 無 bar）
+        rows = ["iso_utc,open,high,low,close,volume"]
+        base = dt.datetime(2026, 11, 20, 0, 0, tzinfo=UTC)
+        for m in range(5 * 24 * 60):
+            real = base + dt.timedelta(minutes=m)
+            if 21 * 60 + 54 <= real.hour * 60 + real.minute < 22 * 60 + 15:
+                continue
+            if real.weekday() in (5, 6):
+                continue
+            lab = real - dt.timedelta(hours=4)      # label = 真UTC − 4
+            b = 1.10 + 0.0002 * (m % 40)
+            rows.append(f"{lab:%Y-%m-%d %H:%M},{b:.5f},{b + 0.0003:.5f},"
+                        f"{b - 0.0003:.5f},{b + 0.0001:.5f},10")
+        with open(os.path.join(d, "EURUSD_M1_20261126UTC.csv"), "w",
+                  encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(rows) + "\n")
+        got = detect_epoch_offset_from_dump(d, ["EURUSD"])
+        self.assertEqual(got, -4)

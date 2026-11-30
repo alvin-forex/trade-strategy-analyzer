@@ -74,28 +74,87 @@ def display_scale(power: Optional[float]) -> Optional[float]:
     return 4.5 + 0.09 * power
 
 
+#: M1 dump 檔名候選（按優先次序）。AC 交過兩種：
+#:   · `<SYM>_M1_60d.csv.gz`        —— 11-24／11-30 1730 批（長格式，有 `time` 欄）
+#:   · `<SYM>_M1_YYYYMMDDUTC.csv`   —— 11-30 2305 批（單日格式，只有 `iso_utc`）
+#: ⚠️ OC 01:10 派給 AC 的原料單寫「格式照 2305 慣例」⇒ 第二種係預期交付格式，
+#: 唔可以只認第一種（否則料到手都會讀成空）。
+DUMP_SUFFIXES = ("_M1_60d.csv.gz", "_M1_60d.csv")
+
+
+def _find_dump_file(m1_dir: str, sym: str) -> Optional[str]:
+    """搵某個 symbol 的 M1 dump；認 `*_M1_60d.csv[.gz]` 同 `*_M1_<日>UTC.csv`。
+
+    回傳路徑或 ``None``（缺席由呼叫端決定是否致命）。
+    """
+    for suf in DUMP_SUFFIXES:
+        p = os.path.join(m1_dir, f"{sym}{suf}")
+        if os.path.exists(p):
+            return p
+    try:
+        entries = os.listdir(m1_dir)
+    except OSError:
+        return None
+    for name in sorted(entries):
+        if name.startswith(f"{sym}_M1_") and name.endswith(".csv"):
+            return os.path.join(m1_dir, name)
+    return None
+
+
+def _open_text(path: str):
+    """`.gz` 用 gzip 開，其餘當純文字。"""
+    if path.endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8-sig", newline="")
+    return open(path, "rt", encoding="utf-8-sig", newline="")
+
+
+def _row_epoch(row: dict, shift: int) -> Optional[int]:
+    """由一行 dump 取真 UTC epoch。
+
+    兩種欄位慣例：
+      · 有 `time` 欄（epoch 數字）——60d 批，直接減 shift
+      · 只有 `iso_utc` 欄——單日批；該欄同樣係「真UTC + offset」，減 shift 即得
+    """
+    raw = (row.get("time") or "").strip()
+    if raw:
+        return int(raw) - shift
+    iso = (row.get("iso_utc") or "").strip()
+    if not iso:
+        return None
+    parsed = dt.datetime.strptime(iso, "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
+    return int(parsed.timestamp()) - shift
+
+
 def load_m1_dir(m1_dir: str,
                 symbols: Sequence[str] = DEFAULT_SYMBOLS,
                 epoch_offset_hours: Optional[int] = None) -> Dict[str, List[tuple]]:
-    """Read gzipped AC M1 dumps -> ``{symbol: [(真UTC_epoch, o,h,l,c), ...]}``.
+    """Read AC M1 dumps -> ``{symbol: [(真UTC_epoch, o,h,l,c), ...]}``.
 
-    ``epoch_offset_hours``：dump 的 `time` 欄 = 真UTC + offset。**必填**（唔准預設）——
+    ``epoch_offset_hours``：dump 的時間欄 = 真UTC + offset。**必填**（唔准預設）——
     由 :func:`detect_epoch_offset_from_dump` 或 `engine.m1_clock` 偵測後傳入。
-    傳 ``None`` 等於「當 time 欄就係真 UTC」，只在明知框架如此時用。
+    傳 ``None`` 等於「當時間欄就係真 UTC」，只在明知框架如此時用。
+
+    認兩種檔案格式（見 :data:`DUMP_SUFFIXES`）：有 `time` 欄的長格式、
+    以及只有 `iso_utc` 欄的單日格式。缺席的 symbol 靜靜略過（由呼叫端判斷是否致命）。
     """
     if not os.path.isdir(m1_dir):
         raise FileNotFoundError(f"M1 dump directory missing: {m1_dir}")
+    shift = int(epoch_offset_hours or 0) * 3600
     out: Dict[str, List[tuple]] = {}
     for sym in symbols:
-        path = os.path.join(m1_dir, f"{sym}_M1_60d.csv.gz")
-        if not os.path.exists(path):
+        path = _find_dump_file(m1_dir, sym)
+        if path is None:
             continue  # caller decides which symbols are mandatory
         rows: List[tuple] = []
-        with gzip.open(path, "rt", encoding="utf-8-sig", newline="") as fh:
-            shift = int(epoch_offset_hours or 0) * 3600
+        with _open_text(path) as fh:
             for r in csv.DictReader(fh):
-                rows.append((int(r["time"]) - shift, float(r["open"]), float(r["high"]),
+                epoch = _row_epoch(r, shift)
+                if epoch is None:
+                    continue
+                rows.append((epoch, float(r["open"]), float(r["high"]),
                              float(r["low"]), float(r["close"])))
+        if not rows:
+            continue
         rows.sort(key=lambda x: x[0])
         out[sym] = rows
     return out
@@ -103,34 +162,41 @@ def load_m1_dir(m1_dir: str,
 
 def detect_epoch_offset_from_dump(m1_dir: str,
                                   symbols: Sequence[str] = DEFAULT_SYMBOLS) -> int:
-    """由 dump 目錄自動偵測 `time` 欄的 offset（真UTC + N = time 欄）。
+    """由 dump 目錄自動偵測時間欄的 offset（真UTC + N = 該欄）。
 
-    內部交 :mod:`engine.m1_clock` 用經紀商物理不變量（每日維護停機＋週末休市）反解；
-    兩條不變量不一致時 `FrameUndetermined` 直接向上拋，**唔准 catch 完再估**。
+    內部交 :mod:`engine.m1_clock` 用經紀商物理不變量反解；兩條不變量不一致時
+    `FrameUndetermined` 直接向上拋，**唔准 catch 完再估**。
+
+    兩種格式都支援：`iso_utc` 恒作 label；有 `time` 欄就用它做 epoch，
+    冇（單日 format）就以 `iso_utc` 自身換算的 epoch 代替 —— 該欄與 label
+    同框架，故反解出的 epoch offset 等於 label offset（實測 2305 批 = −4）。
     """
     from .m1_clock import detect_epoch_offset_hours as _detect
 
     if not os.path.isdir(m1_dir):
         raise FileNotFoundError(f"M1 dump directory missing: {m1_dir}")
     for sym in symbols:
-        path = os.path.join(m1_dir, f"{sym}_M1_60d.csv.gz")
-        if not os.path.exists(path):
+        path = _find_dump_file(m1_dir, sym)
+        if path is None:
             continue
         rows = []
-        with gzip.open(path, "rt", encoding="utf-8-sig", newline="") as fh:
+        with _open_text(path) as fh:
             for r in csv.DictReader(fh):
                 lab = (r.get("iso_utc") or "").strip()
-                raw = (r.get("time") or "").strip()
-                if not lab or not raw:
+                if not lab:
                     continue
                 try:
-                    rows.append((int(raw), dt.datetime.strptime(lab, "%Y-%m-%d %H:%M")))
+                    label = dt.datetime.strptime(lab, "%Y-%m-%d %H:%M")
                 except ValueError:
                     continue
+                raw = (r.get("time") or "").strip()
+                epoch = int(raw) if raw else int(
+                    label.replace(tzinfo=dt.timezone.utc).timestamp())
+                rows.append((epoch, label))
         if len(rows) < 200:
             raise ValueError(f"可解析行數不足（{len(rows)} < 200），定唔到框架：{path}")
         return _detect(rows)
-    raise MissingM1Error(f"冇任何 *_M1_60d.csv.gz 可偵測：{m1_dir}")
+    raise MissingM1Error(f"冇任何 M1 dump 可偵測：{m1_dir}")
 
 
 def _truth_epoch(ts: str, truth_offset_hours: int) -> int:
