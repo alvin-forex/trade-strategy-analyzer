@@ -38,6 +38,7 @@ from ccy_backtest import core as bt_core
 from ccy_backtest import series as bt_series
 
 from .m1_aggregation import aggregate, timeframe_minutes, usable_buckets
+from .parity_instruments import PARITY_UNIVERSE as _PARITY_UNIVERSE
 
 DEFAULT_TF = "H1"
 DEFAULT_SYMBOLS: Tuple[str, ...] = ("EURUSD", "USDJPY", "XAUUSD")
@@ -45,7 +46,12 @@ DEFAULT_SYMBOLS: Tuple[str, ...] = ("EURUSD", "USDJPY", "XAUUSD")
 # dump 時間欄語義隨批次變（實測舊批 11-24 兩欄皆 = 真UTC+2；新批 11-30
 # label = 真UTC−4、time 欄 = 真UTC−6）。任何時區換算必須先用
 # `engine.m1_clock` 偵測框架，再顯式傳入。硬編碼一個預設值 = 靜靜雞用錯框架。
-FULL_UNIVERSE_SIZE = 36
+#
+# ⚠️ 2026-12-01 01:01 老闆裁決方案 A：**對拍基準 ＝ 33 隻**，唔係白皮書的 36。
+# 真值 180 格反解 `round_half_up(k/N,2)` 命中 180/180、分母合計 66 ＝ 33×2；
+# 加上老闆確認 Alpari／Vantage 兩個 broker 都冇 XAUCHF／XAUCAD／XAUNZD。
+# 由 `engine.parity_instruments.PARITY_UNIVERSE` 單一真相源推導，唔再硬寫 36。
+FULL_UNIVERSE_SIZE = len(_PARITY_UNIVERSE)
 
 
 class MissingM1Error(FileNotFoundError):
@@ -252,17 +258,24 @@ def compute_clone_panels(m1_dir: str,
 
 def clone_meta(panels: Dict[str, Dict[str, float]],
                symbols: Sequence[str] = DEFAULT_SYMBOLS) -> dict:
-    """Describe coverage so a partial clone can never pass as a full rebuild."""
+    """Describe coverage so a partial clone can never pass as a full rebuild.
+
+    ``coverage`` 以 :data:`FULL_UNIVERSE_SIZE`（＝33，老闆 2026-12-01 01:01 裁決）
+    為分母；``missing_instruments`` 亦以 33 為基準——所以 33 隻齊會報
+    ``full 33/33`` 且 ``note`` 唔會再寫 PARTIAL。
+    """
+    symbols_set = set(symbols)
+    full = len(symbols) >= FULL_UNIVERSE_SIZE
     return {
-        "coverage": (f"partial {len(symbols)}/{FULL_UNIVERSE_SIZE}"
-                     if len(symbols) < FULL_UNIVERSE_SIZE
-                     else f"full {FULL_UNIVERSE_SIZE}/{FULL_UNIVERSE_SIZE}"),
+        "coverage": (f"full {FULL_UNIVERSE_SIZE}/{FULL_UNIVERSE_SIZE}" if full
+                     else f"partial {len(symbols)}/{FULL_UNIVERSE_SIZE}"),
         "symbols": list(symbols),
-        "missing_instruments": [i for i in bt_core.universe.INSTRUMENTS_36
-                                if i not in set(symbols)],
+        "missing_instruments": [i for i in _PARITY_UNIVERSE if i not in symbols_set],
         "targets": sorted(panels),
         "scale": "provisional OC candidate val=4.5+0.09*pw; core.to_display_scale untouched",
-        "note": "PARTIAL reconstruction -- not a valid #37 full-universe parity clone",
+        "note": ("full-universe reconstruction (33 instruments, boss ruling 2026-12-01)"
+                 if full else
+                 "PARTIAL reconstruction -- not a valid #37 full-universe parity clone"),
     }
 
 
