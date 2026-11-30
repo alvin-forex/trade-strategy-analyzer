@@ -1,0 +1,15 @@
+# CSV 行尾鎖死（#23 收尾；OC 2026-11-30 10:42 派工）
+#
+# `-text`：完全停用行尾轉換 —— 無論 core.autocrlf 設定如何，
+#   CSV 入 blob 同出 worktree 都保持位元組原樣。
+#
+# 為何唔用 `text eol=lf`：實測 renormalize 會改 67 個既有 CSV 的 blob
+#   （其中 63 個現存 blob 本身帶 CRLF，硬轉 LF 等於改寫歷史數據檔），
+#   而 `-text` 實測改動 0 個 —— 零 churn，且 sha256 凍結指紋最穩定。
+#
+# 背景：golden [L1] 輸入完整性閘比對 downloads/*.csv 的 sha256。
+#   Windows clone 若 core.autocrlf=true，checkout 會把 LF 轉成 CRLF，
+#   令本機算出的 sha256 同 repo blob 唔同 → 出現「假漂移」
+#   （實測 2026-11-30：worktree 層報 95，git blob 層實際只有 43，
+#     差額 52 個純粹係行尾差異）。本檔令呢個陷阱永久消失。
+*.csv -text

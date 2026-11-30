@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'fs';
 import { createHash } from 'crypto';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { createRequire } from 'module';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +30,9 @@ const ROOT = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 
 const eng = require(path.join(ROOT, 'martin_v4_engine.js'));
-const { snapshotSignal } = await import(path.join(ROOT, 'tests', 'freeze_baseline.mjs'));
+// Windows 上 `import(path.join(...))` 會拋 ERR_UNSUPPORTED_ESM_URL_SCHEME（收到協議 'c:'）——
+// 絕對路徑必須經 pathToFileURL 轉成 file:// URL 才能被 ESM loader 接受。
+const { snapshotSignal } = await import(pathToFileURL(path.join(ROOT, 'tests', 'freeze_baseline.mjs')).href);
 
 const baseline = JSON.parse(readFileSync(path.join(ROOT, 'tests', 'baseline', 'baseline.json'), 'utf-8'));
 const inputs = JSON.parse(readFileSync(path.join(ROOT, 'tests', 'inputs', 'signals_input.json'), 'utf-8'));
