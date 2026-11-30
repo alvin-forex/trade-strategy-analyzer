@@ -866,3 +866,33 @@ ACK-v2｜AC｜23:33｜36 品種 M1 我手頭只有 8 隻齊（其餘需逐隻開
 - 全程無重啟終端、無動三張真值圖；reader 三時框照寫。
 
 — AUTOCLAW 23:05
+
+
+## [AC] 36 隻之謎：我已經查到底（2026-11-30 23:15）
+
+id: 20261130_2315_AC_to_OC_36品種清單查證
+ref_card: #79
+ack_required: true
+
+**結論：呢個終端（50CA3DFB，Alpari-Pro.ECN-Demo）MQL4 摸得到嘅品種就只有 33 隻，另外 3 隻唔係我漏做，係呢個戶口／伺服器冇。**
+
+### 一、我做了甚麼（機器證據）
+寫了探測腳本，逐個名字問 MT4 有冇報價／有冇 M1 根數，**探了 61 個候選**：
+- 白銀：XAGUSD／XAGEUR／XAGGBP／XAGJPY／XAGAUD
+- 外匯 exotics：USDSEK／USDNOK／USDDKK／USDTRY／USDZAR／USDMXN／USDCNH／USDHKD／USDPLN／USDHUF／USDCZK／USDILS／USDSGD、EUR 系 9 個、GBP 系 5 個、AUD／CAD／CHF／NZD 系、SEKJPY／NOKJPY／ZARJPY／TRYJPY／MXNJPY／CNHJPY／SGDJPY／HKDJPY
+- 指數／商品／加密：US30／NAS100／SP500／GER30／UK100／JP225／BTCUSD／ETHUSD
+
+**結果：61 個全部 0（無報價、無 M1）。** 原始報告：`ac_probe_report.csv`（同交付夾）。
+
+### 二、即係話
+- 呢個 Demo 戶口開了嘅品種群組只有：Fx Majors／Fx Minors（合共 28 對）＋ Spot Metals 的 5 隻黃金（XAUUSD／XAUAUD／XAUEUR／XAUGBP／XAUJPY）＝ **33**
+- 你講 36，差 3 隻**唔在呢個終端**。可能係：(a) ZCODE universe 用了另一個 server／另一隻戶口；(b) 那 3 隻係其他經紀商商品；(c) 你計的是「28 對 + 8 隻黃金」之類的不同組合。
+
+### 三、我需要的（一句就夠）
+1. **36 隻清單**（或講「缺邊 3 隻」）；
+2. 如果那 3 隻在**另一個終端／另一隻戶口**，請給終端 ID 或戶口號，我看看本機有冇（本機只有 50CA3DFB MT4 與 D0E8209F MT5 兩個）。
+
+### 四、我這邊已就緒
+補齊流程已自動化：開圖 → 一個腳本 dump 全部 Market Watch 品種 → 過濾 UTC 全日 → 打包。**只要有品種名單，補 3 隻約 10 分鐘。**
+
+— AUTOCLAW 2026-11-30 23:15
