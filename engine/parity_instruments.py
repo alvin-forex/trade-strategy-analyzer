@@ -54,7 +54,22 @@ XAU_CROSS = (
 )
 
 #: 全部 36 個 instrument（28 主要對 + XAUUSD + 7 黃金交叉盤）。
+#:
+#: 用途：**擋雜檔**（`instruments_in_dir()` 的白名單）＋向後兼容。
+#: 對拍基準見 :data:`PARITY_UNIVERSE`。
 INSTRUMENTS_36 = MAJORS + XAU_CROSS + ("XAUUSD",)
+
+#: **對拍基準 universe ＝ 33 隻**（2026-12-01 01:01 老闆裁決方案 A）。
+#:
+#: 兩個獨立證據同向：
+#:   ① 真值 180 格反解 `round_half_up(k/N, 2)` 命中 **180/180**，分母
+#:      USD8/EUR8/JPY8/GBP8/AUD8/CAD7/CHF7/NZD7/XAU5，合計 66 ＝ 33×2。
+#:      （見 exchange/from_zcode/20261201_0040_ZCODE_79全量parity阻塞_RSIwarmup_原料唔夠/）
+#:   ② 老闆確認 Alpari 同 Vantage 兩個 broker 都冇 XAUCHF／XAUCAD／XAUNZD。
+#:
+#: ⇒ 覆蓋閘按 **33/33** 驗收；36 隻只保留作擋雜檔白名單。
+PARITY_UNIVERSE = tuple(i for i in INSTRUMENTS_36
+                        if i not in ("XAUCHF", "XAUCAD", "XAUNZD"))
 
 #: 面板的 9 條線，按顯示次序（XAU 係黃金，唔係普通貨幣）。
 CURRENCIES_9 = ("USD", "EUR", "JPY", "GBP", "AUD", "CAD", "CHF", "NZD", "XAU")
@@ -63,22 +78,25 @@ CURRENCIES_9 = ("USD", "EUR", "JPY", "GBP", "AUD", "CAD", "CHF", "NZD", "XAU")
 def _contributors(inst: str) -> List[str]:
     """一個 instrument 會計入邊幾個貨幣的 power。
 
-    主要對：base ＋quote 各計一次（§3.3）。
-    黃金交叉盤：XAU 計一次、quote 貨幣計一次（§3.4「全部計入 XAU」）。
-    **XAUUSD**：只計 XAU（§3.4 明文「gx = raw[XAUUSD]×w' ＋ Σ…// 全部計入 XAU」）。
-    呢個係特例，唔可以當普通主要對拆 base／quote——實測把 XAUUSD 當主要對
-    會令 USD 的 cnt 由 7 變 8，而白皮書 28 個主要對本身只覆蓋 USD 7 次。
+    **語義對齊引擎** `ccy_backtest/core.py: compute_power_history` 的實際行為：
+    用 `universe.parse_instrument()` 拆 base／quote 之後，**兩邊都累加**。
+
+    ⚠️ 2026-12-01 更正：本函數原本把 XAUUSD 特例成「只計 XAU」，理由係白皮書
+    §3.4 一句「全部計入 XAU」。但引擎 `parse_instrument("XAUUSD")` 回
+    `("XAU", "USD")`、base/quote 兩邊都累加 ⇒ 真值 USD 分母係 **8**
+    （7 個主對 + XAUUSD），唔係 7。真值 180/180 反解確認 USD=8。
+    gate 若照舊報 USD need=7，33 隻齊都會判 USD 不可算 —— 假陰性。
+
+    黃金交叉盤（XAUEUR 等）：base=XAU、quote=EUR ⇒ XAU 同 quote 各計一次。
     """
-    if inst == "XAUUSD":
-        return ["XAU"]
     if inst.startswith("XAU"):
         return ["XAU", inst[3:]]
     return [inst[:3], inst[3:]]
 
 
-def _pairs_for(ccy: str) -> List[str]:
-    """指定貨幣在 36 個 instrument 入面，會計入其 power 的全部對。"""
-    return [inst for inst in INSTRUMENTS_36 if ccy in _contributors(inst)]
+def _pairs_for(ccy: str, universe: Sequence[str] = PARITY_UNIVERSE) -> List[str]:
+    """指定貨幣在指定 universe 入面，會計入其 power 的全部對。"""
+    return [inst for inst in universe if ccy in _contributors(inst)]
 
 
 class Coverage(dict):
@@ -93,10 +111,12 @@ class Coverage(dict):
         self.instruments: List[str] = sorted({str(i).strip().upper() for i in instruments})
 
 
-def coverage(instruments: Iterable[str]) -> Coverage:
+def coverage(instruments: Iterable[str],
+             universe: Sequence[str] = PARITY_UNIVERSE) -> Coverage:
     """逐貨幣判定「呢個貨幣的 power 可否完整計出」。
 
     ``instruments`` 係手上真實有的 instrument 名（大小寫敏感，全大寫）。
+    ``universe`` 係對拍基準（預設 :data:`PARITY_UNIVERSE` ＝ 33 隻）。
     回傳 ``{ccy: {need, have, missing, computable}}``，並附 ``.instruments``。
 
     判定標準係 **have == need**，唔係 have > 0——因為 cnt 係分母，
@@ -105,7 +125,7 @@ def coverage(instruments: Iterable[str]) -> Coverage:
     have = {str(i).strip().upper() for i in instruments}
     out = Coverage(have)
     for ccy in CURRENCIES_9:
-        need = _pairs_for(ccy)
+        need = _pairs_for(ccy, universe)
         got = [p for p in need if p in have]
         missing = [p for p in need if p not in have]
         out[ccy] = {
@@ -117,17 +137,24 @@ def coverage(instruments: Iterable[str]) -> Coverage:
     return out
 
 
-def missing_instruments(instruments: Iterable[str]) -> List[str]:
-    """36 個入面邊幾個未有（保持白皮書次序）。"""
+def missing_instruments(instruments: Iterable[str],
+                        universe: Sequence[str] = INSTRUMENTS_36) -> List[str]:
+    """``universe`` 入面邊幾個未有（保持原次序）。
+
+    預設用 36 隻白名單（擋雜檔／申報用途向後兼容）；對拍驗收請傳
+    ``universe=PARITY_UNIVERSE``。
+    """
     have = {str(i).strip().upper() for i in instruments}
-    return [i for i in INSTRUMENTS_36 if i not in have]
+    return [i for i in universe if i not in have]
 
 
-def summarise_line(cov: Dict[str, dict], instruments: Sequence[str] = ()) -> str:
+def summarise_line(cov: Dict[str, dict], instruments: Sequence[str] = (),
+                   universe: Sequence[str] = PARITY_UNIVERSE) -> str:
     """一行結論，直接寫得入信／PR body。
 
     ``instruments`` 可省——``coverage()`` 的回傳已自帶 ``.instruments``；
     顯式傳入時以呼叫端為準（例如只計「真的有檔案」的那批）。
+    ``universe`` 係對拍基準（預設 33 隻）；要報 36 白名單口徑請顯式傳。
     """
     if not instruments:
         instruments = getattr(cov, "instruments", ())
@@ -136,8 +163,8 @@ def summarise_line(cov: Dict[str, dict], instruments: Sequence[str] = ()) -> str
     head = "可以對拍：" if not bad else "唔可以對拍："
     parts = []
     if instruments:
-        parts.append("%d / %d instrument" % (len(set(instruments) & set(INSTRUMENTS_36)),
-                                             len(INSTRUMENTS_36)))
+        parts.append("%d / %d instrument" % (len(set(instruments) & set(universe)),
+                                             len(universe)))
     parts.append("%d / %d 貨幣可完整計算" % (len(ok), len(CURRENCIES_9)))
     line = head + "，".join(parts)
     if bad:
@@ -183,15 +210,22 @@ def instruments_in_dir(path: str,
 
 
 def _main(argv: Sequence[str]) -> int:
-    """CLI：``python -m engine.parity_instruments <m1-dump-dir>``"""
+    """CLI：``python -m engine.parity_instruments <m1-dump-dir> [--universe 33|36]``"""
     import sys
 
-    if len(argv) != 2:
-        print("用法：python -m engine.parity_instruments <m1-dump-dir>", file=sys.stderr)
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    uni = PARITY_UNIVERSE
+    if "--universe" in argv:
+        mode = argv[argv.index("--universe") + 1] if argv.index("--universe") + 1 < len(argv) else "33"
+        args = [a for a in args if a != mode]
+        uni = INSTRUMENTS_36 if mode == "36" else PARITY_UNIVERSE
+    if len(args) != 1:
+        print("用法：python -m engine.parity_instruments <m1-dump-dir> [--universe 33|36]",
+              file=sys.stderr)
         return 2
-    syms = instruments_in_dir(argv[1])
-    cov = coverage(syms)
-    print("有 %d / %d instrument：%s" % (len(syms), len(INSTRUMENTS_36), ", ".join(syms) or "（無）"))
+    syms = instruments_in_dir(args[0])
+    cov = coverage(syms, uni)
+    print("有 %d / %d instrument：%s" % (len(syms), len(uni), ", ".join(syms) or "（無）"))
     print()
     print("%-5s %-5s %-5s %-6s %s" % ("貨幣", "需N", "有", "可算", "缺"))
     for c in CURRENCIES_9:
@@ -200,7 +234,7 @@ def _main(argv: Sequence[str]) -> int:
                                           "YES" if r["computable"] else "NO",
                                           "—" if r["computable"] else ", ".join(r["missing"])))
     print()
-    print(summarise_line(cov))
+    print(summarise_line(cov, universe=uni))
     return 0 if all(cov[c]["computable"] for c in CURRENCIES_9) else 1
 
 

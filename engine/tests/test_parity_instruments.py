@@ -19,6 +19,7 @@ import unittest
 from engine.parity_instruments import (
     CURRENCIES_9,
     INSTRUMENTS_36,
+    PARITY_UNIVERSE,
     _contributors,
     coverage,
     instruments_in_dir,
@@ -38,26 +39,30 @@ class TestInstrumentUniverse(unittest.TestCase):
         self.assertEqual(list(CURRENCIES_9),
                          ["USD", "EUR", "JPY", "GBP", "AUD", "CAD", "CHF", "NZD", "XAU"])
 
-    def test_xauusd_present_and_not_treated_as_cross(self):
-        """XAUUSD 係主要對，唔係黃金交叉盤——分類錯會令 XAU 的 N 多算 1。"""
+    def test_xauusd_present_and_counts_toward_xau(self):
+        """XAUUSD 必在名單內，且計入 XAU（XAU 需 5 對＝XAUUSD + 4 金叉）。"""
         self.assertIn("XAUUSD", INSTRUMENTS_36)
         r = coverage([])
-        # XAU 需 8 對：XAUUSD + 7 交叉
-        self.assertEqual(r["XAU"]["need"], 8)
+        self.assertEqual(r["XAU"]["need"], 5)
 
-    def test_usd_needs_seven_gbp_needs_eight(self):
-        """USD 7（28 主對內）；GBP 8＝7 主對 + XAUGBP（黃金交叉）。
-        ⚠️ 2026-11-30 更正：原本寫 GBP=7，係因為白名單把 XAUGBP 誤寫成 XAUGPB，
-        `_contributors` 推出 "GPB" 靜默消失，令 GBP 少算一對。
+    def test_usd_needs_eight_gbp_needs_eight(self):
+        """⚠️ 2026-12-01 更正：USD = 8（7 主對 + XAUUSD），唔係 7。
+
+        引擎 `parse_instrument("XAUUSD")` 回 (XAU, USD)、兩邊都累加 ⇒
+        真值反解 USD 分母確為 8（180/180 命中）。原本寫 7 是 gate 抄白皮書
+        「全部計入 XAU」一句而漏掉另一半。
         """
         r = coverage([])
-        self.assertEqual(r["USD"]["need"], 7)
+        self.assertEqual(r["USD"]["need"], 8)
         self.assertEqual(r["GBP"]["need"], 8)
 
-    def test_others_need_eight(self):
+    def test_others_need_eight_but_goldless_currencies_seven(self):
+        """33-universe：EUR/JPY/AUD 8；CAD/CHF/NZD 7（broker 無該金叉）。"""
         r = coverage([])
-        for c in ("EUR", "JPY", "AUD", "CAD", "CHF", "NZD"):
+        for c in ("EUR", "JPY", "AUD"):
             self.assertEqual(r[c]["need"], 8, c)
+        for c in ("CAD", "CHF", "NZD"):
+            self.assertEqual(r[c]["need"], 7, c)
 
 
 class GoldCrossSpellingTests(unittest.TestCase):
@@ -106,8 +111,8 @@ class TestCoverageNone(unittest.TestCase):
 
     def test_missing_lists_everything(self):
         r = coverage([])
-        self.assertEqual(len(r["USD"]["missing"]), 7)
-        self.assertEqual(len(r["XAU"]["missing"]), 8)
+        self.assertEqual(len(r["USD"]["missing"]), 8)   # 7 主對 + XAUUSD
+        self.assertEqual(len(r["XAU"]["missing"]), 5)   # XAUUSD + 4 金叉（33 universe）
 
 
 class TestCoverageAcDelivery(unittest.TestCase):
@@ -119,9 +124,10 @@ class TestCoverageAcDelivery(unittest.TestCase):
         r = coverage(self.DELIVERED)
         self.assertEqual([c for c in CURRENCIES_9 if r[c]["computable"]], [])
 
-    def test_usd_has_two_of_seven(self):
+    def test_usd_has_three_of_eight(self):
+        """EURUSD、USDJPY、XAUUSD 都計入 USD（XAUUSD 拆 XAU/USD）⇒ 3 有 8。"""
         r = coverage(self.DELIVERED)
-        self.assertEqual(r["USD"]["have"], 2)     # EURUSD、USDJPY
+        self.assertEqual(r["USD"]["have"], 3)
         self.assertEqual(len(r["USD"]["missing"]), 5)
 
     def test_eur_has_one_of_eight(self):
@@ -129,10 +135,11 @@ class TestCoverageAcDelivery(unittest.TestCase):
         self.assertEqual(r["EUR"]["have"], 1)     # EURUSD
         self.assertEqual(len(r["EUR"]["missing"]), 7)
 
-    def test_xau_has_one_of_eight(self):
+    def test_xau_has_one_of_five(self):
+        """33-universe：XAU 需 5（XAUUSD + 4 金叉），有 1（XAUUSD）。"""
         r = coverage(self.DELIVERED)
-        self.assertEqual(r["XAU"]["have"], 1)     # XAUUSD only，冇交叉盤
-        self.assertEqual(len(r["XAU"]["missing"]), 7)
+        self.assertEqual(r["XAU"]["have"], 1)
+        self.assertEqual(len(r["XAU"]["missing"]), 4)
 
     def test_missing_count_is_33(self):
         self.assertEqual(len(missing_instruments(self.DELIVERED)), 33)
@@ -164,7 +171,83 @@ class TestSummarise(unittest.TestCase):
 
     def test_line_mentions_instrument_counts(self):
         line = summarise_line(coverage(["EURUSD", "USDJPY", "XAUUSD"]))
-        self.assertIn("3 / 36", line)
+        self.assertIn("3 / 33", line)
+
+    def test_line_can_report_36_universe_explicitly(self):
+        line = summarise_line(coverage(INSTRUMENTS_36), universe=INSTRUMENTS_36)
+        self.assertIn("36 / 36", line)
+
+
+class ParityUniverse33Tests(unittest.TestCase):
+    """⚠️ 2026-12-01 01:01 老闆裁決方案 A：**覆蓋閘按 33/33 驗收**。
+
+    OC 2358 已把「engine 貨幣完整性（XAU need 口徑）對齊 33-universe」
+    列為另開細單；老闆 01:01 裁決即係開單。
+
+    兩個獨立證據都指出 33 才是真值基準：
+      ① 真值 180 格反解 `round_half_up(k/N,2)` 命中 180/180，分母
+         USD8/EUR8/JPY8/GBP8/AUD8/CAD7/CHF7/NZD7/XAU5，合計 66 = 33×2
+      ② 老闆確認 broker（Alpari）同 Vantage 都冇 XAUCHF/XAUCAD/XAUNZD
+
+    另一項同源缺陷：`_contributors("XAUUSD")` 原本只回 ["XAU"]，但引擎
+    `ccy_backtest/core.py` 的 `parse_instrument("XAUUSD")` 回 ("XAU","USD")、
+    base/quote 兩邊都累加 ⇒ 真值 USD 分母係 8（7 主對 + XAUUSD），不是 7。
+    兩處都要對齊，否則 33 隻齊都報「4 個貨幣不可算」。
+    """
+
+    #: 真值反解出來的分母（180/180 命中，見 exchange/from_zcode/20261201_0040）
+    TRUTH_DENOMS = {"USD": 8, "EUR": 8, "JPY": 8, "GBP": 8, "AUD": 8,
+                    "CAD": 7, "CHF": 7, "NZD": 7, "XAU": 5}
+
+    def test_universe_is_33(self):
+        self.assertEqual(len(PARITY_UNIVERSE), 33)
+
+    def test_parity_universe_is_36_minus_three_gold_crosses(self):
+        self.assertEqual(sorted(PARITY_UNIVERSE),
+                         sorted(set(INSTRUMENTS_36) - {"XAUCHF", "XAUCAD", "XAUNZD"}))
+
+    def test_need_matches_truth_denominators(self):
+        """33-universe 下逐貨幣 need 必須等於真值實測分母（180/180 反解結果）。"""
+        r = coverage(PARITY_UNIVERSE)
+        got = {c: r[c]["need"] for c in CURRENCIES_9}
+        self.assertEqual(got, self.TRUTH_DENOMS)
+
+    def test_xauusd_counts_toward_both_xau_and_usd(self):
+        """引擎 parse_instrument("XAUUSD") 回 (XAU, USD)，兩邊都累加。"""
+        self.assertEqual(sorted(_contributors("XAUUSD")), ["USD", "XAU"])
+
+    def test_33_all_computable(self):
+        """33 隻齊 ⇒ 9 / 9 可算（老闆 01:01 的驗收口徑）。"""
+        r = coverage(PARITY_UNIVERSE)
+        for c in CURRENCIES_9:
+            self.assertTrue(r[c]["computable"], "%s 應可算但報不可算：%s" % (c, r[c]["missing"]))
+            self.assertEqual(r[c]["missing"], [])
+
+    def test_33_summarise_line_says_can_parity(self):
+        line = summarise_line(coverage(PARITY_UNIVERSE))
+        self.assertIn("可以對拍", line)
+        self.assertIn("9 / 9", line)
+        self.assertIn("33 / 33", line)
+
+    def test_33_missing_is_empty(self):
+        self.assertEqual(missing_instruments(PARITY_UNIVERSE, universe=PARITY_UNIVERSE), [])
+
+    def test_missing_instruments_defaults_to_36_universe(self):
+        """唔傳 universe 時仍然以 36 為準（向後兼容，擋雜檔用途保留）。"""
+        self.assertEqual(len(missing_instruments(PARITY_UNIVERSE)), 3)
+
+    def test_ac_delivered_33_is_computable(self):
+        """AC 2305 實交的 33 隻名單 ⇒ 9 / 9 可算。"""
+        delivered = ["AUDCAD", "AUDCHF", "AUDJPY", "AUDNZD", "AUDUSD",
+                     "CADCHF", "CADJPY", "CHFJPY",
+                     "EURAUD", "EURCAD", "EURCHF", "EURGBP", "EURJPY", "EURNZD", "EURUSD",
+                     "GBPAUD", "GBPCAD", "GBPCHF", "GBPJPY", "GBPNZD", "GBPUSD",
+                     "NZDCAD", "NZDCHF", "NZDJPY", "NZDUSD",
+                     "USDCAD", "USDCHF", "USDJPY",
+                     "XAUAUD", "XAUEUR", "XAUGBP", "XAUJPY", "XAUUSD"]
+        self.assertEqual(len(delivered), 33)
+        r = coverage(delivered)
+        self.assertEqual([c for c in CURRENCIES_9 if not r[c]["computable"]], [])
 
 
 if __name__ == "__main__":

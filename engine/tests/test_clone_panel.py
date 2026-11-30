@@ -154,7 +154,7 @@ class ClonePanelTests(unittest.TestCase):
             self.assertIsNotNone(rows[0]["power"]["EUR"])
             with open(out + ".meta.json", encoding="utf-8") as fh:
                 meta = json.load(fh)
-            self.assertEqual(meta["coverage"], "partial 3/36")
+            self.assertEqual(meta["coverage"], "partial 3/33")
             for have in ("EURUSD", "USDJPY", "XAUUSD"):
                 self.assertNotIn(have, meta["missing_instruments"])
             self.assertIn("partial", meta["note"].lower())
@@ -244,3 +244,36 @@ class RealFrameTests(unittest.TestCase):
         import engine.clone_panel as cp
         self.assertFalse(hasattr(cp, "DEFAULT_SERVER_OFFSET_HOURS"),
                          "clone_panel 仍有 DEFAULT_SERVER_OFFSET_HOURS 硬編碼")
+
+
+class FullUniverseSizeTests(unittest.TestCase):
+    """⚠️ 2026-12-01 01:01 老闆裁決方案 A：對拍基準＝33 隻，唔係 36。
+
+    `clone_meta` 的 coverage 字串原本硬寫 36（白皮書版本）；33 隻齊都會標
+    「partial 33/36」，令全量報告永遠無法自稱 full。已改為由
+    `engine.parity_instruments.PARITY_UNIVERSE` 推導。
+    """
+
+    def test_full_universe_size_is_33(self):
+        from engine.clone_panel import FULL_UNIVERSE_SIZE
+        self.assertEqual(FULL_UNIVERSE_SIZE, 33)
+
+    def test_full_universe_size_matches_parity_universe(self):
+        from engine.clone_panel import FULL_UNIVERSE_SIZE
+        from engine.parity_instruments import PARITY_UNIVERSE
+        self.assertEqual(FULL_UNIVERSE_SIZE, len(PARITY_UNIVERSE))
+
+    def test_meta_says_full_when_33_given(self):
+        from engine.clone_panel import clone_meta
+        from engine.parity_instruments import PARITY_UNIVERSE
+        meta = clone_meta({"2026.11.26 15:36": {}}, symbols=tuple(PARITY_UNIVERSE))
+        self.assertEqual(meta["coverage"], "full 33/33")
+        self.assertEqual(meta["missing_instruments"], [])
+        self.assertNotIn("PARTIAL", meta["note"])
+
+    def test_meta_still_says_partial_when_3_given(self):
+        from engine.clone_panel import clone_meta
+        meta = clone_meta({"2026.11.26 15:36": {}},
+                          symbols=("EURUSD", "USDJPY", "XAUUSD"))
+        self.assertEqual(meta["coverage"], "partial 3/33")
+        self.assertEqual(len(meta["missing_instruments"]), 30)
