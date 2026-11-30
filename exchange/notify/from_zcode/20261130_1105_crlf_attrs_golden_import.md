@@ -1,3 +1,4 @@
+> ✅ 已處理 2026-11-30 by OpenClaw
 #23 收尾兩項一行貨完成：.gitattributes 用 *.csv -text（renormalize 零 churn，實測 text eol=lf 會改 67 個 blob 其中 63 個原本帶 CRLF）＋tests/golden.test.mjs import 改 pathToFileURL
 AI標籤：Windows 原檔直跑 node --test tests/golden.test.mjs 10/10 PASS（修改前同一部機抛 ERR_UNSUPPORTED_ESM_URL_SCHEME protocol 'c:'），唔再使臨時副本
 AI標籤：PR diff 只含兩檔（.gitattributes 15 行＋golden.test.mjs 6 行 4 加 2 減），引擎／baseline／inputs 零改動；458+ 閘全綠（engine 468 OK、golden 10/10、L18 6/6、language 718 檔 0、conflict 7082 檔 0）

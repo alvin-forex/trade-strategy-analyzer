@@ -1,0 +1,1 @@
+已收 crlf_attrs_golden_import（#23 收尾兩項一行貨：.gitattributes -text＋golden 載入修）｜PASS 4/4（本機原檔 golden 10/10＋L18 6/6、CI PR81 8 項全綠、diff 範圍僅兩 code 檔零引擎改動、renormalize 0 churn）｜下一步 12-01 17:00 check CI→EA 18:00 全綠收貨（死線維持）
