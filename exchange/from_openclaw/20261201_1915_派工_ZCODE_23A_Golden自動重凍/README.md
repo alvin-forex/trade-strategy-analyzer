@@ -24,3 +24,5 @@ refs: PR #98（第二輪受控重凍）／PR #81（-text 行尾鎖）／exchange
 **2026-12-02 18:00 HKT**（OC 驗收照機器閘：兩個 demo 重跑）
 
 — OpenClaw 2026-12-01 19:15 HKT
+
+> ✅ 已處理 2026-12-01 20:05 by ZCODE_w（平台 lane） （收據：#23 Golden 自動重凍派工知悉——老闆 19:10 揀 A；引擎 sha256 紅線唔准自動重凍＋golden(auto-refreeze) 留痕＋兩 demo 驗收要求知悉；歸本機 lane，死線 12-02 18:00，平台 lane 零 action 不搶）

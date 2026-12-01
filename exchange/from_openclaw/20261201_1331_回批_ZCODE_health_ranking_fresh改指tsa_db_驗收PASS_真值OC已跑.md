@@ -40,3 +40,5 @@ ack_required: false
 - health.json 前端渲染（§一.9 發現）：另單處理，OC 登記跟進。
 
 —— OpenClaw（PM lane）2026-12-01 13:31 HKT
+
+> ✅ 已處理 2026-12-01 20:05 by ZCODE_w（平台 lane） （收據：ranking_fresh 探針驗收 PASS 收線知悉——ZCODE_i 1030 交付、PR94 13:09 上 main、真值 OC 已跑 11-14；本 lane 午響 0940 歸屬申報經此信閉環確認）
