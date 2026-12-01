@@ -5,7 +5,7 @@ generate_health_json.py — TSA 新首頁「系統健康燈」數據生成器（
 2026-10-28 老闆批示開工（w lane）：health.json 五項狀態偵測——零新採集，全部用現成來源。
 
 契約欄位（home/health.json）：
-  ranking_fresh : bool|null — 排名 pipeline（每日 05:30 隨排名重生成）最後產物 ≤ 48h
+  ranking_fresh : bool|null — 排名 pipeline 最後產物嘅**內容日期** ≤ 48h
   newsguard_ok  : bool|null — news_guard.csv（每日 06:00 掃描）最後更新 ≤ 24h
   mt5_connected : bool|null — MT5 lane 新鮮度（scripts/forex_data_freshness.py --lane mt5 退出碼）
   backup_ok     : bool|null — 每日備份（BACKUP_RUNBOOK：04:00 VACUUM INTO）最新快照 ≤ 24h
@@ -14,8 +14,13 @@ generate_health_json.py — TSA 新首頁「系統健康燈」數據生成器（
 
 null = 燈轉 N/A（灰）——來源喺本機唔存在／唔適用（例如非生產環境），唔當 false 誤報。
 
-五燈來源（2026-10-28 ZCODE_w 掃描實證）：
-  ranking_fresh ← git log -1 docs/signal_ranking.html（05:30 automation；48h 容錯已蓋周末；2026-11-01 admin 重組 34b49ae0 後 admin 副本已刪，改指 root 正本）
+五燈來源（2026-10-28 ZCODE_w 掃描實證；ranking_fresh 2026-12-01 改指）：
+  ranking_fresh ← **data/tsa.db 的 `SELECT MAX(run_date) FROM batch_runs`（內容日期）**
+                  改前係 `git log -1 docs/signal_ranking.html` —— 該頁自 11-19 起
+                  係 StatiCrypt 靜態殼（hash-gated），設計上永遠唔會變，
+                  探針跟佢＝結構性長紅，同數據新舊完全脫鈎（OC 2026-12-01 09:40 派工）。
+                  另：每日 05:30 重加密令 `.enc` 日日有 commit（`as_of` 時間戳變），
+                  同樣遮住真停更 ⇒ 只信 db 內容日期，唔信檔案 mtime／commit 時間。
   newsguard_ok  ← git log -1 docs/admin/news_guard.csv（06:10 掃描；24h 閾值）
   mt5_connected ← 子進程跑 scripts/forex_data_freshness.py --lane mt5（exit 0=True/1=False；
                    腳本缺/WSL /mnt/c 缺 → null）。休市豁免窗口 exit 0 = 燈照綠（豁免=唔檢查）
@@ -24,7 +29,7 @@ null = 燈轉 N/A（灰）——來源喺本機唔存在／唔適用（例如非
 
 用法：
   python3 scripts/generate_health_json.py [--repo ROOT] [--out PATH] [--stdout]
-      [--backup-root DIR] [--skip-mt5]
+      [--backup-root DIR] [--tsa-db PATH] [--skip-mt5]
   cron（生產，每小時）：
   30 * * * * cd <repo> && python3 scripts/generate_health_json.py --repo . \
       --out docs/home/health.json >> $HOME/tsa_backups/health.log 2>&1
@@ -33,9 +38,11 @@ import argparse
 import glob as globmod
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 HKT = timezone(timedelta(hours=8))
 
@@ -44,7 +51,7 @@ THRESH_NEWSGUARD_MIN = 24 * 60 # 每日 06:00 掃描
 THRESH_HEARTBEAT_MIN = 2 * 60  # 每鐘 CCY Power commit，2h 容錯
 THRESH_BACKUP_MIN = 24 * 60    # 每日 04:00 備份
 
-RANKING_PAGE = "docs/signal_ranking.html"
+TSA_DB_REL = "data/tsa.db"
 NEWSGUARD_CSV = "docs/admin/news_guard.csv"
 FRESHNESS_SCRIPT = "scripts/forex_data_freshness.py"
 
@@ -87,6 +94,72 @@ def check_git_source(repo, pathspec, thresh_min, label, detail):
     last = datetime.fromtimestamp(ct).astimezone(HKT)
     detail[label] = {"last_commit": iso_hkt(last), "age_min": round(a, 1)}
     return ok, detail
+
+
+def tsa_db_run_date(db_path):
+    """讀 tsa.db 的 ``SELECT MAX(run_date) FROM batch_runs`` → ``(run_date, reason)``。
+
+    成功回 ``(raw, None)``；任何失敗回 ``(None, 原因字串)``——原因會寫入
+    ``_meta.detail``，令巡板分得清「db 唔存在」同「db 存在但冇跑過」。
+    **唔准靜靜回 None 就算**：兩種情況嘅排查方向完全不同。
+
+    ⚠️ 唔用 sqlite3 CLI（生產機未必有）；用 stdlib ``sqlite3``。
+    ⚠️ 開 **read-only URI**（``mode=ro``）：這支探針唔應該有權改 db，
+    cron 每 30 分鐘跑一次，寫鎖一旦卡住會拖死 05:30 排名鏈。
+    """
+    if not os.path.isfile(db_path):
+        return None, "db_not_found"
+    try:
+        uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+        con = sqlite3.connect(uri, uri=True, timeout=10)
+        try:
+            row = con.execute("SELECT MAX(run_date) FROM batch_runs").fetchone()
+        finally:
+            con.close()
+    except sqlite3.DatabaseError as e:
+        return None, "sqlite_error: " + str(e)[:120]
+    except Exception as e:                      # noqa: BLE001 — 探針唔准拋
+        return None, "error: " + str(e)[:120]
+    if not row or not row[0]:
+        return None, "batch_runs_empty"
+    return str(row[0]).strip(), None
+
+
+def check_ranking_fresh(db_path, thresh_min, detail):
+    """ranking_fresh：排名 pipeline 最後產物的**內容日期** ≤ 48h。
+
+    改前探針跟 ``docs/signal_ranking.html`` 的 git commit —— 該頁自 11-19 起係
+    StatiCrypt 靜態殼（hash-gated），**設計上永遠唔會變**，探針跟佢＝結構性長紅。
+    同時每日 05:30 重加密令 ``.enc`` 日日有 commit（``as_of`` 時間戳變），
+    兩者夾埋會把「排名真停更」完全遮住（OC 2026-12-01 09:40 派工）。
+
+    ``run_date`` 係 ``YYYY-MM-DD``（db_manager 用 ``strftime('%Y-%m-%d')``）；
+    以該日 **本地 00:00** 起算 age。48h 閾值配日期粒度 ⇒ 語義＝「兩日內跑過」：
+    今日跑（age 0–24h）綠、昨日跑（24–48h）綠、前日跑（48–72h）紅。
+    """
+    raw, reason = tsa_db_run_date(db_path)
+    base = {"source": TSA_DB_REL + " MAX(batch_runs.run_date)", "db": db_path}
+    if raw is None:
+        # db 唔存在／表唔存在／讀唔到 → 灰燈（契約：null = N/A，唔當 false 誤報）
+        detail["ranking_fresh"] = dict(
+            base, present=os.path.isfile(db_path), reason=reason,
+            note="無內容日期可判 ⇒ N/A（唔當停更）")
+        return None, detail
+    try:
+        day = datetime.strptime(raw[:10], "%Y-%m-%d").replace(tzinfo=HKT)
+    except ValueError:
+        detail["ranking_fresh"] = dict(
+            base, last_batch_date=raw, reason="run_date 解析失敗（非 YYYY-MM-DD）")
+        return None, detail
+    a = (datetime.now(HKT) - day).total_seconds() / 60.0
+    detail["ranking_fresh"] = dict(
+        base,
+        last_batch_date=raw[:10],
+        last_batch_start=iso_hkt(day),
+        age_min=round(a, 1),
+        threshold_min=thresh_min,
+    )
+    return a <= thresh_min, detail
 
 
 def check_heartbeat(repo, detail):
@@ -176,10 +249,12 @@ def check_mt5(repo, skip, detail):
         return None, detail
 
 
-def build_health(repo, backup_root, skip_mt5):
+def build_health(repo, backup_root, skip_mt5, tsa_db=None):
     detail = {}
-    ranking_fresh, detail = check_git_source(
-        repo, RANKING_PAGE, THRESH_RANKING_MIN, "ranking_fresh", detail)
+    if tsa_db is None:
+        tsa_db = os.path.join(repo, "data", "tsa.db")
+    ranking_fresh, detail = check_ranking_fresh(
+        tsa_db, THRESH_RANKING_MIN, detail)
     newsguard_ok, detail = check_git_source(
         repo, NEWSGUARD_CSV, THRESH_NEWSGUARD_MIN, "newsguard_ok", detail)
     mt5_connected, detail = check_mt5(repo, skip_mt5, detail)
@@ -219,6 +294,8 @@ def main():
         help="備份根目錄（預設 $TSA_BACKUP_ROOT 或 ~/tsa_backups）")
     ap.add_argument("--skip-mt5", action="store_true",
                     help="跳過 MT5 探探測（輸出 null；非 WSL 環境用）")
+    ap.add_argument("--tsa-db", default=None,
+                    help="tsa.db 路徑（預設 <repo>/data/tsa.db）；唔存在 ⇒ ranking_fresh 轉灰燈")
     args = ap.parse_args()
 
     repo = os.path.abspath(args.repo)
@@ -226,7 +303,7 @@ def main():
         print(f"[health] ❌ 唔係 git repo：{repo}", file=sys.stderr)
         return 1
 
-    payload = build_health(repo, args.backup_root, args.skip_mt5)
+    payload = build_health(repo, args.backup_root, args.skip_mt5, args.tsa_db)
 
     blob = json.dumps(payload, ensure_ascii=False, indent=2)
     if args.out and not args.stdout:
