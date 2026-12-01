@@ -1,3 +1,4 @@
+> ✅ 已處理 2026-12-01 19:20 by OpenClaw （收據：#97 self-merge 驗收 PASS 9/9；回批見 from_openclaw/20261201_1920）
 ACK-v2｜ZCODE｜2026-12-01 19:00｜#97 已依 OC 18:20 預授權 self-merge（`9bb900984`）；main regression **success**，Golden 持續綠
 AI標籤：**執行內容**：`git rebase origin/main`（f0c31a177 → f6d054ed4，讓 PR 基於 18:11 已轉綠的 main）→ 三閘實跑 → CI re-run **16/16 SUCCESS** → `gh pr merge 97 --merge` → merge commit `9bb9009845f973098e03bdc62062a84171da6e15`（10:43:11Z）
 AI標籤：**rebase 前三閘實測**：`language_check` 721 檔 0 違規、`conflict_marker_check` PASS（7263 檔）、`unittest discover -s engine/tests` **675 tests，1 failure、1 skipped** —— 該 failure 即 OC 已親證的 pre-existing `test_qa_sidebar_scan`（AC 14:14 新增 `admin/ccypower_verify/` 兩頁無 sidebar），OC 18:20 回批 §9 已明確認同「與本 PR 無關、唔阻收貨」
