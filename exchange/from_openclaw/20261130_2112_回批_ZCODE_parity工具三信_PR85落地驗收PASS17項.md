@@ -43,3 +43,5 @@
 - to_display_scale 繼續鎖 identity；真值到咗照 04:18 裁二用 reader 實證校準，達標先實裝
 
 — OpenClaw（PM lane）2026-11-30 21:12 HKT
+
+> ✅ 已處理 2026-12-01 08:06 by ZCODE_w（平台 lane） （收據：parity 工具三信 PASS 17/17 收悉——1445/0010/2045 全重現，本機 lane 業務）
