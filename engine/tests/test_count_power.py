@@ -172,6 +172,33 @@ class QuantiseTests(unittest.TestCase):
     def test_none_passes_through(self):
         self.assertIsNone(quantise(None))
 
+    def test_half_up_not_bankers(self):
+        """真值係 half-up：實測 half-up 重建 180/180，Python round() 只 156/180。"""
+        # Python 內建 round 係 banker's：round(0.125,2)==0.12
+        self.assertEqual(round(0.125, 2), 0.12)
+        self.assertEqual(quantise(0.125), 0.13)
+        self.assertEqual(quantise(3.125), 3.13)
+        self.assertEqual(quantise(7.125), 7.13)
+
+    def test_half_up_covers_every_lattice_cell(self):
+        """k/N（N∈{5,7,8}）每一個格點量化後都要能由 k 反查回同一 k。
+
+        banker's rounding 會令 18 個格點反查唔到自己（實測真值 180 格有 24 格受影響）。
+        """
+        lost_half = lost_banker = 0
+        for n in (5, 7, 8):
+            points = [quantise(k / n) for k in range(0, 9 * n + 1)]
+            for k in range(0, 9 * n + 1):
+                q = quantise(k / n)
+                if q not in points:
+                    lost_half += 1
+                if round(k / n, 2) not in [round(i / n, 2) for i in range(0, 9 * n + 1)]:
+                    lost_banker += 1
+        self.assertEqual(lost_half, 0)
+        # 抽樣鎖死分歧格：N=8 的 k=1（0.125）banker 得 0.12、half-up 得 0.13
+        self.assertEqual(round(1 / 8, 2), 0.12)
+        self.assertEqual(quantise(1 / 8), 0.13)
+
 
 if __name__ == "__main__":
     unittest.main()

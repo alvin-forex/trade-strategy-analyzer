@@ -18,7 +18,8 @@
 
 C = 9 已由 50 份 `.dat` 全量解碼證實**恆定**（唔係 Period−1 隨 Period 變）。
 
-本模組只實作「最簡版」三個自由度選項（老闆 2026-12-01 12:xx 選 a）：
+本模組只實作「最簡版」三個自由度選項（老闆 2026-12-01 08:01 選 a，
+commit `4d4e772d3`；docstring 舊寫「12:xx」係時區誤讀，已更正）：
 
     (a) 比較對象：**收盤對收盤**（close[i] vs close[i−j]）
     (b) 用邊根 bar：**只用已收 bar**（target 那根當作形成中，唔計入）
@@ -29,6 +30,7 @@ C = 9 已由 50 份 `.dat` 全量解碼證實**恆定**（唔係 Period−1 隨 
 """
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Optional, Sequence
 
 #: 常數 C：比較次數。50 份 `.dat` 全量解碼證實恆定 9（與 Period 無關）。
@@ -138,5 +140,14 @@ def quantise(value: Optional[float], ndigits: int = 2) -> Optional[float]:
 
     ⚠️ 對拍用 1e-4 容差而真值只報 2dp ⇒ clone 必須先量化到 2dp，
     否則 ``|round(x,2) − x|`` 本身可達 0.005（實測 57.8% 格數會假 FAIL）。
+
+    ⚠️ **必須 half-up，唔可以用 Python 內建 ``round()``**：內建係
+    banker's rounding（逢五取偶），``round(0.125, 2) == 0.12``；
+    但真值係 half-up（``0.125 → 0.13``）。實測 k/N（N∈{5,7,8}）上
+    有 **18 個格點**兩者分歧（k=1,5,9,… 配 N=8；k=… 配 N=5/7），
+    真值 180 格實測亦有格受影響 ⇒ 用 ``round()`` 會製造假 FAIL。
     """
-    return None if value is None else round(value, ndigits)
+    if value is None:
+        return None
+    q = Decimal(repr(float(value)))
+    return float(q.quantize(Decimal(1).scaleb(-ndigits), rounding=ROUND_HALF_UP))
