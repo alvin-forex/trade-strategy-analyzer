@@ -1,6 +1,8 @@
 //+------------------------------------------------------------------+
-//|                                        ExtraCCYPower_EA.mq5      |
-//|  MT5 EA SKELETON - card #41 (S4), lane zcode-local               |
+//|                                             BompBibala.mq5       |
+//|  MT5 EA - card #41 (S4), lane zcode-local                        |
+//|  Name: BompBibala (owner naming order 2026-12-02 20:11);         |
+//|  formerly ExtraCCYPower_EA; history stays as v1.04 marker.       |
 //|                                                                  |
 //|  SCOPE (OC ruling 2026-11-25 08:15, SPEC v0.1 signed 01:52):      |
 //|    strategy layer: fake-break fade + fast/slow power filter,      |
@@ -23,9 +25,9 @@
 //--- positions they held while the names were still awaiting approval.
 
 input group "General"
-input string InpEaName          = "ExtraCCYPower_EA";  // EA identity string (O1)
+input string InpEaName          = "BompBibala";  // EA identity string (O1)
 input long   InpMagicNumber     = 241123;              // Magic number; 0 = disable filtering
-input string InpLogBaseName     = "ExtraCCYPower_EA";  // Log file base name, no extension
+input string InpLogBaseName     = "BompBibala";  // Log file base name, no extension
 input string InpWorkSymbol      = "";                  // Working symbol; empty = chart symbol
 input ENUM_TIMEFRAMES InpWorkTimeframe = PERIOD_CURRENT; // Working timeframe; CURRENT = chart
 

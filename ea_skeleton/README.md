@@ -1,21 +1,24 @@
 # EA Skeleton — card #41 (S4), lane zcode-local
 
+> **改名（2026-12-02）**：本 EA 依老闆 12-02 20:11 命名令正名 **BompBibala**，檔名 `BompBibala.mq5`；舊名 `ExtraCCYPower_EA` 只保留作歷史版本標記（v1.04）。對照表見 `specs/BompBibala_rename_map.md`、改名步驟 1／3 工件見 `specs/BompBibala_inputs_before.md`、`specs/BompBibala_values_before.md`。
+
 - 交付：ZCODE（本機 lane）
 - 卡片：`#41 [S4] MT5 EA 骨架（等老闆 O1–O4 策略規格）`
 - 落點：TSA repo `ea_skeleton/`（OC 2026-11-23 21:05 裁決：`ea_skeleton/` 即本機工作位，ea-repo git 通道唔急開）
-- 產物：`ExtraCCYPower_EA.mq5`
+- 產物：`BompBibala.mq5`（原名 `ExtraCCYPower_EA.mq5`）
 - **版本（目前）：v1.04**（v1.03b 補丁：日蝕 3R 熔斷接線；OC 2026-11-25 2038 FAIL 1/12 要求）——v1.00 PR #43 首版；v1.01 OC 21:05 丁節三裁決；v1.02 老闆 11-24 08:15 `Lot Sizing`／`Backtest` 排 §3 第 13／14 位；**v1.03＝按 SPEC v0.1 填 entry/exit：假突破 fade＋快慢 power 雙過濾、R=1×ATR(14)、SL=0.5R／TP=1R、日蝕 3R、CTrade 落單、外部 power CSV reader（A1）；三 Guard 仍預設 OFF**
 
 ## 一、編譯（v1.04）
 
 ```text
-$ MetaEditor64.exe /compile:...\MQL5\Experts\ExtraCCYPower_EA.mq5 /log
-Result: 0 errors, 0 warnings, 1355 ms elapsed, cpu='X64 Regular'
+$ MetaEditor64.exe /compile:...\MQL5\Experts\BompBibala.mq5 /log
+Result: 0 errors, 0 warnings, 1544 ms elapsed, cpu='X64 Regular'
 ```
 
-- 834 行 / 29,827 bytes
-- sha256 `fd70a657b62ddb69c42d19faa18c8e3892fc9672d858c49540491ddd733fcb1c`
-- 版本四處鎖步（AGENTS.md §6）：`#property version "1.03"`｜`#define EA_VERSION "1.03"`（banner 用）｜`#property description`（含 SPEC v0.1）｜本 README
+- 836 行 / 29,957 bytes
+- 源碼 sha256 `6e79a4db85f4f4a0700d39433b8e55ffce1db6453084162641cea0d9fb117a25`
+- 編譯產物 `.ex5` 60,758 bytes / sha256 `9ef899877219b0a8b3c1c4c1dcab70ec7405903619cd577434824914b9aa40e4`
+- 版本四處鎖步（AGENTS.md §6）：`#property version "1.04"`｜`#define EA_VERSION "1.04"`（banner 用）｜`#property description`（含 SPEC v0.1）｜本 README
 - §8 自檢：`^input ` 42 − `input group` 9 ＝ **33 真 input**（v1.02 既有 21 ＋ 新增 12：Signal 8＋Exit 4；OC 0815 明列 9 個必備 input 全數在內）；`___` 零命中
 
 ### v1.03 新增 input（照 OC 0815 裁決）
@@ -56,6 +59,8 @@ Result: 0 errors, 0 warnings, 1355 ms elapsed, cpu='X64 Regular'
 **無改動**：手數骨架 `CalcLayerLot`、三組風控 hook 邏輯、CSV 日誌 10 欄、`OnTester` 11 欄、`PrintMissingItems`（除 G3 措辭更新）、`ValidateInputs` 的檢查條件（只改錯誤訊息中的變數名以配合縮寫還原）。
 
 ## 三、現時 group 次序與 §3 對照
+
+> 以下係 **v1.02 當時嘅歷史實測**（當時檔名 `ExtraCCYPower_EA.mq5`）。v1.04／改名後 group 名與次序完全不變（9 個 group），現行檔名為 `BompBibala.mq5`。
 
 ```
 實測：grep -n '^input group' ea_skeleton/ExtraCCYPower_EA.mq5（v1.02）
@@ -100,7 +105,7 @@ MISSING: G3 - that carry inputs; groups without inputs are not declared (OC 21:0
 
 | # | 項目 | 現狀 |
 |---|---|---|
-| O1 | EA 名 | ✅ `ExtraCCYPower_EA` |
+| O1 | EA 名 | ✅ **`BompBibala`**（老闆 12-02 20:11 命名令；舊名 `ExtraCCYPower_EA` 為 v1.04 歷史標記） |
 | O2 | 策略規格 | ❌ **未見**（`ea_strategy_masterplan.html` 掃 `ExtraCCY`／`POWER DIFF`／`entry`／`假突破`／`SPEC` 全 0 命中；`tsa-risk-analyzer/` 0 檔） |
 | O3 | 參數清單 | ⚠️ 2,861 個 `.set` 無一份對應 ExtraCCY Power；現 21 個 input 為通用框架 |
 | O4 | 達標線 | ⚠️ 一期可判（0/0＋空策略平坦 equity）；二期需 O2 |
