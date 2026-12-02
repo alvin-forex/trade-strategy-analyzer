@@ -180,11 +180,17 @@ def evaluate(m1: Dict[str, Sequence[tuple]],
 
 
 def read_truth(path: str) -> List[Tuple[str, Dict[str, float]]]:
-    """讀真值 CSV（欄：``time,tf,<9 幣>``）。"""
+    """讀真值 CSV（時間欄 + ``tf`` + 9 幣）。
+
+    時間欄認 ``time`` / ``timestamp`` / ``server_time`` 三種寫法——AC 三批交付
+    分別用過（11-26 批 ``time``、11-30 與 12-01 批 ``server_time``）。
+    只認前兩個會令後兩批靜靜讀出 0 行，把「有料」誤判成「冇料」。
+    """
     out: List[Tuple[str, Dict[str, float]]] = []
     with open(path, "r", encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
-            label = (row.get("time") or row.get("timestamp") or "").strip()
+            label = (row.get("time") or row.get("timestamp")
+                     or row.get("server_time") or "").strip()
             if not label:
                 continue
             values: Dict[str, float] = {}

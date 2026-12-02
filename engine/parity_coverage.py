@@ -46,13 +46,19 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 
 def read_truth_stamps(path: str) -> List[str]:
-    """由真值 CSV 讀 `time` / `timestamp` 欄（保持原字串，唔做時區換算）。"""
+    """由真值 CSV 讀時間欄（保持原字串，唔做時區換算）。
+
+    認三個欄名：`time` / `timestamp` / `server_time`。AC 三批交付用過三種寫法
+    （11-26 批 `time`、11-30 批同 12-01 批 `server_time`）——只認頭兩個會令
+    後兩批靜靜回空 list，把「有料讀唔到」誤報成「冇料」。
+    """
     if not os.path.exists(path):
         raise FileNotFoundError("真值檔唔存在：%s" % path)
     out: List[str] = []
     with open(path, encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
-            ts = (row.get("time") or row.get("timestamp") or "").strip()
+            ts = (row.get("time") or row.get("timestamp")
+                  or row.get("server_time") or "").strip()
             if ts:
                 out.append(ts)
     return out
