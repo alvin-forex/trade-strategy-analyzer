@@ -148,53 +148,112 @@ def dump_bounds(m1_dir: str, symbols: Sequence[str]) -> Dict[str, Tuple[int, int
     return out
 
 
+def _has_bar_between(sorted_epochs: Sequence[int], lo: int, hi: int) -> bool:
+    """``sorted_epochs`` 內有冇任何 epoch 落喺 ``[lo, hi]``。
+
+    用 bisect 而唔係線性掃：一個 symbol 的 60 日 M1 有十萬行，逐時點逐幣
+    全掃會變成 O(時點 × 幣 × 行數)。
+    """
+    import bisect
+
+    i = bisect.bisect_left(sorted_epochs, lo)
+    return i < len(sorted_epochs) and sorted_epochs[i] <= hi
+
+
+def _has_bar_before(sorted_epochs: Sequence[int], before: int) -> bool:
+    """``sorted_epochs`` 內有冇任何 epoch < ``before``。"""
+    import bisect
+
+    return bisect.bisect_left(sorted_epochs, before) > 0
+
+
 def classify(truth_stamps: Sequence[str],
              bounds: Dict[str, Tuple[int, int]],
              symbols: Sequence[str],
-             label_offset_hours: int) -> Dict:
+             label_offset_hours: int,
+             bar_epochs: Optional[Dict[str, Sequence[int]]] = None,
+             bar_width_seconds: Optional[int] = None,
+             include_forming: bool = True) -> Dict:
     """把每個真值時點歸類，並回報整體可行性。
 
     ⚠️ 時區換算用 `calendar.timegm`（把牆上時間當 UTC 再減 offset），
     **唔用 `time.mktime`**——後者跟本機時區走，同一份資料在 UTC+8 同 UTC+0
     兩部機器會算出唔同 epoch，令「有冇覆蓋」嘅結論隨機器漂移。
 
+    ⚠️ **`bounds` 只係首尾範圍，唔等於「該時點有 bar」。** dump 目錄可以同時有
+    幾個不連續的小檔（11-19 一段、11-26 一段），首尾範圍包住中間一大段空白。
+    只靠 bounds 判覆蓋 ⇒ 中間空洞照判 `RUNNABLE`，而 `fold_closes` 對每個時點
+    都會拋 `FoldError` ⇒ `evaluate` 回 `hits 0/0`，報告印出「hit 0/0」，
+    睇落似「跑完零命中」。呢個正是本模組要消滅嘅假綠。
+
+    所以要判「真係可跑」，必須傳 `bar_epochs`（逐 symbol 升序的真 bar epoch）
+    同 `bar_width_seconds`（該 TF 的桶寬）：只有 target 桶 `[bucket_start, target]`
+    內真係有 bar 才算 `COVERED`。唔傳就退化為舊的 bounds-only 行為（只作
+    粗略預檢，唔應該用來決定跑唔跑）。
+
     回傳 dict：
-      stamps    : [{stamp, epoch_utc, state, covered_symbols, missing_symbols}]
+      stamps    : [{stamp, epoch_utc, state, covered_symbols, missing_symbols,
+                    no_bar_symbols}]
       covered   : 全 9 幣都有 M1 的時點數
       no_m1     : M1 窗口內但缺幣（或完全冇 dump）
+      no_bars   : 首尾範圍覆蓋但 target 桶內冇真 bar（中間有洞）
       out_of_m1 : 完全喺 M1 窗口外
-      verdict   : "RUNNABLE" | "NO_OVERLAP" | "PARTIAL"
+      verdict   : "RUNNABLE" | "NO_OVERLAP" | "NO_BARS_AT_TARGET" | "PARTIAL"
       m1_window : 全體 dump 的最早／最新 epoch（冇 dump 就 None）
     """
     import calendar
+
+    check_bars = bar_epochs is not None and bool(bar_width_seconds)
+    width = int(bar_width_seconds or 0)
 
     rows = []
     for ts in truth_stamps:
         wall = parse_stamp(ts)
         epoch = calendar.timegm(wall.timetuple()) - label_offset_hours * 3600
-        have, miss = [], []
+        have, miss, no_bar = [], [], []
         for sym in symbols:
             b = bounds.get(sym)
             if b is None:
                 miss.append(sym)
-            elif b[0] <= epoch <= b[1]:
-                have.append(sym)
-            else:
+                continue
+            if not (b[0] <= epoch <= b[1]):
                 miss.append(sym)
+                continue
+            if check_bars:
+                series = bar_epochs.get(sym) or ()
+                bucket_start = epoch - epoch % width
+                if not _has_bar_between(series, bucket_start, epoch):
+                    no_bar.append(sym)
+                    continue
+            have.append(sym)
         if not bounds:
             state = "OUT_OF_M1"
         elif len(have) == len(symbols):
             state = "COVERED"
         elif have:
-            state = "NO_M1"          # M1 窗口內但唔齊幣
+            state = "NO_M1"          # 有一部份幣有料（含「有範圍但該時點冇 bar」）
+        elif no_bar:
+            state = "NO_BARS"        # 範圍覆蓋但 target 桶內完全冇 bar
         else:
             state = "OUT_OF_M1"      # 完全喺窗口外
         rows.append({"stamp": ts, "epoch_utc": epoch, "state": state,
-                     "covered_symbols": have, "missing_symbols": miss})
+                     "covered_symbols": have, "missing_symbols": miss,
+                     "no_bar_symbols": no_bar})
 
     covered = sum(1 for r in rows if r["state"] == "COVERED")
     no_m1 = sum(1 for r in rows if r["state"] == "NO_M1")
+    no_bars = sum(1 for r in rows if r["state"] == "NO_BARS")
     out_of = sum(1 for r in rows if r["state"] == "OUT_OF_M1")
+
+    # 逐 symbol 聚合：邊幾隻喺**所有**真值時點都攞唔到料。補料方最需要嘅係
+    # 點名呢批，而唔係「有 30 隻缺幣」——前者可以即刻派工，後者仲要追問。
+    never = []
+    for sym in symbols:
+        if bounds.get(sym) is None:
+            never.append(sym)
+            continue
+        if not any(sym in r["covered_symbols"] for r in rows):
+            never.append(sym)
 
     if bounds:
         m1_window = (min(b[0] for b in bounds.values()),
@@ -202,15 +261,18 @@ def classify(truth_stamps: Sequence[str],
     else:
         m1_window = None
 
-    if covered == 0 and no_m1 == 0:
+    if covered == 0 and no_m1 == 0 and no_bars == 0:
         verdict = "NO_OVERLAP"
     elif covered == len(rows):
         verdict = "RUNNABLE"
+    elif covered == 0 and no_m1 == 0 and no_bars == len(rows):
+        verdict = "NO_BARS_AT_TARGET"
     else:
         verdict = "PARTIAL"
 
     return {"stamps": rows, "covered": covered, "no_m1": no_m1,
-            "out_of_m1": out_of, "verdict": verdict, "m1_window": m1_window}
+            "no_bars": no_bars, "out_of_m1": out_of, "verdict": verdict,
+            "m1_window": m1_window, "no_data_symbols": never}
 
 
 def summarise_line(result: Dict) -> str:
@@ -227,5 +289,10 @@ def summarise_line(result: Dict) -> str:
             if w else "冇任何 M1 dump")
         return ("唔可以對拍：%d 個真值時點全部喺 M1 原料範圍外（%s）"
                 % (n, win))
+    if v == "NO_BARS_AT_TARGET":
+        # 首尾範圍包住真值窗口但中間有洞——同「範圍外」係兩件事，
+        # 叫人重 dump 的窗口方向完全唔同，唔可以共用同一句。
+        return ("唔可以對拍：%d 個真值時點全部落喺 M1 空白段"
+                "（dump 首尾範圍包住，但該時點冇 bar）" % n)
     return ("只可以部分對拍：%d/%d 有齊 M1、%d 個缺幣、%d 個喺範圍外"
             % (result["covered"], n, result["no_m1"], result["out_of_m1"]))
