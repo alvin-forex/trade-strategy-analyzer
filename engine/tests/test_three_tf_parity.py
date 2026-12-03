@@ -11,8 +11,11 @@ import os
 import tempfile
 import unittest
 
+from engine.clone_panel import load_m1_dir
 from engine.three_tf_parity import (
     MISSING_TRUTH,
+    NO_BARS_AT_TARGET,
+    TRUTH_BROKEN,
     NO_MATERIAL,
     NO_WARMUP,
     PARTIAL,
@@ -22,6 +25,7 @@ from engine.three_tf_parity import (
     currency_partners,
     dump_bounds_labels,
     plan,
+    run,
     warmup_symbols,
 )
 
@@ -40,13 +44,21 @@ def _iso(y, mo, d, h, mi):
     return dt.datetime(y, mo, d, h, mi, tzinfo=dt.timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
-def _make_dump(dirpath, symbol, start, end):
-    """寫一個最小 M1 dump（只需首尾標籤，plan 只讀邊界）。"""
-    path = os.path.join(dirpath, "%s_M1_TESTUTC.csv" % symbol)
+def _make_dump(dirpath, symbol, start, end, step_minutes=1, name=None):
+    """寫一個 M1 dump，由 ``start`` 到 ``end`` 每 ``step_minutes`` 分鐘一根。
+
+    ⚠️ 一定要逐分鐘填滿：只寫首尾兩行嘅 fixture 會令「首尾範圍覆蓋但中間
+    冇 bar」變成所有測試嘅常態，正好掩蓋 `classify()` 的假綠 bug。
+    真 dump 係每分鐘一根，fixture 要同真料同構。
+    """
+    path = os.path.join(dirpath, name or ("%s_M1_TESTUTC.csv" % symbol))
+    t = dt.datetime.strptime(start, "%Y-%m-%d %H:%M")
+    t_end = dt.datetime.strptime(end, "%Y-%m-%d %H:%M")
     with open(path, "w", encoding="utf-8", newline="") as fh:
         fh.write("iso_utc,open,high,low,close,volume\n")
-        fh.write("%s,1,1,1,1,1\n" % start)
-        fh.write("%s,1,1,1,1,1\n" % end)
+        while t <= t_end:
+            fh.write("%s,1,1,1,1,1\n" % t.strftime("%Y-%m-%d %H:%M"))
+            t += dt.timedelta(minutes=step_minutes)
 
 
 def _make_truth(text):
@@ -312,6 +324,191 @@ class ReportTests(unittest.TestCase):
         text = build_report(r)
         self.assertIn("補 M1 解決唔到", text)
         self.assertNotIn("唔需要補料", text)
+
+
+class MidWindowHoleTests(unittest.TestCase):
+    """首尾範圍正確但中間有洞 ⇒ 唔可以判 RUNNABLE。
+
+    呢個係 `classify()` 只查 dump 首尾 bounds 的必然後果：`dump_bounds_labels`
+    刻意取跨檔聯集（「唔需要同一份檔連續」），於是 11-19 與 11-26 兩個孤立
+    小檔會令 11-21 呢個**完全冇 bar** 的時點落喺 bounds 之內。舊碼照判
+    RUNNABLE，`evaluate` 因 `fold_closes` 每隻幣都拋 `FoldError` 而回
+    `hits 0/0`，報告印出「hit 0/0」——正正係本模組要消滅嘅假綠。
+    """
+
+    def setUp(self):
+        self.dump = tempfile.mkdtemp()
+        for s in SYMS:
+            p = os.path.join(self.dump, "%s_M1_hole.csv" % s)
+            with open(p, "w", encoding="utf-8", newline="") as fh:
+                fh.write("iso_utc,open,high,low,close,volume\n")
+                for lab in ("2026-11-19 03:38", "2026-11-19 04:00"):
+                    fh.write("%s,1,1,1,1,1\n" % lab)
+                fh.write("2026-11-26 23:50,1,1,1,1,1\n")
+        # 真 UTC 11-21 15:36..17:11 完全冇 bar ⇒ server(+2) 17:36..19:11
+        self.truth_hole = _make_truth(
+            "server_time,tf,USD,EUR,GBP,JPY,CHF,CAD,AUD,NZD,XAU\n"
+            "2026.11.21 17:36,H1,5.5,7.13,5.75,3.75,3.0,2.43,4.38,3.86,4.0\n"
+            "2026.11.21 19:11,H1,5.5,7.0,5.75,3.75,3.0,2.43,4.38,3.86,4.0\n")
+
+    def test_hole_inside_bounds_is_not_runnable(self):
+        r = plan(self.dump, {"H1": self.truth_hole}, SYMS, -4, 2)
+        self.assertNotEqual(r["slots"]["H1"]["state"], RUNNABLE)
+        self.assertEqual(r["slots"]["H1"]["state"], NO_BARS_AT_TARGET)
+        self.assertEqual(r["runnable"], [])
+
+    def test_hole_report_never_prints_zero_hits(self):
+        r = run({s: [] for s in SYMS}, {"H1": self.truth_hole}, SYMS, -4, 2, self.dump)
+        self.assertIsNone(r["slots"]["H1"]["result"])
+        text = build_report(r)
+        self.assertNotIn("hit 0/0", text)
+        self.assertIn("冇跑", text)
+
+    def test_hole_reason_says_zero_bars_at_target(self):
+        r = plan(self.dump, {"H1": self.truth_hole}, SYMS, -4, 2)
+        reason = r["slots"]["H1"]["reason"]
+        self.assertIn("冇 bar", reason)
+        # 唔可以講成「零重疊」——首尾明明覆蓋到，講錯會叫對方重 dump 錯窗口
+        self.assertNotIn("零重疊", reason)
+
+    def test_target_with_bars_is_still_runnable(self):
+        """真 bars 存在時唔可以因為新檢查而誤判——回歸保護。
+
+        dump label = 真UTC − 4（offset −4）；真值 11-26 15:36 server(+2)
+        = 真UTC 13:36 ⇒ dump 內對應 label 09:36。
+        """
+        d = tempfile.mkdtemp()
+        for s in SYMS:
+            _make_dump(d, s, "2026-11-26 00:00", "2026-11-26 09:40")
+        truth = _make_truth(
+            "server_time,tf,USD\n2026.11.26 15:36,H1,5.5\n")
+        r = plan(d, {"H1": truth}, SYMS, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], RUNNABLE)
+
+
+class PartialBarsTests(unittest.TestCase):
+    """只有部分幣在 target 桶有真 bar ⇒ PARTIAL，唔可以當全綠。
+
+    真值 11-26 15:36 server(+2) = 真UTC 13:36 ⇒ dump label（−4）= 09:36。
+    """
+
+    def test_one_symbol_without_bar_at_target_makes_partial(self):
+        d = tempfile.mkdtemp()
+        for s in ("EURUSD", "USDJPY"):
+            _make_dump(d, s, "2026-11-26 00:00", "2026-11-26 09:40")
+        # XAUUSD 有 10 個 H1 桶歷史（23:00 前一日 → 08:00）但 target 桶
+        # （09:00–09:36）冇 bar ⇒ 覆蓋不足，但唔係 warmup 不足
+        _make_dump(d, "XAUUSD", "2026-11-25 23:00", "2026-11-26 08:59",
+                   name="XAUUSD_M1_TESTUTC_a.csv")
+        _make_dump(d, "XAUUSD", "2026-11-26 10:00", "2026-11-26 10:30",
+                   name="XAUUSD_M1_TESTUTC_b.csv")
+        truth = _make_truth("server_time,tf,USD\n2026.11.26 15:36,H1,5.5\n")
+        r = plan(d, {"H1": truth}, SYMS, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], PARTIAL)
+        self.assertEqual(r["runnable"], [])
+
+
+class SparseBarsWarmupTests(unittest.TestCase):
+    """首尾跨度夠長但實際 bar 稀疏 ⇒ 仍然做唔到 c 次比較，唔可以判 RUNNABLE。
+
+    `warmup_symbols` 原本只用 bounds 首尾算桶數（「上界」），假設範圍內無缺口。
+    一旦 dump 由幾個稀疏小檔併成（11-19 兩根、11-26 兩根），首尾跨度 7 日
+    ⇒ 帳面 168 個 H1 桶 ⇒ 判「夠 warmup」；實際每個時點 `index < c`
+    ⇒ `up_count` 全部回 None ⇒ `hits 0/0`。呢個係同一個假綠的第二道門。
+    """
+
+    def setUp(self):
+        self.dump = tempfile.mkdtemp()
+        for s in SYMS:
+            p = os.path.join(self.dump, "%s_M1_sparse.csv" % s)
+            with open(p, "w", encoding="utf-8", newline="") as fh:
+                fh.write("iso_utc,open,high,low,close,volume\n")
+                # target 真UTC 13:36 ⇒ label 09:36；桶 09:00–09:36 有兩根
+                for lab in ("2026-11-19 03:38", "2026-11-19 04:00",
+                            "2026-11-26 09:05", "2026-11-26 09:36"):
+                    fh.write("%s,1,1,1,1,1\n" % lab)
+        self.truth = _make_truth(
+            "server_time,tf,USD\n2026.11.26 15:36,H1,5.5\n")
+
+    def test_sparse_bars_do_not_count_as_warmup(self):
+        r = plan(self.dump, {"H1": self.truth}, SYMS, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], NO_WARMUP)
+        self.assertEqual(r["runnable"], [])
+
+    def test_sparse_bars_never_produce_zero_hit_report(self):
+        r = run({s: [] for s in SYMS}, {"H1": self.truth}, SYMS, -4, 2, self.dump)
+        self.assertIsNone(r["slots"]["H1"]["result"])
+        self.assertNotIn("hit 0/0", build_report(r))
+
+
+class MissingSymbolNamingTests(unittest.TestCase):
+    """補料方最需要知道「邊幾隻冇料」，而唔止「幾多隻冇料」。
+
+    30/33 隻 dump 止於 11-27、真值落 11-30：叫人「補 11-30 前後」係補錯方向，
+    真正要做嘅係叫嗰 30 隻重 dump。所以報告要點名。
+    """
+
+    def setUp(self):
+        self.dump = tempfile.mkdtemp()
+        # EURUSD／USDJPY 覆蓋到 target；XAUUSD 止於 11-20（完全冇料）
+        for s in ("EURUSD", "USDJPY"):
+            _make_dump(self.dump, s, "2026-11-26 00:00", "2026-11-26 09:40")
+        _make_dump(self.dump, "XAUUSD", "2026-11-20 00:00", "2026-11-20 12:00")
+        self.truth = _make_truth("server_time,tf,USD\n2026.11.26 15:36,H1,5.5\n")
+
+    def test_slot_names_symbols_without_data(self):
+        r = plan(self.dump, {"H1": self.truth}, SYMS, -4, 2)
+        slot = r["slots"]["H1"]
+        self.assertEqual(slot["state"], PARTIAL)
+        self.assertEqual(slot["no_data_symbols"], ["XAUUSD"])
+
+    def test_report_names_the_symbols(self):
+        text = build_report(plan(self.dump, {"H1": self.truth}, SYMS, -4, 2))
+        self.assertIn("XAUUSD", text)
+        self.assertIn("完全冇覆蓋", text)
+
+
+class TruthInvariantGateTests(unittest.TestCase):
+    """真值本身唔守恆 ⇒ 唔准跑。
+
+    守恆式 ``Σ Power_c × N_c ≡ c × n_inst`` 只涉真值同分母，完全唔碰行情。
+    唔守恆即係分母／缺幣／時間軸混批有問題——跑落去出的命中率會被讀成
+    「模型差」，但真兇係料。呢種情況要**先停**，唔係照跑。
+    """
+
+    def setUp(self):
+        self.dump = tempfile.mkdtemp()
+        for s in SYMS33:
+            _make_dump(self.dump, s, "2026-11-26 00:00", "2026-11-26 09:40")
+
+    def _truth(self, usd):
+        cols = ",".join("%.2f" % (usd if c == "USD" else 4.5)
+                        for c in ("AUD", "CAD", "CHF", "EUR", "GBP",
+                                  "JPY", "NZD", "USD", "XAU"))
+        return _make_truth("server_time,tf,AUD,CAD,CHF,EUR,GBP,JPY,NZD,USD,XAU\n"
+                           "2026.11.26 15:36,H1,%s\n" % cols)
+
+    def test_conserving_truth_is_runnable(self):
+        r = plan(self.dump, {"H1": self._truth(4.5)}, SYMS33, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], RUNNABLE)
+
+    def test_non_conserving_truth_is_refused(self):
+        # USD 4.5 → 6.5 ⇒ Σ 偏 +16（N=8）> 容差 0.33
+        r = plan(self.dump, {"H1": self._truth(6.5)}, SYMS33, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], TRUTH_BROKEN)
+        self.assertEqual(r["runnable"], [])
+        self.assertIn("唔守恆", r["slots"]["H1"]["reason"])
+
+    def test_broken_truth_never_runs_and_never_prints_zero_hits(self):
+        r = run({s: [] for s in SYMS33}, {"H1": self._truth(6.5)},
+                SYMS33, -4, 2, self.dump)
+        self.assertIsNone(r["slots"]["H1"]["result"])
+        self.assertNotIn("hit 0/0", build_report(r))
+
+    def test_three_symbol_subset_is_not_invariant_checked(self):
+        """只交 3 隻 symbol 時真值仍係 33 隻的產物，式子必然唔成立 ⇒ 唔可以驗。"""
+        r = plan(self.dump, {"H1": self._truth(6.5)}, SYMS, -4, 2)
+        self.assertNotEqual(r["slots"]["H1"]["state"], TRUTH_BROKEN)
 
 
 if __name__ == "__main__":

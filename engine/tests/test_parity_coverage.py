@@ -139,6 +139,60 @@ class TestDumpBounds(unittest.TestCase):
         self.assertEqual(dump_bounds(d, ["EURUSD"]), {})
 
 
+class TestClassifyMidWindowHole(unittest.TestCase):
+    """bounds 覆蓋但 target 桶內冇真 bar ⇒ 唔可以判 COVERED／RUNNABLE。
+
+    `dump_bounds_labels` 刻意取跨檔聯集，所以「首尾範圍」可以包住一大段
+    完全冇 bar 的空白。只靠 bounds 判覆蓋 ⇒ 舊碼判 RUNNABLE ⇒
+    `fold_closes` 逐時點拋 FoldError ⇒ `hits 0/0` 假綠。
+    """
+
+    def setUp(self):
+        # dump label = 真UTC − 4 ⇒ 真UTC 21:00 = label 17:00
+        self.bounds = {s: (TRUTH_1336 - 86400 * 5, TRUTH_1511 + 86400 * 5)
+                       for s in SYMS}
+
+    def _epochs(self, labels):
+        import calendar
+        import datetime as _dt
+        return sorted(
+            calendar.timegm(_dt.datetime.strptime(x, "%Y-%m-%d %H:%M").timetuple())
+            - (-4) * 3600 for x in labels)
+
+    def test_hole_in_middle_is_no_bars_not_runnable(self):
+        # target 真UTC 13:36 ⇒ dump label 09:36；桶 09:00–09:36 冇 bar
+        bars = {s: self._epochs(["2026-11-26 07:00", "2026-11-26 08:00",
+                                 "2026-11-26 15:00"]) for s in SYMS}
+        r = classify(["2026.11.26 15:36"], self.bounds, SYMS,
+                     label_offset_hours=2, bar_epochs=bars,
+                     bar_width_seconds=3600)
+        self.assertEqual(r["verdict"], "NO_BARS_AT_TARGET")
+        self.assertEqual(r["no_bars"], 1)
+        self.assertTrue(all(r["stamps"][0]["no_bar_symbols"]))
+        self.assertIn("空白段", summarise_line(r))
+
+    def test_bar_inside_target_bucket_is_covered(self):
+        bars = {s: self._epochs(["2026-11-26 09:36"]) for s in SYMS}
+        r = classify(["2026.11.26 15:36"], self.bounds, SYMS,
+                     label_offset_hours=2, bar_epochs=bars,
+                     bar_width_seconds=3600)
+        self.assertEqual(r["verdict"], "RUNNABLE")
+
+    def test_bar_before_bucket_does_not_count(self):
+        """桶前一格的 bar 唔可以用——`fold_closes` 亦拒絕代替上一個桶。"""
+        bars = {s: self._epochs(["2026-11-26 08:59"]) for s in SYMS}
+        r = classify(["2026.11.26 15:36"], self.bounds, SYMS,
+                     label_offset_hours=2, bar_epochs=bars,
+                     bar_width_seconds=3600)
+        self.assertEqual(r["verdict"], "NO_BARS_AT_TARGET")
+
+    def test_bounds_only_mode_kept_for_backward_compat(self):
+        """唔傳 bar_epochs 時退化為舊行為（只作粗略預檢）。"""
+        r = classify(["2026.11.26 15:36"], self.bounds, SYMS, label_offset_hours=2)
+        self.assertEqual(r["verdict"], "RUNNABLE")
+        self.assertEqual(r["no_bars"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
 
