@@ -15,6 +15,7 @@ from engine.clone_panel import load_m1_dir
 from engine.three_tf_parity import (
     MISSING_TRUTH,
     NO_BARS_AT_TARGET,
+    TRUTH_BROKEN,
     NO_MATERIAL,
     NO_WARMUP,
     PARTIAL,
@@ -465,6 +466,49 @@ class MissingSymbolNamingTests(unittest.TestCase):
         text = build_report(plan(self.dump, {"H1": self.truth}, SYMS, -4, 2))
         self.assertIn("XAUUSD", text)
         self.assertIn("完全冇覆蓋", text)
+
+
+class TruthInvariantGateTests(unittest.TestCase):
+    """真值本身唔守恆 ⇒ 唔准跑。
+
+    守恆式 ``Σ Power_c × N_c ≡ c × n_inst`` 只涉真值同分母，完全唔碰行情。
+    唔守恆即係分母／缺幣／時間軸混批有問題——跑落去出的命中率會被讀成
+    「模型差」，但真兇係料。呢種情況要**先停**，唔係照跑。
+    """
+
+    def setUp(self):
+        self.dump = tempfile.mkdtemp()
+        for s in SYMS33:
+            _make_dump(self.dump, s, "2026-11-26 00:00", "2026-11-26 09:40")
+
+    def _truth(self, usd):
+        cols = ",".join("%.2f" % (usd if c == "USD" else 4.5)
+                        for c in ("AUD", "CAD", "CHF", "EUR", "GBP",
+                                  "JPY", "NZD", "USD", "XAU"))
+        return _make_truth("server_time,tf,AUD,CAD,CHF,EUR,GBP,JPY,NZD,USD,XAU\n"
+                           "2026.11.26 15:36,H1,%s\n" % cols)
+
+    def test_conserving_truth_is_runnable(self):
+        r = plan(self.dump, {"H1": self._truth(4.5)}, SYMS33, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], RUNNABLE)
+
+    def test_non_conserving_truth_is_refused(self):
+        # USD 4.5 → 6.5 ⇒ Σ 偏 +16（N=8）> 容差 0.33
+        r = plan(self.dump, {"H1": self._truth(6.5)}, SYMS33, -4, 2)
+        self.assertEqual(r["slots"]["H1"]["state"], TRUTH_BROKEN)
+        self.assertEqual(r["runnable"], [])
+        self.assertIn("唔守恆", r["slots"]["H1"]["reason"])
+
+    def test_broken_truth_never_runs_and_never_prints_zero_hits(self):
+        r = run({s: [] for s in SYMS33}, {"H1": self._truth(6.5)},
+                SYMS33, -4, 2, self.dump)
+        self.assertIsNone(r["slots"]["H1"]["result"])
+        self.assertNotIn("hit 0/0", build_report(r))
+
+    def test_three_symbol_subset_is_not_invariant_checked(self):
+        """只交 3 隻 symbol 時真值仍係 33 隻的產物，式子必然唔成立 ⇒ 唔可以驗。"""
+        r = plan(self.dump, {"H1": self._truth(6.5)}, SYMS, -4, 2)
+        self.assertNotEqual(r["slots"]["H1"]["state"], TRUTH_BROKEN)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,7 @@ PARTIAL = "PARTIAL"              # 有重疊但唔齊幣／部分時點喺窗口
 NO_BARS_AT_TARGET = "NO_BARS_AT_TARGET"  # 首尾範圍覆蓋，但 target 桶內冇真 bar（中間有洞）
 NO_WARMUP = "NO_WARMUP"          # 時點喺窗口內，但前面歷史根數唔夠做 c 次比較
 MISSING_TRUTH = "MISSING_TRUTH"  # 真值檔本身唔存在
+TRUTH_BROKEN = "TRUTH_BROKEN"    # 真值本身唔守恆（分母／缺幣／時間軸混批）⇒ 跑都無意義
 
 
 class ThreeTfError(ValueError):
@@ -246,6 +247,35 @@ def warmup_symbols(bounds: Dict[str, Tuple[int, int]], tf: str,
     return sorted(ok)
 
 
+def _check_truth_invariant(path: str, symbols: Sequence[str], c: int):
+    """真值守恆機檢（只在「33 隻完整宇宙」時有意義）。
+
+    守恆式 ``Σ Power_c × N_c ≡ c × n_inst`` 成立的**前提**係真值由整個宇宙
+    計出。交 3 隻 symbol 時真值仍然是 33 隻的產物，但我們手上的 partners
+    只剩 3 隻 ⇒ 式子必然唔成立。所以只有 symbols 覆蓋完整宇宙才驗。
+
+    回傳 ``{"ok": bool, "reason": str}``；唔適用時回 ``None``。
+    """
+    from .parity_instruments import PARITY_UNIVERSE
+    from .truth_invariant import check_file
+
+    if set(symbols) != set(PARITY_UNIVERSE):
+        return None
+    partners = currency_partners(PARITY_UNIVERSE)
+    try:
+        res = check_file(path, partners, c=c)
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "reason": "真值檔讀唔到／格式唔對：%s" % exc}
+    if not res["failed"]:
+        return {"ok": True, "reason": ""}
+    first = res["failed"][0]
+    return {"ok": False, "reason": (
+        "真值唔守恆：Σ Power×N 應恆等 %d，%s 得 %.3f（偏 %.3f）；"
+        "缺幣 %s ⇒ 分母／宇宙／時間軸有問題，跑落去只會誤導成「模型差」"
+        % (res["expected"], first["stamp"], first["total"],
+           first["deviation"], ",".join(first["missing"]) or "無"))}
+
+
 def plan(m1_dir: str,
          truth_by_tf: Dict[str, str],
          symbols: Sequence[str],
@@ -292,6 +322,14 @@ def plan(m1_dir: str,
         if not stamps:
             slots[tf] = {"tf": tf, "truth_path": path, "state": MISSING_TRUTH,
                          "reason": "真值檔冇任何時點：%s" % path}
+            continue
+
+        # 先驗真值本身：唔守恆 ⇒ 分母／缺幣／時間軸混批，跑落去只會得出
+        # 一堆無意義的命中率（而且會誤導成「模型差」）。
+        inv = _check_truth_invariant(path, symbols, c)
+        if inv is not None and not inv["ok"]:
+            slots[tf] = {"tf": tf, "truth_path": path, "state": TRUTH_BROKEN,
+                         "reason": inv["reason"]}
             continue
 
         result = classify(stamps, bounds, list(symbols), truth_label_offset_hours,
