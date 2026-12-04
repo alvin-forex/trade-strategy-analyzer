@@ -217,9 +217,11 @@ def main():
         def cell(x):
             if x.get("status") != "OK":
                 return "<td class='na'>N/A</td><td class='na'>—</td><td class='na'>—</td>"
+            fmt = lambda v: "—" if v is None else f"{v}%"
+            arrow = "—" if x['last_dir'] is None else ('↑' if x['last_dir']=='up' else '↓')
             return (f"<td>{x['bands']}（{x['up']}/{x['down']}）</td>"
-                    f"<td>{x['avg_amp_pct']}%</td>"
-                    f"<td>{'↑' if x['last_dir']=='up' else '↓'} {x['max_amp_pct']}%</td>")
+                    f"<td>{fmt(x['avg_amp_pct'])}</td>"
+                    f"<td>{arrow} {fmt(x['max_amp_pct'])}</td>")
         d1h = d1_hist.get(s, {})
         d1_cell = (f"<td class='na'>N/A（缺料）</td>" if d1h.get("status") == "N/A"
                    else f"<td>{d1h.get('bands','—')}（{d1h.get('up','—')}/{d1h.get('down','—')}）</td>")
@@ -243,7 +245,7 @@ def main():
 <style>
 body{{font-family:'Noto Sans SC',system-ui,sans-serif;margin:24px;background:#0f1420;color:#dde4f0}}
 h1{{font-size:1.5rem;color:#7fb2ff}} h2{{font-size:1.15rem;margin-top:28px;color:#a8c7fa}}
-table{{border-collapse:collapse;width:100%;font-size:.82rem;margin-top:12px}}
+.tw{{overflow-x:auto}} table{{border-collapse:collapse;width:100%;min-width:980px;font-size:.82rem;margin-top:12px}}
 th,td{{border:1px solid #2a3550;padding:4px 7px;text-align:right}}
 th{{background:#1a2438;color:#9fb6dd;position:sticky;top:0}}
 td.sym{{text-align:left;font-weight:600;color:#cfe0ff}} td.na{{color:#6b7690}}
@@ -257,9 +259,9 @@ P1 過閘狀態：<span class="gate">vs MT4 dump 2050 燭 122/122 pivot 三元�
 H1/H4 主窗：{win['first']} → {win['last']}（M1 raw dump 聚合，衍生 bars）｜
 D1 欄＝歷史基線（parquet 原生 D1，2025-01-26 → 2026-05-01，24 隻）</p>
 <h2>① 主表：33 隻 × 3TF 波段摘要</h2>
-<table><thead><tr><th rowspan="2">商品</th><th colspan="4">H1（主窗）</th><th colspan="4">H4（主窗）</th><th colspan="2">D1 主窗</th><th>D1 歷史基線</th></tr>
+<div class='tw'><table><thead><tr><th rowspan="2">商品</th><th colspan="4">H1（主窗）</th><th colspan="4">H4（主窗）</th><th colspan="2">D1 主窗</th><th>D1 歷史基線</th></tr>
 <tr><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>末段/最大幅%</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>末段/最大幅%</th><th>燭數</th><th>狀態</th><th>段數（升/跌）</th></tr></thead>
-<tbody>{''.join(rows_html)}</tbody></table>
+<tbody>{''.join(rows_html)}</tbody></table></div>
 <h2>② D1 歷史基線明細（24 隻原生 D1 燭＋9 隻缺料標記）</h2>
 <table><thead><tr><th>商品</th><th>窗</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅%</th><th>末段</th><th>狀態</th></tr></thead>
 <tbody>{pq_rows}</tbody></table>
