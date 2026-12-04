@@ -149,8 +149,11 @@ def lattice_denominators(values: Sequence[float],
     return out
 
 
-#: 真值 CSV 的時間欄寫法——AC 三批分別用過，只認一個會靜靜讀出 0 行。
-_TIME_FIELDS = ("time", "timestamp", "server_time")
+#: 真值 CSV 的時間欄寫法——AC 四批分別用過，只認一個會靜靜讀出 0 行。
+#: `timestamp_srv` 係 2026-12-04 那批（`panel_truth_H1_last20.csv`、
+#: `reader_panel_20261126_1536_1711.csv`）用的寫法，前綴同 reader 原生的
+#: `timestamp` 唔同，漏咗會令整份檔案讀成 0 行而唔報錯。
+_TIME_FIELDS = ("time", "timestamp", "server_time", "timestamp_srv", "time_srv")
 
 #: reader 輸出（`CCYPowerReader_A06E.mq4`）的時間欄，同 AC 手抄檔唔同一個字。
 _READER_TIME_FIELD = "timestamp"
