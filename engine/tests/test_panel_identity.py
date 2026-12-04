@@ -208,13 +208,24 @@ class ReadPanelRowsTests(unittest.TestCase):
         return path
 
     def test_reads_all_three_time_column_spellings(self):
-        for field in ("time", "timestamp", "server_time"):
+        for field in ("time", "timestamp", "server_time", "timestamp_srv"):
             header = field + ",tf," + ",".join(CURRENCIES_9)
             body = "2026.11.26 15:36,H1," + ",".join(["4.5"] * 9)
             path = self._write(header + "\n" + body + "\n")
             rows = read_panel_rows(path)
             self.assertEqual(len(rows), 1, field)
             self.assertEqual(rows[0][0], "2026.11.26 15:36")
+
+    def test_unknown_time_column_yields_zero_rows_not_garbage(self):
+        """時間欄認唔到要靜靜回 0 行（CLI 會報「讀唔到」），唔好當成讀到。
+
+        呢條係為了 AC 12-04 那批用 `timestamp_srv` 的檔案：欄名一漏就整份
+        讀成空，而我當時靠手寫 parser 才發現——測試要釘住呢個行為。
+        """
+        header = "stamp,tf," + ",".join(CURRENCIES_9)
+        body = "2026.11.26 15:36,H1," + ",".join(["4.5"] * 9)
+        path = self._write(header + "\n" + body + "\n")
+        self.assertEqual(read_panel_rows(path), [])
 
     def test_partial_rows_are_skipped_rather_than_zero_filled(self):
         """缺一幣就整行唔要——零填充會令恆等式假命中。"""
