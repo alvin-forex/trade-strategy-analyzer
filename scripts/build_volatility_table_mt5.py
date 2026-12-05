@@ -233,7 +233,70 @@ def compute_cell(bars, symbol: str, tf_name: str, year: int):
     }
 
 
-def compute_from_mt5(excel_path: str):
+def ymd_int(time_label: str) -> int:
+    return int(time_label[:10].replace("-", ""))
+
+
+def build_tf_raw_pivots(bars, symbol: str):
+    """對整個 2020–2026 連續燭鏈計算原始 ZigZag(12/5/3) 轉折點，供前端按任意自訂日期區間即時執行 Merge 35% 與 80/15/5 統計。"""
+    if len(bars) < 20:
+        return {"span": None, "bars": len(bars), "p": []}
+    pt = point_for(symbol)
+    dg = digits_for(symbol)
+    raw_piv = zigzag(bars, depth=12, deviation_points=5, backstep=3, point=pt)
+    p_compact = [
+        [ymd_int(p.time_label), int(p.idx), round(float(p.price), dg)]
+        for p in raw_piv
+    ]
+    return {
+        "span": [bars[0].time_label[:10], bars[-1].time_label[:10]],
+        "bars": len(bars),
+        "p": p_compact,
+    }
+
+
+def export_waves_from_mt5(waves_dir: str):
+    """僅從本機 MT5 匯出 33 隻 × 6TF 原始 ZigZag 轉折點（供前端任意日期區間對比）。"""
+    import MetaTrader5 as mt5
+
+    if not mt5.initialize():
+        raise RuntimeError(f"MT5 initialize failed: {mt5.last_error()}")
+    os.makedirs(waves_dir, exist_ok=True)
+    try:
+        tf_consts = {
+            "M5": mt5.TIMEFRAME_M5,
+            "M15": mt5.TIMEFRAME_M15,
+            "M30": mt5.TIMEFRAME_M30,
+            "H1": mt5.TIMEFRAME_H1,
+            "H4": mt5.TIMEFRAME_H4,
+            "D1": mt5.TIMEFRAME_D1,
+        }
+        for idx_s, sym in enumerate(SYMBOLS_33, 1):
+            mt5.symbol_select(sym, True)
+            sym_wave_payload = {
+                "symbol": sym,
+                "pip_size": pip_size_for(sym),
+                "tfs": OrderedDict(),
+            }
+            for tf in TFS:
+                seen_t = set()
+                dedup = []
+                for y in YEARS:
+                    for b in fetch_mt5_year_bars(mt5, sym, tf, tf_consts[tf], y):
+                        if b.time_label not in seen_t:
+                            seen_t.add(b.time_label)
+                            dedup.append(b)
+                dedup.sort(key=lambda b: b.time_label)
+                sym_wave_payload["tfs"][tf] = build_tf_raw_pivots(dedup, sym)
+            wpath = os.path.join(waves_dir, f"{sym}.json")
+            with open(wpath, "w", encoding="utf-8") as wf:
+                json.dump(sym_wave_payload, wf, ensure_ascii=False, separators=(",", ":"))
+            print(f"[waves {idx_s:2d}/33] {sym} 完成", flush=True)
+    finally:
+        mt5.shutdown()
+
+
+def compute_from_mt5(excel_path: str, waves_dir: str = ""):
     import MetaTrader5 as mt5
 
     if not mt5.initialize():
@@ -265,13 +328,19 @@ def compute_from_mt5(excel_path: str):
         parity_by_tf = {tf: {"n": 0, "d80": [], "d15": [], "d5": []} for tf in TFS}
         parity_dirty_skipped = 0
 
+        if waves_dir:
+            os.makedirs(waves_dir, exist_ok=True)
+
         for idx_s, sym in enumerate(SYMBOLS_33, 1):
             mt5.symbol_select(sym, True)
             sym_cells = OrderedDict()
+            tf_all_bars = {tf: [] for tf in TFS}
             for y in YEARS:
                 for tf in TFS:
                     col_key = f"{y}_{tf}"
                     bars = fetch_mt5_year_bars(mt5, sym, tf, tf_consts[tf], y)
+                    if bars:
+                        tf_all_bars[tf].extend(bars)
                     cell = compute_cell(bars, sym, tf, y)
                     counts["total"] += 1
                     if cell["status"] == "OK":
@@ -313,6 +382,24 @@ def compute_from_mt5(excel_path: str):
                 "in_excel": sym in excel_ref,
                 "cells": sym_cells,
             }
+            if waves_dir:
+                sym_wave_payload = {
+                    "symbol": sym,
+                    "pip_size": pip_size_for(sym),
+                    "tfs": OrderedDict(),
+                }
+                for tf in TFS:
+                    seen_t = set()
+                    dedup = []
+                    for b in tf_all_bars[tf]:
+                        if b.time_label not in seen_t:
+                            seen_t.add(b.time_label)
+                            dedup.append(b)
+                    dedup.sort(key=lambda b: b.time_label)
+                    sym_wave_payload["tfs"][tf] = build_tf_raw_pivots(dedup, sym)
+                wpath = os.path.join(waves_dir, f"{sym}.json")
+                with open(wpath, "w", encoding="utf-8") as wf:
+                    json.dump(sym_wave_payload, wf, ensure_ascii=False, separators=(",", ":"))
             print(f"[{idx_s:2d}/33] {sym} 完成", flush=True)
 
         def med(xs):
@@ -442,6 +529,12 @@ def build_html(report: dict) -> str:
     tf_btns = '<button class="pill active" data-ftf="ALL">全部週期</button>' + "".join(
         f'<button class="pill" data-ftf="{tf}">{tf}</button>' for tf in tfs
     )
+    sym_opts = "".join(
+        f'<option value="{s}"{" selected" if s == "AUDCAD" else ""}>{s}</option>' for s in symbols
+    )
+    cmp_tf_opts = '<option value="ALL" selected>全部 6 個週期</option>' + "".join(
+        f'<option value="{tf}">{tf}</option>' for tf in tfs
+    )
 
     tf_cov_rows = "".join(
         f"<tr><td>{tf}</td><td>{report['coverage_by_tf'][tf]['ok_full']}</td>"
@@ -508,6 +601,18 @@ table.mini th{{background:var(--bg);color:var(--text2);text-align:center}}
 table.mini td:first-child{{text-align:left;font-weight:600}}
 .note{{margin-top:14px;background:var(--bg-card);border-left:3px solid var(--primary);padding:10px 14px;font-size:0.82rem;color:var(--text2);line-height:1.7}}
 .note a{{color:var(--primary)}}
+.cmp-box{{margin-bottom:14px;background:var(--bg-card);border:1px solid var(--accent);border-radius:var(--radius);padding:12px 16px}}
+.cmp-box h2{{margin:0 0 8px;color:var(--accent);font-size:1.02rem}}
+.cmp-bar{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}}
+.cmp-bar label{{font-size:0.78rem;color:var(--text2);display:inline-flex;align-items:center;gap:4px}}
+.cmp-in{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 7px;font-size:0.8rem}}
+.cmp-btn{{background:var(--primary);color:#fff;border:none;border-radius:6px;padding:5px 11px;font-size:0.8rem;font-weight:600;cursor:pointer}}
+.cmp-btn.sec{{background:var(--bg);color:var(--text);border:1px solid var(--border);font-weight:400}}
+.cmp-btn:hover{{opacity:0.9}}
+.delta-up{{color:var(--red);font-weight:600}}
+.delta-dn{{color:var(--green);font-weight:600}}
+.delta-eq{{color:var(--text2)}}
+.cmp-meta{{font-size:0.76rem;color:var(--text2);margin-top:8px;line-height:1.6}}
 </style>
 </head>
 <body>
@@ -520,6 +625,20 @@ table.mini td:first-child{{text-align:left;font-weight:600}}
   <div class="card"><div class="k">總格數覆蓋（33×7×6）</div><div class="v">{cov['ok_full']} 完整 / {cov['ok_partial']} 部分 / {cov['na']} 缺料</div></div>
   <div class="card"><div class="k">與原 Excel 80% 上界中位差</div><div class="v">{par['median_abs_pct_diff_80_hi'] if par['median_abs_pct_diff_80_hi'] is not None else '—'}%（{par['comparable_full_cells']} 格）</div></div>
   <div class="card"><div class="k">生成時間（UTC）</div><div class="v">{report['generated_at']}</div></div>
+</div>
+
+<div class="cmp-box" id="cmpBox">
+  <h2>⚖️ 指定時段波幅對比（時段 A vs 時段 B）</h2>
+  <div class="cmp-bar">
+    <label>商品 <select id="cmpSym" class="cmp-in">{sym_opts}</select></label>
+    <label>週期 <select id="cmpTf" class="cmp-in">{cmp_tf_opts}</select></label>
+    <label>時段 A <input id="cmpA1" class="cmp-in" type="date" value="2025-06-01"> 至 <input id="cmpA2" class="cmp-in" type="date" value="2025-08-30"></label>
+    <label>時段 B <input id="cmpB1" class="cmp-in" type="date" value="2026-06-01"> 至 <input id="cmpB2" class="cmp-in" type="date" value="2026-08-30"></label>
+    <button class="cmp-btn sec" id="btnNextYr" type="button">B＝A 同期下一年</button>
+    <button class="cmp-btn sec" id="btnPrevYr" type="button">B＝A 同期上一年</button>
+    <button class="cmp-btn" id="btnRunCmp" type="button">立即對比</button>
+  </div>
+  <div id="cmpResult" style="color:var(--text2);font-size:0.82rem">正在載入預設對比（AUDCAD：2025-06-01～2025-08-30 vs 2026-06-01～2026-08-30）...</div>
 </div>
 
 <div class="controls">
@@ -661,6 +780,206 @@ document.getElementById('vtTable').addEventListener('click', e => {{
     box.textContent = '無法載入 volatility_table_mt5.json（' + err.message + '）；請經由 HTTP／GitHub Pages 開啟頁面。';
   }});
 }});
+
+// === 指定時段波幅對比引擎（與 engine/buckets.py 100% 同口徑）===
+const WAVE_CACHE = {{}};
+const ALL_TFS = {json.dumps(tfs)};
+
+function loadWaves(sym) {{
+  if (WAVE_CACHE[sym]) return Promise.resolve(WAVE_CACHE[sym]);
+  return fetch('waves/' + sym + '.json')
+    .then(r => {{ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }})
+    .then(j => {{ WAVE_CACHE[sym] = j; return j; }});
+}}
+
+function dateToYmd(str) {{
+  return str ? parseInt(str.replace(/-/g, ''), 10) : 0;
+}}
+
+function shiftYear(str, delta) {{
+  if (!str || str.length < 10) return str;
+  const y = parseInt(str.slice(0, 4), 10) + delta;
+  const md = str.slice(4);
+  if (md === '-02-29' && !((y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0))) {{
+    return y + '-02-28';
+  }}
+  return y + md;
+}}
+
+function mergePivotsDropNext(pivs, pct) {{
+  if (pivs.length < 3) return pivs.slice();
+  const ratio = pct / 100.0;
+  let chain = pivs.slice();
+  for (let it = 0; it < 50; it++) {{
+    const out = [chain[0]];
+    let k = 1, dropped = false;
+    while (k < chain.length - 1) {{
+      const leg = Math.abs(chain[k][2] - out[out.length - 1][2]);
+      const retrace = Math.abs(chain[k + 1][2] - chain[k][2]);
+      if (leg > 0 && retrace < ratio * leg) {{
+        k += 2;
+        dropped = true;
+        continue;
+      }}
+      out.push(chain[k]);
+      k += 1;
+    }}
+    while (k < chain.length) {{ out.push(chain[k]); k += 1; }}
+    chain = out;
+    if (!dropped) break;
+  }}
+  return chain;
+}}
+
+function computePeriodBuckets(tfData, pipSize, d1, d2) {{
+  if (!tfData || !tfData.p || tfData.p.length < 2) {{
+    return {{ ok: false, n: 0, reason: '無歷史料' }};
+  }}
+  const subPiv = tfData.p.filter(x => x[0] >= d1 && x[0] <= d2);
+  if (subPiv.length < 4) {{
+    const sp = tfData.span ? ('可用範圍 ' + tfData.span[0] + '→' + tfData.span[1]) : '無歷史料';
+    return {{ ok: false, n: Math.max(0, subPiv.length - 1), reason: '轉折點不足（僅 ' + subPiv.length + ' 點；' + sp + '）' }};
+  }}
+  let rawMin = Infinity;
+  for (let i = 0; i < subPiv.length - 1; i++) {{
+    const a = Math.round((Math.abs(subPiv[i + 1][2] - subPiv[i][2]) / pipSize) * 100) / 100;
+    if (a < rawMin) rawMin = a;
+  }}
+  const mPiv = mergePivotsDropNext(subPiv, 35.0);
+  const n = mPiv.length - 1;
+  if (n < 3) {{
+    const sp = tfData.span ? ('可用範圍 ' + tfData.span[0] + '→' + tfData.span[1]) : '無歷史料';
+    return {{ ok: false, n: n, reason: 'Merge 35% 後僅 ' + n + ' 段 < 3（' + sp + '）' }};
+  }}
+  const amps = [], brs = [];
+  for (let i = 0; i < n; i++) {{
+    amps.push(Math.round((Math.abs(mPiv[i + 1][2] - mPiv[i][2]) / pipSize) * 100) / 100);
+    brs.push(mPiv[i + 1][1] - mPiv[i][1]);
+  }}
+  const s = amps.slice().sort((a, b) => a - b);
+  const c0 = Math.floor((n * 80 + 50) / 100);
+  const c1 = Math.floor((n * 15 + 50) / 100);
+  const bound0 = c0 > 0 ? s[Math.min(c0, n) - 1] : -Infinity;
+  const bound1 = (c0 + c1) > 0 ? s[Math.min(c0 + c1, n) - 1] : Infinity;
+
+  const rb = [
+    Math.floor(rawMin < Infinity ? rawMin : s[0]),
+    Math.floor(s[Math.min(c0, n - 1)]),
+    Math.floor(s[Math.min(c0 + c1 - 1, n - 1)]),
+    Math.floor(s[n - 1]),
+  ];
+
+  const members = [[], [], []];
+  for (let i = 0; i < n; i++) {{
+    const a = amps[i];
+    if (a <= bound0) members[0].push(i);
+    else if (a <= bound1) members[1].push(i);
+    else members[2].push(i);
+  }}
+  const labels = ['Normal (80%)', 'Medium (15%)', 'Crazy (5%)'];
+  const bands = members.map((idxs, bi) => {{
+    if (!idxs.length) {{
+      return {{ label: labels[bi], lo: rb[bi], hi: rb[bi + 1], range: rb[bi] + '-' + rb[bi + 1], count: 0, avgPips: 0, avgBars: 0, longBars: 0, longPips: 0 }};
+    }}
+    let sumP = 0, sumB = 0, iLong = idxs[0];
+    for (let k = 0; k < idxs.length; k++) {{
+      const idx = idxs[k];
+      sumP += amps[idx];
+      sumB += brs[idx];
+      if (brs[idx] > brs[iLong]) iLong = idx;
+    }}
+    return {{
+      label: labels[bi],
+      lo: rb[bi],
+      hi: rb[bi + 1],
+      range: rb[bi] + '-' + rb[bi + 1],
+      count: idxs.length,
+      avgPips: Math.round((sumP / idxs.length) * 10) / 10,
+      avgBars: Math.round((sumB / idxs.length) * 10) / 10,
+      longBars: brs[iLong],
+      longPips: Math.round(amps[iLong] * 10) / 10,
+    }};
+  }});
+  return {{ ok: true, n: n, rawN: subPiv.length - 1, span: tfData.span, bands: bands }};
+}}
+
+function fmtDelta(a, b) {{
+  const diff = b - a;
+  const pct = a > 0 ? Math.round((diff / a) * 1000) / 10 : null;
+  const sign = diff > 0 ? '+' : '';
+  const cls = diff > 0 ? 'delta-up' : (diff < 0 ? 'delta-dn' : 'delta-eq');
+  const pctStr = pct === null ? '' : ' (' + (pct > 0 ? '+' : '') + pct.toFixed(1) + '%)';
+  return '<span class="' + cls + '">' + sign + diff + 'p' + pctStr + '</span>';
+}}
+
+function runPeriodCompare() {{
+  const sym = document.getElementById('cmpSym').value;
+  const tfSel = document.getElementById('cmpTf').value;
+  const a1s = document.getElementById('cmpA1').value, a2s = document.getElementById('cmpA2').value;
+  const b1s = document.getElementById('cmpB1').value, b2s = document.getElementById('cmpB2').value;
+  const out = document.getElementById('cmpResult');
+  const a1 = dateToYmd(a1s), a2 = dateToYmd(a2s), b1 = dateToYmd(b1s), b2 = dateToYmd(b2s);
+  if (!a1 || !a2 || !b1 || !b2 || a1 > a2 || b1 > b2) {{
+    out.innerHTML = '<span class="delta-up">日期格式無效或起始日期大於結束日期，請檢查輸入。</span>';
+    return;
+  }}
+  out.textContent = '載入 ' + sym + ' 連續波段數據中...';
+  loadWaves(sym).then(wobj => {{
+    const targetTfs = tfSel === 'ALL' ? ALL_TFS : [tfSel];
+    let rows = '';
+    const notes = [];
+    targetTfs.forEach(tf => {{
+      const tfData = wobj.tfs[tf];
+      const resA = computePeriodBuckets(tfData, wobj.pip_size, a1, a2);
+      const resB = computePeriodBuckets(tfData, wobj.pip_size, b1, b2);
+      const spTxt = (tfData && tfData.span) ? (tfData.span[0] + '→' + tfData.span[1]) : '無';
+      notes.push(tf + ' 可用範圍：' + spTxt + '（A ' + (resA.n || 0) + ' 段 / B ' + (resB.n || 0) + ' 段）');
+      if (!resA.ok && !resB.ok) {{
+        rows += '<tr><td><b>' + tf + '</b></td><td colspan="8" style="text-align:left;color:var(--text2)">時段 A：' + resA.reason + '｜時段 B：' + resB.reason + '</td></tr>';
+        return;
+      }}
+      for (let bi = 0; bi < 3; bi++) {{
+        const ba = resA.ok ? resA.bands[bi] : null;
+        const bb = resB.ok ? resB.bands[bi] : null;
+        const tfCell = bi === 0 ? '<td rowspan="3" style="text-align:center;font-weight:700;color:var(--primary)">' + tf + '</td>' : '';
+        const lbl = ['Normal (80%)', 'Medium (15%)', 'Crazy (5%)'][bi];
+        const rA = ba ? ba.range : '<span style="color:var(--text2)">N/A</span>';
+        const rB = bb ? bb.range : '<span style="color:var(--text2)">N/A</span>';
+        const dHi = (ba && bb) ? fmtDelta(ba.hi, bb.hi) : '—';
+        const cnt = (ba ? ba.count : '—') + ' vs ' + (bb ? bb.count : '—');
+        const avgP = (ba ? ba.avgPips : '—') + ' vs ' + (bb ? bb.avgPips : '—');
+        const avgB = (ba ? ba.avgBars : '—') + ' vs ' + (bb ? bb.avgBars : '—');
+        const lng = (ba ? (ba.longBars + 'b/' + ba.longPips + 'p') : '—') + ' vs ' + (bb ? (bb.longBars + 'b/' + bb.longPips + 'p') : '—');
+        const rowStyle = bi === 2 ? ' style="border-bottom:2px solid var(--primary)"' : '';
+        rows += '<tr' + rowStyle + '>' + tfCell + '<td style="text-align:left">' + lbl + '</td>'
+          + '<td class="m">' + rA + '</td><td class="m">' + rB + '</td>'
+          + '<td class="m">' + dHi + '</td>'
+          + '<td>' + cnt + '</td><td>' + avgP + '</td><td>' + avgB + '</td><td class="m">' + lng + '</td></tr>';
+      }}
+    }});
+    out.innerHTML = '<div style="margin-bottom:6px"><b>' + sym + '</b>｜時段 A：<code>' + a1s + ' → ' + a2s + '</code> vs 時段 B：<code>' + b1s + ' → ' + b2s + '</code>（上限變化：紅色＝B 較 A 放大、綠色＝B 較 A 收窄）</div>'
+      + '<div class="tw" style="max-height:none"><table class="mini"><thead><tr><th>週期</th><th>級別</th><th>時段 A (pips)</th><th>時段 B (pips)</th><th>上限變化 (B−A)</th><th>段數 (A vs B)</th><th>平均幅 pips (A vs B)</th><th>平均燭數 (A vs B)</th><th>最長段 (A vs B)</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + '<div class="cmp-meta">' + notes.join(' ｜ ') + '</div>';
+  }}).catch(err => {{
+    out.textContent = '無法載入 waves/' + sym + '.json（' + err.message + '）；請經由 HTTP／GitHub Pages 開啟頁面。';
+  }});
+}}
+
+document.getElementById('btnRunCmp').addEventListener('click', runPeriodCompare);
+['cmpSym','cmpTf','cmpA1','cmpA2','cmpB1','cmpB2'].forEach(id => {{
+  document.getElementById(id).addEventListener('change', runPeriodCompare);
+}});
+document.getElementById('btnNextYr').addEventListener('click', () => {{
+  document.getElementById('cmpB1').value = shiftYear(document.getElementById('cmpA1').value, 1);
+  document.getElementById('cmpB2').value = shiftYear(document.getElementById('cmpA2').value, 1);
+  runPeriodCompare();
+}});
+document.getElementById('btnPrevYr').addEventListener('click', () => {{
+  document.getElementById('cmpB1').value = shiftYear(document.getElementById('cmpA1').value, -1);
+  document.getElementById('cmpB2').value = shiftYear(document.getElementById('cmpA2').value, -1);
+  runPeriodCompare();
+}});
+runPeriodCompare();
 </script>
 <script src="../sidebar.js"></script>
 </body>
@@ -673,18 +992,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--excel", default="", help="原 Volatility TableR1.xlsx 路徑（可選，用於對照）")
     ap.add_argument("--from-json", default="", help="從既有 JSON 重建 HTML（免連 MT5）")
+    ap.add_argument("--waves-only", action="store_true", help="僅從 MT5 重匯 33 隻 waves/<SYM>.json 並重建 HTML")
     args = ap.parse_args()
 
     outdir = os.path.join(REPO, "docs", "volatility_table")
+    waves_dir = os.path.join(outdir, "waves")
     os.makedirs(outdir, exist_ok=True)
     jpath = os.path.join(outdir, "volatility_table_mt5.json")
     hpath = os.path.join(outdir, "index.html")
 
-    if args.from_json:
+    if args.waves_only:
+        export_waves_from_mt5(waves_dir)
+        with open(jpath, encoding="utf-8") as f:
+            report = json.load(f)
+    elif args.from_json:
         with open(args.from_json, encoding="utf-8") as f:
             report = json.load(f)
     else:
-        report = compute_from_mt5(args.excel)
+        report = compute_from_mt5(args.excel, waves_dir=waves_dir)
         with open(jpath, "w", encoding="utf-8") as f:
             json.dump(report, f, ensure_ascii=False, separators=(",", ":"))
         print(f"JSON 已寫 {jpath} ({os.path.getsize(jpath)} bytes)", flush=True)
