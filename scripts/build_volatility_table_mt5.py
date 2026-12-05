@@ -535,6 +535,12 @@ def build_html(report: dict) -> str:
     cmp_tf_opts = '<option value="ALL" selected>全部 6 個週期</option>' + "".join(
         f'<option value="{tf}">{tf}</option>' for tf in tfs
     )
+    rk_yr_opts = '<option value="ALL_AVG">歷年平均（2020–2026）</option>' + "".join(
+        f'<option value="{y}"{" selected" if y == 2026 else ""}>{y}</option>' for y in reversed(years)
+    )
+    rk_tf_opts = "".join(
+        f'<option value="{tf}"{" selected" if tf == "H1" else ""}>{tf}</option>' for tf in tfs
+    )
 
     tf_cov_rows = "".join(
         f"<tr><td>{tf}</td><td>{report['coverage_by_tf'][tf]['ok_full']}</td>"
@@ -613,6 +619,22 @@ table.mini td:first-child{{text-align:left;font-weight:600}}
 .delta-dn{{color:var(--green);font-weight:600}}
 .delta-eq{{color:var(--text2)}}
 .cmp-meta{{font-size:0.76rem;color:var(--text2);margin-top:8px;line-height:1.6}}
+.rk-box{{margin-bottom:14px;background:var(--bg-card);border:1px solid var(--yellow);border-radius:var(--radius);padding:12px 16px}}
+.rk-box h2{{margin:0 0 8px;color:var(--yellow);font-size:1.02rem}}
+.rk-grid{{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;align-items:start}}
+@media(max-width:980px){{.rk-grid{{grid-template-columns:1fr}}}}
+.rk-panel{{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}}
+.rk-panel h3{{margin:0 0 8px;font-size:0.9rem;color:var(--primary);display:flex;justify-content:space-between;align-items:center}}
+.rk-panel.gold-panel{{border-color:var(--yellow)}}
+.rk-panel.gold-panel h3{{color:var(--yellow)}}
+.rk-scroll{{max-height:360px;overflow-y:auto;overflow-x:auto}}
+.rk-bar-wrap{{display:inline-flex;align-items:center;gap:6px;min-width:110px;justify-content:flex-end}}
+.rk-bar{{display:inline-block;height:7px;border-radius:4px;background:var(--primary);min-width:3px}}
+.rk-bar.gold{{background:var(--yellow)}}
+.rk-badge{{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:0.74rem;padding:1px 4px;border-radius:4px}}
+.rk-1{{background:#f59e0b;color:#0f1520}}
+.rk-2{{background:#94a3b8;color:#0f1520}}
+.rk-3{{background:#b45309;color:#fff}}
 </style>
 </head>
 <body>
@@ -639,6 +661,34 @@ table.mini td:first-child{{text-align:left;font-weight:600}}
     <button class="cmp-btn" id="btnRunCmp" type="button">立即對比</button>
   </div>
   <div id="cmpResult" style="color:var(--text2);font-size:0.82rem">正在載入預設對比（AUDCAD：2025-06-01～2025-08-30 vs 2026-06-01～2026-08-30）...</div>
+</div>
+
+<div class="rk-box" id="rkBox">
+  <h2>🏆 Volatility Ranking（波幅排名｜外匯 28 隻 vs 黃金 5 隻獨立分組）</h2>
+  <div class="cmp-bar">
+    <label>年份 <select id="rkYr" class="cmp-in">{rk_yr_opts}</select></label>
+    <label>週期 <select id="rkTf" class="cmp-in">{rk_tf_opts}</select></label>
+    <label>排序依據 <select id="rkMetric" class="cmp-in">
+      <option value="hi80" selected>80% 上限（pips）</option>
+      <option value="hi15">15% 上限（pips）</option>
+      <option value="hi5">5% 上限（pips）</option>
+      <option value="avg80">80% 平均幅（pips）</option>
+    </select></label>
+    <label>順序 <select id="rkDir" class="cmp-in">
+      <option value="desc" selected>大 → 小（最波動排頭）</option>
+      <option value="asc">小 → 大（最平穩排頭）</option>
+    </select></label>
+  </div>
+  <div class="rk-grid">
+    <div class="rk-panel">
+      <h3><span>💱 外匯貨幣對排名（28 隻 FX）</span><span id="rkFxMeta" style="font-size:0.74rem;color:var(--text2);font-weight:400"></span></h3>
+      <div class="rk-scroll" id="rkFxWrap">載入中...</div>
+    </div>
+    <div class="rk-panel gold-panel">
+      <h3><span>🥇 黃金商品獨立排名（5 隻 XAU）</span><span id="rkXauMeta" style="font-size:0.74rem;color:var(--text2);font-weight:400"></span></h3>
+      <div class="rk-scroll" id="rkXauWrap">載入中...</div>
+    </div>
+  </div>
 </div>
 
 <div class="controls">
@@ -980,6 +1030,92 @@ document.getElementById('btnPrevYr').addEventListener('click', () => {{
   runPeriodCompare();
 }});
 runPeriodCompare();
+
+// === Volatility Ranking 引擎（外匯 28 隻 vs 黃金 5 隻獨立分組）===
+function buildGroupRanking(vt, syms, yr, tf, metric, dir) {{
+  const rows = [];
+  syms.forEach(sym => {{
+    const cells = vt.data[sym].cells;
+    if (yr === 'ALL_AVG') {{
+      const okCells = vt.years.map(y => cells[y + '_' + tf]).filter(c => c && c.status === 'OK');
+      if (!okCells.length) {{
+        rows.push({{ sym: sym, ok: false, val: null }});
+        return;
+      }}
+      const avg = fn => Math.round(okCells.reduce((s, c) => s + fn(c), 0) / okCells.length);
+      const avg1 = fn => Math.round((okCells.reduce((s, c) => s + fn(c), 0) / okCells.length) * 10) / 10;
+      const hi80 = avg(c => c.bands[0].hi), hi15 = avg(c => c.bands[1].hi), hi5 = avg(c => c.bands[2].hi);
+      const lo80 = avg(c => c.bands[0].lo), avg80 = avg1(c => c.bands[0].avg_pips);
+      const valMap = {{ hi80: hi80, hi15: hi15, hi5: hi5, avg80: avg80 }};
+      rows.push({{
+        sym: sym, ok: true, val: valMap[metric],
+        r80: lo80 + '-' + hi80, r15: hi80 + '-' + hi15, r5: hi15 + '-' + hi5,
+        avg80: avg80, info: okCells.length + ' 年均'
+      }});
+    }} else {{
+      const c = cells[yr + '_' + tf];
+      if (!c || c.status !== 'OK') {{
+        rows.push({{ sym: sym, ok: false, val: null }});
+        return;
+      }}
+      const b0 = c.bands[0], b1 = c.bands[1], b2 = c.bands[2];
+      const valMap = {{ hi80: b0.hi, hi15: b1.hi, hi5: b2.hi, avg80: b0.avg_pips }};
+      rows.push({{
+        sym: sym, ok: true, val: valMap[metric],
+        r80: b0.range, r15: b1.range, r5: b2.range,
+        avg80: b0.avg_pips, info: c.merged_swings + ' 段' + (c.coverage === 'partial' ? '*' : '')
+      }});
+    }}
+  }});
+  const okRows = rows.filter(r => r.ok).sort((a, b) => dir === 'desc' ? (b.val - a.val) : (a.val - b.val));
+  const naRows = rows.filter(r => !r.ok);
+  const maxVal = okRows.length ? Math.max.apply(null, okRows.map(r => r.val)) : 1;
+  return {{ okRows: okRows, naRows: naRows, maxVal: maxVal || 1 }};
+}}
+
+function renderRankingTable(res, isGold) {{
+  const barCls = isGold ? 'rk-bar gold' : 'rk-bar';
+  let body = '';
+  res.okRows.forEach((r, i) => {{
+    const rank = i + 1;
+    const bCls = rank <= 3 ? ('rk-badge rk-' + rank) : 'rk-badge';
+    const wPct = Math.max(4, Math.round((r.val / res.maxVal) * 76));
+    body += '<tr><td style="text-align:center"><span class="' + bCls + '">' + rank + '</span></td>'
+      + '<td class="m" style="text-align:left;font-weight:600">' + r.sym + '</td>'
+      + '<td class="m"><span class="rk-bar-wrap"><b>' + r.val + 'p</b><span class="' + barCls + '" style="width:' + wPct + 'px"></span></span></td>'
+      + '<td class="m">' + r.r80 + '</td><td class="m">' + r.r15 + '</td><td class="m">' + r.r5 + '</td>'
+      + '<td class="m">' + r.avg80 + 'p</td><td style="color:var(--text2)">' + r.info + '</td></tr>';
+  }});
+  res.naRows.forEach(r => {{
+    body += '<tr style="opacity:0.45"><td style="text-align:center">—</td><td class="m" style="text-align:left">' + r.sym + '</td><td colspan="6" style="text-align:center">無足夠歷史料</td></tr>';
+  }});
+  return '<table class="mini"><thead><tr><th>#</th><th>商品</th><th>排序值</th><th>80% (pips)</th><th>15% (pips)</th><th>5% (pips)</th><th>80%均幅</th><th>樣本</th></tr></thead><tbody>' + body + '</tbody></table>';
+}}
+
+function runVolatilityRanking() {{
+  const yr = document.getElementById('rkYr').value;
+  const tf = document.getElementById('rkTf').value;
+  const metric = document.getElementById('rkMetric').value;
+  const dir = document.getElementById('rkDir').value;
+  loadVT().then(vt => {{
+    const fxSyms = vt.symbols.filter(s => !s.startsWith('XAU'));
+    const xauSyms = vt.symbols.filter(s => s.startsWith('XAU'));
+    const fxRes = buildGroupRanking(vt, fxSyms, yr, tf, metric, dir);
+    const xauRes = buildGroupRanking(vt, xauSyms, yr, tf, metric, dir);
+    document.getElementById('rkFxMeta').textContent = (yr === 'ALL_AVG' ? '2020–2026 平均' : yr) + ' ' + tf + '｜' + fxRes.okRows.length + '/' + fxSyms.length + ' 隻有效';
+    document.getElementById('rkXauMeta').textContent = (yr === 'ALL_AVG' ? '2020–2026 平均' : yr) + ' ' + tf + '｜' + xauRes.okRows.length + '/' + xauSyms.length + ' 隻有效';
+    document.getElementById('rkFxWrap').innerHTML = renderRankingTable(fxRes, false);
+    document.getElementById('rkXauWrap').innerHTML = renderRankingTable(xauRes, true);
+  }}).catch(err => {{
+    document.getElementById('rkFxWrap').textContent = '無法載入數據（' + err.message + '）';
+    document.getElementById('rkXauWrap').textContent = '無法載入數據（' + err.message + '）';
+  }});
+}}
+
+['rkYr','rkTf','rkMetric','rkDir'].forEach(id => {{
+  document.getElementById(id).addEventListener('change', runVolatilityRanking);
+}});
+runVolatilityRanking();
 </script>
 <script src="../sidebar.js"></script>
 </body>
