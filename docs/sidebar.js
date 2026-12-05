@@ -1,7 +1,40 @@
-/* TSA Sidebar Navigation JS - 統一導航 + 主題切換 + 自動注入 CSS */
+/* TSA Sidebar Navigation JS - 統一導航 + 主題切換 + 自動注入 CSS
+ * 2026-12-05 統一真值改造：window.TSA_NAV_ITEMS 為全站唯一選單清單，
+ * 獨立頁（sidebar.js）與統一框架（shell.html）共用同一份陣列，杜絕兩邊唔同步。
+ */
 (function(){
-  // 如果喺 iframe 內，唔注入 sidebar（外層 shell 已有）
-  if(window !== window.top) return;
+  window.TSA_NAV_ITEMS = [
+    { type:'link', href:'admin/index.html', page:'index', icon:'🏠', label:'首頁' },
+    { type:'link', href:'shell.html', page:'shell', icon:'🧭', label:'統一導航 Shell', shellSkip:true },
+    { type:'link', href:'signal_ranking.html', page:'signal_ranking', icon:'🏆', label:'Signal 排名' },
+    { type:'link', href:'ccy_ranking.html', page:'ccy_ranking', icon:'💱', label:'CCY 排名' },
+    { type:'link', href:'volatility_table/index.html', page:'volatility', icon:'📊', label:'波幅表' },
+    { type:'link', href:'zigzag/index.html', page:'zigzag', icon:'📐', label:'ZigZag 波段報告' },
+    { type:'link', href:'portfolios/portfolio_master_report_v2.html', page:'portfolios', icon:'💼', label:'Portfolio 統一版' },
+    { type:'sep' },
+    { type:'link', href:'reviews/', page:'reviews', icon:'📅', label:'覆盤報告' },
+    { type:'link', href:'tha/v52.html', page:'tha', icon:'🧮', label:'交易分析 THA' },
+    { type:'link', href:'crossma/v1.html', page:'crossma', icon:'📈', label:'CrossMA 參數記錄' },
+    { type:'link', href:'ccy_power/index.html', page:'ccy_power', icon:'⚡', label:'CCY Power' },
+    { type:'sep' },
+    { type:'section', icon:'📊', label:'外匯分析' },
+    { type:'link', href:'forex_news.html', page:'forex_news', icon:'📄', label:'外匯新聞', sub:true },
+    { type:'sep' },
+    { type:'section', icon:'🧮', label:'工具' },
+    { type:'link', href:'tug_of_war_calculator.html', page:'tug_of_war', icon:'⚔️', label:'拔河計算機', sub:true }
+  ];
+
+  window.renderTsaNavHtml = function(prefix, isShell){
+    return window.TSA_NAV_ITEMS.filter(function(it){ return !(isShell && it.shellSkip); }).map(function(it){
+      if(it.type === 'sep') return '<div class="sidebar-sep"></div>';
+      if(it.type === 'section') return '<div class="sidebar-section-title"><span class="icon">' + it.icon + '</span>' + it.label + '</div>';
+      var cls = 'sidebar-link' + (it.sub ? ' sub-link' : '');
+      return '<a href="' + prefix + it.href + '" class="' + cls + '" data-page="' + it.page + '"><span class="icon">' + it.icon + '</span>' + it.label + '</a>';
+    }).join('\n      ');
+  };
+
+  // 如果喺 iframe 內或由 shell.html 自己宿主渲染，唔重複注入獨立 sidebar
+  if(window !== window.top || window.TSA_SHELL_HOST) return;
   // === 自動注入 sidebar.css（新頁面只需加 <script src="sidebar.js">）===
   var path = window.location.pathname;
   var cssDepth = '';
@@ -52,28 +85,7 @@
       <div class="sub">Trade Strategy Analyzer</div>
     </div>
     <div class="sidebar-links">
-      <a href="${depth}admin/index.html" class="sidebar-link" data-page="index"><span class="icon">🏠</span>首頁</a>
-      <a href="${depth}shell.html" class="sidebar-link" data-page="shell"><span class="icon">🧭</span>統一導航 Shell</a>
-      <a href="${depth}signal_ranking.html" class="sidebar-link" data-page="signal_ranking"><span class="icon">🏆</span>Signal 排名</a>
-      <!-- #26 (a) 11-04：CCY 排名改指 root 公開層（老闆裁定公開，admin 副本已刪）；
-           43/45/46 行同源死 link 一併修——11-01 重組（34b49ae0）搬走 admin 版後
-           sidebar 未同步，實檔均在 root 公開層 -->
-      <a href="${depth}ccy_ranking.html" class="sidebar-link" data-page="ccy_ranking"><span class="icon">💱</span>CCY 排名</a>
-      <a href="${depth}volatility_table/index.html" class="sidebar-link" data-page="volatility"><span class="icon">📊</span>波幅表</a>
-      <a href="${depth}portfolios/portfolio_master_report_v2.html" class="sidebar-link" data-page="portfolios"><span class="icon">💼</span>Portfolio 統一版</a>
-      <div class="sidebar-sep"></div>
-      <a href="${depth}reviews/" class="sidebar-link" data-page="reviews"><span class="icon">📅</span>覆盤報告</a>
-      <a href="${depth}tha/v52.html" class="sidebar-link" data-page="tha"><span class="icon">🧮</span>交易分析 THA</a>
-      <a href="${depth}crossma/v1.html" class="sidebar-link" data-page="crossma"><span class="icon">📈</span>CrossMA 參數記錄</a>
-      <a href="${depth}ccy_power/index.html" class="sidebar-link" data-page="ccy_power"><span class="icon">⚡</span>CCY Power</a>
-      <div class="sidebar-sep"></div>
-      <div class="sidebar-section-title"><span class="icon">📊</span>外匯分析</div>
-      <!-- 2026-11-04 P5：forex_hub 兩條移除——實檔全 repo 不存在（純死 link，實測 404），
-           如日後復建請重加。forex_news 改指 root 實檔。 -->
-      <a href="${depth}forex_news.html" class="sidebar-link sub-link" data-page="forex_news"><span class="icon">📄</span>外匯新聞</a>
-      <div class="sidebar-sep"></div>
-      <div class="sidebar-section-title"><span class="icon">🧮</span>工具</div>
-      <a href="${depth}tug_of_war_calculator.html" class="sidebar-link sub-link" data-page="tug_of_war"><span class="icon">⚔️</span>拔河計算機</a>
+      ${window.renderTsaNavHtml(depth, false)}
     </div>
     <!-- 主題切換按鈕（底部）-->
     <div class="sidebar-footer">
@@ -147,11 +159,14 @@
   var links = sidebar.querySelectorAll('.sidebar-link');
   links.forEach(function(link){
     var dp = link.getAttribute('data-page');
-    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/')) link.classList.add('active');
+    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/') && !path.includes('/zigzag/')) link.classList.add('active');
     else if(dp==='shell' && filename==='shell') link.classList.add('active');
     else if(dp==='signal_ranking' && filename==='signal_ranking') link.classList.add('active');
     else if(dp==='ccy_ranking' && filename==='ccy_ranking') link.classList.add('active');
     else if(dp==='volatility' && (path.includes('/volatility_table/') || filename==='volatility' || filename==='ccy_timeframe_volatility')) link.classList.add('active');
+    else if(dp==='zigzag' && path.includes('/zigzag/')) link.classList.add('active');
+    else if(dp==='tha' && path.includes('/tha/')) link.classList.add('active');
+    else if(dp==='crossma' && path.includes('/crossma/')) link.classList.add('active');
     else if(dp==='ccy_power' && (path.includes('/ccy_power/') || filename==='ccy_power')) link.classList.add('active');
     else if(dp==='portfolios' && path.includes('/admin/portfolios/')) link.classList.add('active');
     else if(dp==='reviews' && path.includes('/admin/reviews/')) link.classList.add('active');
