@@ -59,7 +59,7 @@
            43/45/46 行同源死 link 一併修——11-01 重組（34b49ae0）搬走 admin 版後
            sidebar 未同步，實檔均在 root 公開層 -->
       <a href="${depth}ccy_ranking.html" class="sidebar-link" data-page="ccy_ranking"><span class="icon">💱</span>CCY 排名</a>
-      <a href="${depth}volatility.html" class="sidebar-link" data-page="volatility"><span class="icon">📊</span>波幅表</a>
+      <a href="${depth}volatility_table/index.html" class="sidebar-link" data-page="volatility"><span class="icon">📊</span>波幅表</a>
       <a href="${depth}portfolios/portfolio_master_report_v2.html" class="sidebar-link" data-page="portfolios"><span class="icon">💼</span>Portfolio 統一版</a>
       <div class="sidebar-sep"></div>
       <a href="${depth}reviews/" class="sidebar-link" data-page="reviews"><span class="icon">📅</span>覆盤報告</a>
@@ -147,11 +147,11 @@
   var links = sidebar.querySelectorAll('.sidebar-link');
   links.forEach(function(link){
     var dp = link.getAttribute('data-page');
-    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/')) link.classList.add('active');
+    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/')) link.classList.add('active');
     else if(dp==='shell' && filename==='shell') link.classList.add('active');
     else if(dp==='signal_ranking' && filename==='signal_ranking') link.classList.add('active');
     else if(dp==='ccy_ranking' && filename==='ccy_ranking') link.classList.add('active');
-    else if(dp==='volatility' && (filename==='volatility' || filename==='ccy_timeframe_volatility')) link.classList.add('active');
+    else if(dp==='volatility' && (path.includes('/volatility_table/') || filename==='volatility' || filename==='ccy_timeframe_volatility')) link.classList.add('active');
     else if(dp==='ccy_power' && (path.includes('/ccy_power/') || filename==='ccy_power')) link.classList.add('active');
     else if(dp==='portfolios' && path.includes('/admin/portfolios/')) link.classList.add('active');
     else if(dp==='reviews' && path.includes('/admin/reviews/')) link.classList.add('active');
