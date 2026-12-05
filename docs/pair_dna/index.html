@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🧬 貨幣特性與季節性雷達（Pair DNA &amp; Seasonality）</title>
+<style>
+:root{--font-main:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;--font-mono:'SF Mono',Consolas,monospace;--radius:8px}
+[data-theme="dark"]{--bg:#0F1520;--bg-card:#161E2E;--bg-hover:#1C2638;--text:#E6EDF5;--text2:#A8B4C4;--primary:#5CA8FF;--accent:#38BDF8;--green:#22C55E;--red:#EF4444;--yellow:#EAB308;--border:#2A3650}
+[data-theme="light"]{--bg:#F1F5F9;--bg-card:#FFFFFF;--bg-hover:#E2E8F0;--text:#1E293B;--text2:#64748B;--primary:#2563EB;--accent:#0EA5E9;--green:#16A34A;--red:#DC2626;--yellow:#CA8A04;--border:#CBD5E1}
+*{box-sizing:border-box}
+body{font-family:var(--font-main);background:var(--bg);color:var(--text);margin:0;padding:18px 20px;font-size:13px;line-height:1.55}
+h1{font-size:1.38rem;margin:0 0 6px;color:var(--primary)}
+h2{font-size:1.05rem;margin:0 0 10px;color:var(--accent)}
+.sub{color:var(--text2);font-size:0.84rem;margin:0 0 14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:14px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.card .k{font-size:0.75rem;color:var(--text2)}
+.card .v{font-size:1.08rem;font-weight:700;margin-top:2px}
+.panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.pill{background:var(--bg);color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:0.78rem;cursor:pointer}
+.pill.active{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
+.sel{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.8rem}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.t{border-collapse:collapse;width:100%;font-size:0.79rem}
+table.t th,table.t td{border:1px solid var(--border);padding:5px 7px;text-align:right;white-space:nowrap}
+table.t th{background:var(--bg);color:var(--text2);text-align:center}
+table.t td:first-child{text-align:left;font-weight:600}
+.m{font-family:var(--font-mono)}
+.badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:0.74rem;font-weight:700}
+.b-green{background:rgba(34,197,94,0.16);color:var(--green);border:1px solid var(--green)}
+.b-yellow{background:rgba(234,179,8,0.16);color:var(--yellow);border:1px solid var(--yellow)}
+.b-red{background:rgba(239,68,68,0.16);color:var(--red);border:1px solid var(--red)}
+.dna-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+@media(max-width:980px){.dna-grid{grid-template-columns:1fr}}
+.svg-wrap{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px;overflow-x:auto}
+.quad-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:640px){.quad-cards{grid-template-columns:1fr}}
+.qcard{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:9px 11px;font-size:0.78rem}
+.qcard h3{margin:0 0 5px;font-size:0.84rem}
+.q1 h3{color:var(--green)} .q2 h3{color:var(--red)} .q3 h3{color:var(--yellow)} .q4 h3{color:var(--text2)}
+.chip{display:inline-block;margin:2px 3px 2px 0;padding:2px 6px;border-radius:4px;background:var(--bg-card);border:1px solid var(--border);font-family:var(--font-mono);font-size:0.74rem;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.hm-cell{text-align:center !important;font-family:var(--font-mono);font-size:0.75rem;cursor:pointer}
+.hm-row:hover td{outline:1px solid var(--accent)}
+.mkd-warn{background:rgba(239,68,68,0.12);border-left:3px solid var(--red);padding:8px 12px;font-size:0.8rem;color:var(--text);margin-top:10px;border-radius:4px}
+.note{background:var(--bg-card);border-left:3px solid var(--primary);padding:10px 14px;font-size:0.82rem;color:var(--text2);line-height:1.7}
+.note a{color:var(--primary)}
+</style>
+</head>
+<body>
+<h1>🧬 貨幣特性與季節性雷達（Pair DNA &amp; Seasonality）</h1>
+<p class="sub">以 2020–2026（7 年本機 <code>Alpari-MT5-Demo</code> 唯讀數據）量化 33 隻商品嘅「震盪 vs 單邊特性」、12 個月季節節奏，並以「近 30 日體制紅綠燈」輔助 SMA／MKD 馬丁調檔</p>
+
+<div class="cards">
+  <div class="card"><div class="k">數據截數日</div><div class="v">2026-12-04</div></div>
+  <div class="card"><div class="k">外匯 28 隻近 30 日紅綠燈</div><div class="v"><span style="color:var(--green)">🟢 3</span> ｜ <span style="color:var(--yellow)">🟡 10</span> ｜ <span style="color:var(--red)">🔴 15</span></div></div>
+  <div class="card"><div class="k">歷史最友善震盪月（FX）</div><div class="v" style="color:var(--green)">8–9 月（段數多、均幅短）</div></div>
+  <div class="card"><div class="k">歷史高危單邊／高波月（FX）</div><div class="v" style="color:var(--red)">3–4 月（高波）· 11 月（強趨勢）</div></div>
+  <div class="card"><div class="k">生成時間（UTC）</div><div class="v">2026-12-05 12:41 UTC</div></div>
+</div>
+
+<!-- 1. 即時近 30 日體制紅綠燈 -->
+<div class="panel">
+  <h2>🚦 ① 近 30 日體制紅綠燈（Regime Switcher — 判斷幾時調檔／換策略）</h2>
+  <p class="sub">以各商品「最近 30 日（H1）」對比「自己過去 1 年分位數」三道客觀閘：① 均幅／ATR &gt; P75（波幅放大）② Merge 留存比 &lt; P25（回調變淺轉單邊）③ 方向趨勢度 ER &gt; P75。0/3＝🟢 正常馬丁｜1/3＝🟡 警戒拉闊 Pip Step｜≥2/3＝🔴 單邊防禦。</p>
+  <div class="bar" id="regCtrls">
+    <button class="pill active" data-rgrp="FX">💱 外匯 28 隻</button>
+    <button class="pill" data-rgrp="XAU">🥇 黃金 5 隻</button>
+    <select id="regLightSel" class="sel">
+      <option value="ALL">全部燈號</option>
+      <option value="red">🔴 只看紅燈（單邊防禦）</option>
+      <option value="yellow">🟡 只看黃燈（警戒拉闊）</option>
+      <option value="green">🟢 只看綠燈（馬丁友善）</option>
+    </select>
+  </div>
+  <div class="tw" id="regWrap">載入中...</div>
+  <div class="mkd-warn">⚠️ <b>SMA／MKD 換檔鐵律提醒</b>：見 🔴 紅燈建議停開逆勢馬丁新首單或轉順勢；如正運行 <b>MKD</b> 且已有 <b>SO1／SO2</b> 開倉，<b>必須等整批完全平倉後先改設定或重開 MT4</b>，避免層級重置誤接 NO1／NO2。</div>
+</div>
+
+<!-- 2. 貨幣特性四象限 -->
+<div class="panel">
+  <h2>🧬 ② 貨幣特性四象限（Pair DNA｜2020–2026 年均：段數 × 單段均幅）</h2>
+  <div class="bar" id="dnaTfBtns">
+    <button class="pill active" data-dtf="H1">H1（主要分析）</button>
+    <button class="pill" data-dtf="H4">H4</button>
+    <button class="pill" data-dtf="D1">D1</button>
+    <span id="dnaInfo" style="font-size:0.78rem;color:var(--text2);margin-left:6px"></span>
+  </div>
+  <div class="dna-grid">
+    <div class="svg-wrap" id="dnaSvgWrap">載入圖表中...</div>
+    <div>
+      <div class="quad-cards" id="dnaQuads"></div>
+      <div class="qcard" style="margin-top:8px;border-color:var(--yellow)" id="dnaXauCard"></div>
+    </div>
+  </div>
+  <div id="dnaDetail" style="margin-top:10px;font-size:0.8rem;color:var(--text2)">點擊散點圖圓點或右方貨幣標籤，即可查看該品種 7 年 DNA 詳情。</div>
+</div>
+
+<!-- 3. 12 個月季節性熱力圖 -->
+<div class="panel">
+  <h2>🗓️ ③ 12 個月季節性熱力圖（2020–2026 H1｜驗證年中橫行 vs 年尾趨勢）</h2>
+  <div class="bar">
+    <button class="pill active" data-sgrp="FX">💱 外匯 28 隻</button>
+    <button class="pill" data-sgrp="XAU">🥇 黃金 5 隻</button>
+    <select id="sMetric" class="sel">
+      <option value="risk" selected>綜合單邊風險指數（高紅＝高危，低綠＝橫行友善）</option>
+      <option value="ap">單段均幅指數（100＝該幣全年中位）</option>
+      <option value="atr">ATR 波幅指數（100＝該幣全年中位）</option>
+      <option value="sw">段數指數（高＝多來回震盪）</option>
+      <option value="mr">Merge 留存指數（低＝回調淺、易單邊）</option>
+      <option value="er">方向趨勢度 ER（高＝單一方向）</option>
+    </select>
+  </div>
+  <div class="tw" id="seasonSummaryWrap" style="margin-bottom:10px"></div>
+  <div class="tw" style="max-height:460px" id="seasonMatrixWrap">載入中...</div>
+</div>
+
+<!-- 4. 相關性實證 -->
+<div class="panel">
+  <h2>📊 ④ 段數／Merge 留存比 vs 真實波幅 相關性實證（Spearman ρ）</h2>
+  <p class="sub">外匯與黃金嚴格分組：外匯段數與獨立 ATR 幾乎零相關，但與單段波幅（80%上限／均幅）呈穩定負相關（代表段數量嘅係「震盪 vs 單邊」形態）；黃金於 H1／H4 則因劇烈雙向洗盤呈正相關。</p>
+  <div class="tw">
+    <table class="t">
+      <thead>
+        <tr><th>分組</th><th>週期</th><th>完整年樣本</th><th>段數 vs ATR</th><th>段數 vs 高低差</th><th>段數 vs 80%上限</th><th>段數 vs 單段均幅</th><th>Merge比 vs 80%上限</th><th>Merge比 vs 單段均幅</th></tr>
+      </thead>
+      <tbody><tr><td>💱 外匯 28 隻</td><td><b>H1</b></td><td>196</td><td class='m'>-0.089</td><td class='m'>-0.199</td><td class='m'>-0.196</td><td class='m'>-0.214</td><td class='m'>-0.129</td><td class='m'>-0.146</td></tr><tr><td>💱 外匯 28 隻</td><td><b>H4</b></td><td>196</td><td class='m'>-0.052</td><td class='m'>-0.179</td><td class='m'>-0.268</td><td class='m'>-0.28</td><td class='m'>-0.249</td><td class='m'>-0.268</td></tr><tr><td>💱 外匯 28 隻</td><td><b>D1</b></td><td>196</td><td class='m'>-0.081</td><td class='m'>-0.209</td><td class='m'>-0.432</td><td class='m'>-0.376</td><td class='m'>-0.224</td><td class='m'>-0.184</td></tr><tr><td>🥇 黃金 5 隻</td><td><b>H1</b></td><td>21</td><td class='m'>0.299</td><td class='m'>0.223</td><td class='m'>0.301</td><td class='m'>0.2</td><td class='m'>0.571</td><td class='m'>0.492</td></tr><tr><td>🥇 黃金 5 隻</td><td><b>H4</b></td><td>21</td><td class='m'>0.274</td><td class='m'>0.127</td><td class='m'>0.299</td><td class='m'>0.327</td><td class='m'>0.458</td><td class='m'>0.486</td></tr><tr><td>🥇 黃金 5 隻</td><td><b>D1</b></td><td>21</td><td class='m'>-0.332</td><td class='m'>-0.296</td><td class='m'>-0.399</td><td class='m'>-0.31</td><td class='m'>-0.203</td><td class='m'>-0.14</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="note">
+  <b>料源與演算法聲明（如實記錄）</b><br>
+  · 本頁數據由 <code>scripts/build_pair_dna_seasonality.py</code> 純本地 Python 讀取本機 MT5（<code>Alpari-MT5-Demo</code>）2020–2026 歷史燭生成（計算本身 0 AI Token），採用統一 <code>ZigZag(12/5/3) + Merge 35% + 80/15/5</code> 口徑。<br>
+  · 數據 JSON：<a href="pair_dna_data.json"><code>pair_dna_data.json</code></a>｜返回：<a href="../volatility_table/index.html">📊 波幅表重製版</a>
+</div>
+
+<script>
+let DATA = null;
+let regGrp = 'FX', dnaTf = 'H1', seasonGrp = 'FX';
+
+function loadData() {
+  if (DATA) return Promise.resolve(DATA);
+  return fetch('pair_dna_data.json').then(r => r.json()).then(j => { DATA = j; return j; });
+}
+
+function renderRegime() {
+  const lightF = document.getElementById('regLightSel').value;
+  const items = Object.entries(DATA.regime_30d)
+    .filter(([s, v]) => v.group === regGrp && (lightF === 'ALL' || v.light === lightF))
+    .sort((a, b) => b[1].hits - a[1].hits || b[1].cur.avg_pips - a[1].cur.avg_pips);
+  const badgeMap = {
+    red: '<span class="badge b-red">🔴 單邊防禦</span>',
+    yellow: '<span class="badge b-yellow">🟡 警戒拉闊</span>',
+    green: '<span class="badge b-green">🟢 正常馬丁</span>',
+  };
+  const adviceMap = {
+    red: '停開逆勢新首單／轉順勢（MKD 須等平倉）',
+    yellow: 'Pip Step 拉闊 1.25–1.5×、減起始手數',
+    green: '震盪友善，按標準參數運行',
+  };
+  let rows = '';
+  items.forEach(([sym, v]) => {
+    const g1 = v.gates.vol_hi ? '🔴 波幅&gt;P75' : '⚪ 正常';
+    const g2 = v.gates.mr_lo ? '🔴 回調淺&lt;P25' : '⚪ 正常';
+    const g3 = v.gates.er_hi ? '🔴 單邊ER&gt;P75' : '⚪ 正常';
+    rows += '<tr><td class="m">' + sym + '</td><td style="text-align:center">' + badgeMap[v.light] + ' (' + v.hits + '/3)</td>'
+      + '<td class="m">' + v.cur.avg_pips + 'p <span style="color:var(--text2)">(P75:' + v.bench.p75_ap + ')</span></td>'
+      + '<td class="m">' + v.cur.atr + 'p <span style="color:var(--text2)">(P75:' + v.bench.p75_atr + ')</span></td>'
+      + '<td class="m">' + v.cur.mr + ' <span style="color:var(--text2)">(P25:' + v.bench.p25_mr + ')</span></td>'
+      + '<td class="m">' + v.cur.er + ' <span style="color:var(--text2)">(P75:' + v.bench.p75_er + ')</span></td>'
+      + '<td style="text-align:left;font-size:0.74rem">' + g1 + ' · ' + g2 + ' · ' + g3 + '</td>'
+      + '<td style="text-align:left;font-size:0.75rem;color:var(--text2)">' + adviceMap[v.light] + '</td></tr>';
+  });
+  if (!rows) rows = '<tr><td colspan="8" style="text-align:center;color:var(--text2)">目前無符合該燈號篩選嘅商品</td></tr>';
+  document.getElementById('regWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th><th>狀態燈號</th><th>近30日均幅</th><th>近30日ATR</th><th>Merge留存比</th><th>趨勢度ER</th><th>三閘明細</th><th>操作建議</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+function showDnaDetail(x) {
+  const qName = { Q1: '🟢 Q1 多段短幅（馬丁友善）', Q2: '🔴 Q2 少段長幅（單邊殺手）', Q3: '🟡 Q3 多段長幅（雙向高波動）', Q4: '⚪ Q4 少段短幅（低波／注意黏性）' }[x.quad] || '🥇 黃金獨立組';
+  document.getElementById('dnaDetail').innerHTML = '<b>' + x.sym + '</b>（' + dnaTf + '，' + x.years + ' 年平均）｜象限：<b>' + qName + '</b>｜年均段數：<b>' + x.swings + '</b>｜單段均幅：<b>' + x.avg_pips + 'p</b>｜80%上限：<b>' + x.hi80 + 'p</b>｜5%極端：<b>' + x.hi5 + 'p</b>｜ATR：<b>' + x.atr + 'p</b>｜Merge 留存比：<b>' + x.mr + '</b>';
+}
+
+function renderDna() {
+  const block = DATA.pair_dna[dnaTf];
+  const fx = block.fx, xau = block.xau;
+  const mSw = block.fx_med_swings, mAp = block.fx_med_avg_pips;
+  document.getElementById('dnaInfo').textContent = '外匯 28 隻中位切線：年均 ' + mSw + ' 段 × 均幅 ' + mAp + ' pips';
+
+  // SVG Scatter Plot (FX 28)
+  const W = 560, H = 360, P = 46;
+  const xs = fx.map(d => d.swings), ys = fx.map(d => d.avg_pips);
+  const minX = Math.min(...xs) * 0.92, maxX = Math.max(...xs) * 1.05;
+  const minY = Math.min(...ys) * 0.85, maxY = Math.max(...ys) * 1.08;
+  const sx = v => P + ((v - minX) / (maxX - minX || 1)) * (W - 2 * P);
+  const sy = v => H - P - ((v - minY) / (maxY - minY || 1)) * (H - 2 * P);
+  const mx = sx(mSw), my = sy(mAp);
+  const colMap = { Q1: '#22C55E', Q2: '#EF4444', Q3: '#EAB308', Q4: '#94A3B8' };
+
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:600px;display:block;margin:0 auto">';
+  svg += '<rect x="' + P + '" y="' + P + '" width="' + (W - 2 * P) + '" height="' + (H - 2 * P) + '" fill="none" stroke="#2A3650"/>';
+  svg += '<line x1="' + mx + '" y1="' + P + '" x2="' + mx + '" y2="' + (H - P) + '" stroke="#5CA8FF" stroke-dasharray="4,4" opacity="0.7"/>';
+  svg += '<line x1="' + P + '" y1="' + my + '" x2="' + (W - P) + '" y2="' + my + '" stroke="#5CA8FF" stroke-dasharray="4,4" opacity="0.7"/>';
+  svg += '<text x="' + (W - P - 4) + '" y="' + (H - P - 6) + '" text-anchor="end" fill="#22C55E" font-size="11">Q1 多段短幅（馬丁友善）</text>';
+  svg += '<text x="' + (P + 6) + '" y="' + (P + 14) + '" fill="#EF4444" font-size="11">Q2 少段長幅（單邊殺手）</text>';
+  svg += '<text x="' + (W - P - 4) + '" y="' + (P + 14) + '" text-anchor="end" fill="#EAB308" font-size="11">Q3 多段長幅（雙向高波）</text>';
+  svg += '<text x="' + (P + 6) + '" y="' + (H - P - 6) + '" fill="#94A3B8" font-size="11">Q4 少段短幅</text>';
+  svg += '<text x="' + (W / 2) + '" y="' + (H - 10) + '" text-anchor="middle" fill="#A8B4C4" font-size="11">年均合併段數（越右越頻密來回）→</text>';
+  svg += '<text x="14" y="' + (H / 2) + '" text-anchor="middle" fill="#A8B4C4" font-size="11" transform="rotate(-90 14 ' + (H / 2) + ')">單段均幅 pips（越高波幅越大）→</text>';
+  fx.forEach((d, idx) => {
+    const cx = sx(d.swings), cy = sy(d.avg_pips);
+    svg += '<g class="dna-pt" data-idx="' + idx + '" style="cursor:pointer">'
+      + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5.5" fill="' + colMap[d.quad] + '" opacity="0.88"/>'
+      + '<text x="' + (cx + 7).toFixed(1) + '" y="' + (cy + 3).toFixed(1) + '" fill="#E6EDF5" font-size="9.5" font-family="Consolas,monospace">' + d.sym + '</text></g>';
+  });
+  svg += '</svg>';
+  document.getElementById('dnaSvgWrap').innerHTML = svg;
+  document.querySelectorAll('.dna-pt').forEach(el => {
+    el.addEventListener('click', () => showDnaDetail(fx[parseInt(el.dataset.idx, 10)]));
+  });
+
+  // Quadrant cards
+  const qMeta = [
+    ['Q1', 'q1', '🟢 Q1 多段短幅（馬丁友善）'],
+    ['Q2', 'q2', '🔴 Q2 少段長幅（單邊殺手）'],
+    ['Q3', 'q3', '🟡 Q3 多段長幅（雙向高波）'],
+    ['Q4', 'q4', '⚪ Q4 少段短幅（低波／注意黏性）'],
+  ];
+  document.getElementById('dnaQuads').innerHTML = qMeta.map(([q, cls, title]) => {
+    const list = fx.filter(d => d.quad === q).sort((a, b) => a.avg_pips - b.avg_pips);
+    const chips = list.map(d => '<span class="chip" data-sym="' + d.sym + '">' + d.sym + ' ' + d.avg_pips + 'p</span>').join('');
+    return '<div class="qcard ' + cls + '"><h3>' + title + ' (' + list.length + ')</h3><div>' + chips + '</div></div>';
+  }).join('');
+  document.getElementById('dnaXauCard').innerHTML = '<h3 style="color:var(--yellow)">🥇 黃金 5 隻獨立 DNA（' + dnaTf + ' 年均）</h3><div>'
+    + xau.sort((a, b) => b.avg_pips - a.avg_pips).map(d => '<span class="chip" data-xau="' + d.sym + '">' + d.sym + '：' + d.swings + '段 / 均' + d.avg_pips + 'p / 80%=' + d.hi80 + 'p</span>').join('') + '</div>';
+
+  document.querySelectorAll('#dnaQuads .chip').forEach(el => {
+    el.addEventListener('click', () => {
+      const found = fx.find(d => d.sym === el.dataset.sym);
+      if (found) showDnaDetail(found);
+    });
+  });
+  document.querySelectorAll('#dnaXauCard .chip').forEach(el => {
+    el.addEventListener('click', () => {
+      const found = xau.find(d => d.sym === el.dataset.xau);
+      if (found) showDnaDetail(found);
+    });
+  });
+}
+
+function heatBg(metric, val) {
+  if (val === undefined || val === null) return '';
+  let score = 0; // >0 red (risky/high), <0 green (calm/friendly)
+  if (metric === 'risk' || metric === 'ap' || metric === 'atr') score = (val - 100) / 14;
+  else if (metric === 'sw' || metric === 'mr') score = (100 - val) / 10; // higher swings/mr = calmer = green
+  else if (metric === 'er') score = (val - 0.04) / 0.012;
+  const cl = Math.max(-1, Math.min(1, score));
+  if (cl > 0.15) return 'background:rgba(239,68,68,' + (0.12 + cl * 0.35).toFixed(2) + ')';
+  if (cl < -0.15) return 'background:rgba(34,197,94,' + (0.12 + (-cl) * 0.35).toFixed(2) + ')';
+  return '';
+}
+
+function renderSeasonality() {
+  const metric = document.getElementById('sMetric').value;
+  const sumObj = seasonGrp === 'FX' ? DATA.seasonality.fx_summary : DATA.seasonality.xau_summary;
+  const months = [1,2,3,4,5,6,7,8,9,10,11,12];
+
+  // Market aggregate row
+  let sumTds = months.map(m => {
+    const cell = sumObj[String(m)];
+    const v = cell ? cell[metric] : null;
+    return '<td class="hm-cell" style="' + heatBg(metric, v) + '"><b>' + (v !== null ? v : '—') + '</b></td>';
+  }).join('');
+  document.getElementById('seasonSummaryWrap').innerHTML = '<table class="t"><thead><tr><th>全組中位數（2020–2026）</th>' + months.map(m => '<th>' + m + '月</th>').join('') + '</tr></thead><tbody><tr><td>' + (seasonGrp === 'FX' ? '💱 外匯 28 隻中位' : '🥇 黃金 5 隻中位') + '</td>' + sumTds + '</tr></tbody></table>';
+
+  // Per-symbol matrix
+  const syms = seasonGrp === 'FX' ? DATA.symbols_fx : DATA.symbols_xau;
+  let rows = '';
+  syms.forEach(s => {
+    const entry = DATA.seasonality.by_symbol[s];
+    if (!entry) return;
+    const tds = months.map(m => {
+      const cell = entry.months[String(m)];
+      const v = cell ? cell[metric] : null;
+      return '<td class="hm-cell" style="' + heatBg(metric, v) + '">' + (v !== null ? v : '—') + '</td>';
+    }).join('');
+    rows += '<tr class="hm-row"><td class="m">' + s + '</td>' + tds + '</tr>';
+  });
+  document.getElementById('seasonMatrixWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th>' + months.map(m => '<th>' + m + '月</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+document.getElementById('regCtrls').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rgrp]');
+  if (!b) return;
+  regGrp = b.dataset.rgrp;
+  document.querySelectorAll('#regCtrls button[data-rgrp]').forEach(x => x.classList.toggle('active', x === b));
+  renderRegime();
+});
+document.getElementById('regLightSel').addEventListener('change', renderRegime);
+
+document.getElementById('dnaTfBtns').addEventListener('click', e => {
+  const b = e.target.closest('button[data-dtf]');
+  if (!b) return;
+  dnaTf = b.dataset.dtf;
+  document.querySelectorAll('#dnaTfBtns .pill').forEach(x => x.classList.toggle('active', x === b));
+  renderDna();
+});
+
+document.querySelectorAll('button[data-sgrp]').forEach(b => {
+  b.addEventListener('click', () => {
+    seasonGrp = b.dataset.sgrp;
+    document.querySelectorAll('button[data-sgrp]').forEach(x => x.classList.toggle('active', x === b));
+    renderSeasonality();
+  });
+});
+document.getElementById('sMetric').addEventListener('change', renderSeasonality);
+
+loadData().then(() => {
+  renderRegime();
+  renderDna();
+  renderSeasonality();
+});
+</script>
+<script src="../sidebar.js"></script>
+</body>
+</html>
