@@ -9,6 +9,7 @@
     { type:'link', href:'signal_ranking.html', page:'signal_ranking', icon:'🏆', label:'Signal 排名' },
     { type:'link', href:'ccy_ranking.html', page:'ccy_ranking', icon:'💱', label:'CCY 排名' },
     { type:'link', href:'volatility_table/index.html', page:'volatility', icon:'📊', label:'波幅表' },
+    { type:'link', href:'pair_dna/index.html', page:'pair_dna', icon:'🧬', label:'貨幣特性與季節性' },
     { type:'link', href:'zigzag/index.html', page:'zigzag', icon:'📐', label:'ZigZag 波段報告' },
     { type:'link', href:'portfolios/portfolio_master_report_v2.html', page:'portfolios', icon:'💼', label:'Portfolio 統一版' },
     { type:'sep' },
@@ -159,11 +160,12 @@
   var links = sidebar.querySelectorAll('.sidebar-link');
   links.forEach(function(link){
     var dp = link.getAttribute('data-page');
-    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/') && !path.includes('/zigzag/')) link.classList.add('active');
+    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/') && !path.includes('/pair_dna/') && !path.includes('/zigzag/')) link.classList.add('active');
     else if(dp==='shell' && filename==='shell') link.classList.add('active');
     else if(dp==='signal_ranking' && filename==='signal_ranking') link.classList.add('active');
     else if(dp==='ccy_ranking' && filename==='ccy_ranking') link.classList.add('active');
     else if(dp==='volatility' && (path.includes('/volatility_table/') || filename==='volatility' || filename==='ccy_timeframe_volatility')) link.classList.add('active');
+    else if(dp==='pair_dna' && path.includes('/pair_dna/')) link.classList.add('active');
     else if(dp==='zigzag' && path.includes('/zigzag/')) link.classList.add('active');
     else if(dp==='tha' && path.includes('/tha/')) link.classList.add('active');
     else if(dp==='crossma' && path.includes('/crossma/')) link.classList.add('active');
