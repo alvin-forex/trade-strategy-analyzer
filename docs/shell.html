@@ -203,10 +203,20 @@
      格式：#/<docs-root-relative-path>，例 #/admin/index.html
      - shell 起動／hashchange → 載入 iframe
      - iframe 內任何導航（頁面連結）→ load 事件 → 讀 contentWindow.location → 同步 hash（pushState，back 掣有效）
-     - 同 hash 唔重複入 history */
+     - 同 hash 唔重複入 history
+     - 2026-12-06 修正：GitHub Pages 專案站 pathname 帶 '/trade-strategy-analyzer/' 前綴，
+       必須剝走 shellBaseDir 先寫回 hash，同時於 normalize() 自動自癒舊壞連結（避免雙重前綴 404） */
+  var shellBaseDir = decodeURIComponent(location.pathname).replace(/[^\/]*$/, '').replace(/^\/+/, '');
+  function stripBaseDir(p){
+    var s = String(p || '').replace(/^\/+/, '');
+    while(shellBaseDir && s.indexOf(shellBaseDir) === 0){
+      s = s.slice(shellBaseDir.length);
+    }
+    return s;
+  }
   function normalize(hash){
-    var h = decodeURIComponent(String(hash || '').replace(/^#/, '')).replace(/^\//, '');
-    return h; /* '' = landing */
+    var h = decodeURIComponent(String(hash || '').replace(/^#/, ''));
+    return stripBaseDir(h); /* '' = landing */
   }
   function currentHashPath(){ return normalize(location.hash); }
 
@@ -236,7 +246,7 @@
   function syncFromFrame(){
     try{
       var loc = frame.contentWindow.location;
-      var path = decodeURIComponent(loc.pathname.replace(/^\//, ''));
+      var path = stripBaseDir(decodeURIComponent(loc.pathname));
       /* shell.html 自己載入入 iframe → 當 landing */
       if(path === 'shell.html'){ go(''); return; }
       /* iframe 內頁面公共收尾：高亮、標題、主題（早期 return 之前做齊）*/
@@ -244,14 +254,16 @@
       loading.style.display = 'none';
       try{ document.title = frame.contentDocument.title + ' — TSA Shell'; }catch(e){}
       applyThemeToFrame(document.documentElement.getAttribute('data-theme'));
-      if(path !== currentHashPath()){
-        /* iframe 內部導航（撳頁內連結）→ pushState 令 back 掣有效 */
-        history.pushState({}, '', '#/' + path);
+      if(path !== currentHashPath() || location.hash !== '#/' + path){
+        /* iframe 內部導航（撳頁內連結）→ pushState 令 back 掣有效；清走重複前綴用 replaceState */
+        var method = (path === currentHashPath()) ? 'replaceState' : 'pushState';
+        history[method]({}, '', '#/' + path);
       }
     }catch(e){ loading.style.display='none'; }
   }
 
   function go(path){
+    path = stripBaseDir(path);
     if(!path){
       /* landing：清 iframe，顯示 welcome */
       frame.removeAttribute('src');
@@ -260,6 +272,9 @@
       setActiveLink('');
       document.title = 'TSA 統一導航 Shell';
       return;
+    }
+    if(location.hash && location.hash !== '#/' + path){
+      history.replaceState({}, '', '#/' + path);
     }
     showFrame(true);
     loading.style.display = 'block';
