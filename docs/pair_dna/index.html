@@ -30,6 +30,7 @@ table.t td:first-child{text-align:left;font-weight:600}
 .m{font-family:var(--font-mono)}
 .badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:0.74rem;font-weight:700}
 .b-green{background:rgba(34,197,94,0.16);color:var(--green);border:1px solid var(--green)}
+.b-blue{background:rgba(56,189,248,0.16);color:var(--primary);border:1px solid var(--primary)}
 .b-yellow{background:rgba(234,179,8,0.16);color:var(--yellow);border:1px solid var(--yellow)}
 .b-red{background:rgba(239,68,68,0.16);color:var(--red);border:1px solid var(--red)}
 .dna-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
@@ -58,7 +59,7 @@ table.t td:first-child{text-align:left;font-weight:600}
   <div class="card"><div class="k">外匯 28 隻近 30 日紅綠燈</div><div class="v"><span style="color:var(--green)">🟢 3</span> ｜ <span style="color:var(--yellow)">🟡 10</span> ｜ <span style="color:var(--red)">🔴 15</span></div></div>
   <div class="card"><div class="k">歷史最友善震盪月（FX）</div><div class="v" style="color:var(--green)">8–9 月（段數多、均幅短）</div></div>
   <div class="card"><div class="k">歷史高危單邊／高波月（FX）</div><div class="v" style="color:var(--red)">3–4 月（高波）· 11 月（強趨勢）</div></div>
-  <div class="card"><div class="k">生成時間（UTC）</div><div class="v">2026-12-05 12:41 UTC</div></div>
+  <div class="card"><div class="k">生成時間（UTC）</div><div class="v">2026-12-06 14:21 UTC</div></div>
 </div>
 
 <!-- 1. 即時近 30 日體制紅綠燈 -->
@@ -69,10 +70,14 @@ table.t td:first-child{text-align:left;font-weight:600}
     <button class="pill active" data-rgrp="FX">💱 外匯 28 隻</button>
     <button class="pill" data-rgrp="XAU">🥇 黃金 5 隻</button>
     <select id="regLightSel" class="sel">
-      <option value="ALL">全部燈號</option>
-      <option value="red">🔴 只看紅燈（單邊防禦）</option>
-      <option value="yellow">🟡 只看黃燈（警戒拉闊）</option>
-      <option value="green">🟢 只看綠燈（馬丁友善）</option>
+      <option value="ALL">全部體制／燈號</option>
+      <option value="s_range">🟢 四態：橫行箱體（雙向 3 層馬丁）</option>
+      <option value="s_slope">🔵 四態：鋸齒斜坡（只做順勢單邊）</option>
+      <option value="s_squeeze">🟡 四態：壓縮蓄力（暫停防變盤）</option>
+      <option value="s_expand">🔴 四態：單邊擴大（停馬丁轉順勢）</option>
+      <option value="red">🚦 三閘紅燈（≥2/3）</option>
+      <option value="yellow">🚦 三閘黃燈（1/3）</option>
+      <option value="green">🚦 三閘綠燈（0/3）</option>
     </select>
   </div>
   <div class="tw" id="regWrap">載入中...</div>
@@ -149,33 +154,50 @@ function loadData() {
 function renderRegime() {
   const lightF = document.getElementById('regLightSel').value;
   const items = Object.entries(DATA.regime_30d)
-    .filter(([s, v]) => v.group === regGrp && (lightF === 'ALL' || v.light === lightF))
+    .filter(([s, v]) => {
+      if (v.group !== regGrp) return false;
+      if (lightF === 'ALL') return true;
+      if (lightF.startsWith('s_')) return v.state4 === lightF.slice(2);
+      return v.light === lightF;
+    })
     .sort((a, b) => b[1].hits - a[1].hits || b[1].cur.avg_pips - a[1].cur.avg_pips);
   const badgeMap = {
-    red: '<span class="badge b-red">🔴 單邊防禦</span>',
-    yellow: '<span class="badge b-yellow">🟡 警戒拉闊</span>',
-    green: '<span class="badge b-green">🟢 正常馬丁</span>',
+    red: '<span class="badge b-red">🔴 紅燈</span>',
+    yellow: '<span class="badge b-yellow">🟡 黃燈</span>',
+    green: '<span class="badge b-green">🟢 綠燈</span>',
   };
-  const adviceMap = {
-    red: '停開逆勢新首單／轉順勢（MKD 須等平倉）',
-    yellow: 'Pip Step 拉闊 1.25–1.5×、減起始手數',
-    green: '震盪友善，按標準參數運行',
+  const stateMap = {
+    range:   '<span class="badge b-green">🟢 橫行箱體</span>',
+    slope:   '<span class="badge b-blue">🔵 鋸齒斜坡</span>',
+    squeeze: '<span class="badge b-yellow">🟡 壓縮蓄力</span>',
+    expand:  '<span class="badge b-red">🔴 單邊擴大</span>',
+  };
+  const advice4Map = {
+    range:   '區間震盪友善 — 可雙向 3 層內馬丁',
+    slope:   '有方向震盪推進 — 只開順勢單邊馬丁，嚴禁逆勢',
+    squeeze: '波幅壓縮蓄力 — 暫停開新循環，防突破變盤',
+    expand:  '單邊擴大／高危 — 停逆勢馬丁轉順勢（MKD 須等平倉）',
   };
   let rows = '';
   items.forEach(([sym, v]) => {
-    const g1 = v.gates.vol_hi ? '🔴 波幅&gt;P75' : '⚪ 正常';
-    const g2 = v.gates.mr_lo ? '🔴 回調淺&lt;P25' : '⚪ 正常';
-    const g3 = v.gates.er_hi ? '🔴 單邊ER&gt;P75' : '⚪ 正常';
-    rows += '<tr><td class="m">' + sym + '</td><td style="text-align:center">' + badgeMap[v.light] + ' (' + v.hits + '/3)</td>'
-      + '<td class="m">' + v.cur.avg_pips + 'p <span style="color:var(--text2)">(P75:' + v.bench.p75_ap + ')</span></td>'
-      + '<td class="m">' + v.cur.atr + 'p <span style="color:var(--text2)">(P75:' + v.bench.p75_atr + ')</span></td>'
-      + '<td class="m">' + v.cur.mr + ' <span style="color:var(--text2)">(P25:' + v.bench.p25_mr + ')</span></td>'
-      + '<td class="m">' + v.cur.er + ' <span style="color:var(--text2)">(P75:' + v.bench.p75_er + ')</span></td>'
-      + '<td style="text-align:left;font-size:0.74rem">' + g1 + ' · ' + g2 + ' · ' + g3 + '</td>'
-      + '<td style="text-align:left;font-size:0.75rem;color:var(--text2)">' + adviceMap[v.light] + '</td></tr>';
+    const sh = v.shape || { chop: 50, r2: 0, slope_dir: 'FLAT', net_hl: 0, atr_ratio: 1, bbw_pct: 50 };
+    const st = v.state4 || (v.light === 'red' ? 'expand' : 'range');
+    const dirTag = st === 'slope' ? (sh.slope_dir === 'UP' ? ' ↑買' : ' ↓賣') : '';
+    const g1 = v.gates.vol_hi ? '🔴波幅' : '⚪';
+    const g2 = v.gates.mr_lo ? '🔴淺回調' : '⚪';
+    const g3 = v.gates.er_hi ? '🔴ER高' : '⚪';
+    rows += '<tr><td class="m">' + sym + '</td>'
+      + '<td style="text-align:center">' + (stateMap[st] || '') + dirTag + '</td>'
+      + '<td style="text-align:center">' + badgeMap[v.light] + ' (' + v.hits + '/3)</td>'
+      + '<td class="m">' + sh.chop + ' / ' + sh.r2 + '</td>'
+      + '<td class="m">' + sh.atr_ratio + '× / P' + sh.bbw_pct + '</td>'
+      + '<td class="m">' + v.cur.avg_pips + 'p <span style="color:var(--text2)">(' + v.bench.p75_ap + ')</span></td>'
+      + '<td class="m">' + v.cur.mr + ' <span style="color:var(--text2)">(' + v.bench.p25_mr + ')</span></td>'
+      + '<td style="text-align:left;font-size:0.74rem">' + g1 + '·' + g2 + '·' + g3 + '</td>'
+      + '<td style="text-align:left;font-size:0.75rem;color:var(--text2)">' + advice4Map[st] + '</td></tr>';
   });
-  if (!rows) rows = '<tr><td colspan="8" style="text-align:center;color:var(--text2)">目前無符合該燈號篩選嘅商品</td></tr>';
-  document.getElementById('regWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th><th>狀態燈號</th><th>近30日均幅</th><th>近30日ATR</th><th>Merge留存比</th><th>趨勢度ER</th><th>三閘明細</th><th>操作建議</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  if (!rows) rows = '<tr><td colspan="9" style="text-align:center;color:var(--text2)">目前無符合該篩選條件嘅商品</td></tr>';
+  document.getElementById('regWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th><th>四態判別</th><th>三閘燈號</th><th>CHOP / R²</th><th>ATR比 / BBW分位</th><th>近30日均幅(P75)</th><th>Merge留存(P25)</th><th>三閘明細</th><th>策略操作建議</th></tr></thead><tbody>' + rows + '</tbody></table>';
 }
 
 function showDnaDetail(x) {
