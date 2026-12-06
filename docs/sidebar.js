@@ -8,20 +8,20 @@
     { type:'link', href:'shell.html', page:'shell', icon:'🧭', label:'統一導航 Shell', shellSkip:true },
     { type:'link', href:'signal_ranking.html', page:'signal_ranking', icon:'🏆', label:'Signal 排名' },
     { type:'link', href:'ccy_ranking.html', page:'ccy_ranking', icon:'💱', label:'CCY 排名' },
-    { type:'link', href:'volatility_table/index.html', page:'volatility', icon:'📊', label:'波幅表' },
     { type:'link', href:'pair_dna/index.html', page:'pair_dna', icon:'🧬', label:'貨幣特性與季節性' },
     { type:'link', href:'zigzag/index.html', page:'zigzag', icon:'📐', label:'ZigZag 波段報告' },
     { type:'link', href:'portfolios/portfolio_master_report_v2.html', page:'portfolios', icon:'💼', label:'Portfolio 統一版' },
     { type:'sep' },
     { type:'link', href:'reviews/', page:'reviews', icon:'📅', label:'覆盤報告' },
-    { type:'link', href:'tha/v52.html', page:'tha', icon:'🧮', label:'交易分析 THA' },
-    { type:'link', href:'crossma/v1.html', page:'crossma', icon:'📈', label:'CrossMA 參數記錄' },
     { type:'link', href:'ccy_power/index.html', page:'ccy_power', icon:'⚡', label:'CCY Power' },
     { type:'sep' },
     { type:'section', icon:'📊', label:'外匯分析' },
     { type:'link', href:'forex_news.html', page:'forex_news', icon:'📄', label:'外匯新聞', sub:true },
     { type:'sep' },
     { type:'section', icon:'🧮', label:'工具' },
+    { type:'link', href:'volatility_table/index.html', page:'volatility', icon:'📊', label:'波幅表', sub:true },
+    { type:'link', href:'tha/v52.html', page:'tha', icon:'🧮', label:'交易分析 THA', sub:true },
+    { type:'link', href:'crossma/v1.html', page:'crossma', icon:'📈', label:'CrossMA 參數記錄', sub:true },
     { type:'link', href:'tug_of_war_calculator.html', page:'tug_of_war', icon:'⚔️', label:'拔河計算機', sub:true }
   ];
 
