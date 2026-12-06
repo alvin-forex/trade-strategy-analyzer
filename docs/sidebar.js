@@ -20,6 +20,7 @@
     { type:'sep' },
     { type:'section', icon:'🧮', label:'工具' },
     { type:'link', href:'volatility_table/index.html', page:'volatility', icon:'📊', label:'波幅表', sub:true },
+    { type:'link', href:'set_fit/index.html', page:'set_fit', icon:'🧪', label:'策略檔適應性健檢', sub:true },
     { type:'link', href:'tha/v52.html', page:'tha', icon:'🧮', label:'交易分析 THA', sub:true },
     { type:'link', href:'crossma/v1.html', page:'crossma', icon:'📈', label:'CrossMA 參數記錄', sub:true },
     { type:'link', href:'tug_of_war_calculator.html', page:'tug_of_war', icon:'⚔️', label:'拔河計算機', sub:true }
@@ -160,11 +161,12 @@
   var links = sidebar.querySelectorAll('.sidebar-link');
   links.forEach(function(link){
     var dp = link.getAttribute('data-page');
-    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/') && !path.includes('/pair_dna/') && !path.includes('/zigzag/')) link.classList.add('active');
+    if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/') && !path.includes('/pair_dna/') && !path.includes('/set_fit/') && !path.includes('/zigzag/')) link.classList.add('active');
     else if(dp==='shell' && filename==='shell') link.classList.add('active');
     else if(dp==='signal_ranking' && filename==='signal_ranking') link.classList.add('active');
     else if(dp==='ccy_ranking' && filename==='ccy_ranking') link.classList.add('active');
     else if(dp==='volatility' && (path.includes('/volatility_table/') || filename==='volatility' || filename==='ccy_timeframe_volatility')) link.classList.add('active');
+    else if(dp==='set_fit' && path.includes('/set_fit/')) link.classList.add('active');
     else if(dp==='pair_dna' && path.includes('/pair_dna/')) link.classList.add('active');
     else if(dp==='zigzag' && path.includes('/zigzag/')) link.classList.add('active');
     else if(dp==='tha' && path.includes('/tha/')) link.classList.add('active');
