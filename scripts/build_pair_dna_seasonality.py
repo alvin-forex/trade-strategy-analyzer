@@ -136,6 +136,72 @@ def calc_metrics(bars, sym: str):
     }
 
 
+def calc_regime_shape(bars):
+    """計算近 30 日 H1 價格形態指標：CHOP(28)、線性回歸 R²＋斜率方向、淨位移比、ATR(14/100) 比、BBW(20) 分位"""
+    n = len(bars)
+    if n < 120:
+        return {"chop": 50.0, "r2": 0.0, "slope_dir": "FLAT", "net_hl": 0.0, "atr_ratio": 1.0, "bbw_pct": 50}
+    closes = [b.close for b in bars]
+    trs = []
+    for i in range(1, n):
+        pc = bars[i - 1].close
+        trs.append(max(bars[i].high - bars[i].low, abs(bars[i].high - pc), abs(bars[i].low - pc)))
+
+    # 1. CHOP(28) — 最近 28 根 H1 與近 3 日平均
+    w_ch = 28
+    chops = []
+    for end_i in range(max(w_ch + 1, n - 48), n + 1):
+        sub_b = bars[end_i - w_ch:end_i]
+        sub_tr = trs[end_i - w_ch - 1:end_i - 1]
+        hi = max(b.high for b in sub_b)
+        lo = min(b.low for b in sub_b)
+        if hi > lo and sum(sub_tr) > 0:
+            val = 100.0 * math.log10(sum(sub_tr) / (hi - lo)) / math.log10(w_ch)
+            chops.append(max(0.0, min(100.0, val)))
+    chop_val = round(sum(chops) / len(chops), 1) if chops else 50.0
+
+    # 2. 線性回歸 R² 與斜率方向（30 日全段）
+    xs = list(range(n))
+    mx = (n - 1) / 2.0
+    my = sum(closes) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in closes)
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, closes))
+    slope = (sxy / sxx) if sxx > 0 else 0.0
+    r2 = round((sxy * sxy) / (sxx * syy), 3) if (sxx > 0 and syy > 0) else 0.0
+    slope_dir = "UP" if slope > 0 else ("DN" if slope < 0 else "FLAT")
+
+    # 3. 淨位移比 Net Move / Total H-L Range
+    hi_all = max(b.high for b in bars)
+    lo_all = min(b.low for b in bars)
+    net_hl = round(abs(closes[-1] - closes[0]) / (hi_all - lo_all), 3) if hi_all > lo_all else 0.0
+
+    # 4. ATR Ratio: ATR(14) / ATR(100)
+    atr14 = sum(trs[-14:]) / 14.0
+    atr100 = sum(trs[-100:]) / 100.0
+    atr_ratio = round(atr14 / atr100, 2) if atr100 > 0 else 1.0
+
+    # 5. BBW(20) 當前分位（0–100，≤20 代表極度壓縮）
+    bbws = []
+    for i in range(20, n + 1):
+        seg = closes[i - 20:i]
+        m = sum(seg) / 20.0
+        var = sum((v - m) ** 2 for v in seg) / 20.0
+        std = math.sqrt(var)
+        bbws.append((4.0 * std / m) if m > 0 else 0.0)
+    cur_bbw = bbws[-1] if bbws else 0.0
+    bbw_pct = int(round(100.0 * sum(1 for v in bbws if v <= cur_bbw) / len(bbws))) if bbws else 50
+
+    return {
+        "chop": chop_val,
+        "r2": r2,
+        "slope_dir": slope_dir,
+        "net_hl": net_hl,
+        "atr_ratio": atr_ratio,
+        "bbw_pct": bbw_pct,
+    }
+
+
 def fetch_year_bars(mt5, sym, tf_const, year):
     t0 = datetime.datetime(year, 1, 1, tzinfo=datetime.timezone.utc)
     t1 = datetime.datetime(year, 12, 31, 23, 59, 59, tzinfo=datetime.timezone.utc)
@@ -235,9 +301,20 @@ def compute_all_from_mt5():
                         g_er = cur_m["er"] > p75_er
                         hits = int(g_vol) + int(g_mr) + int(g_er)
                         light = "red" if hits >= 2 else ("yellow" if hits == 1 else "green")
+                        shape = calc_regime_shape(cur_bars)
+                        if light == "red" or (shape["chop"] < 38.2 and shape["atr_ratio"] > 1.15):
+                            state4 = "expand"
+                        elif shape["bbw_pct"] <= 20 or shape["atr_ratio"] < 0.72:
+                            state4 = "squeeze"
+                        elif shape["r2"] >= 0.45 or shape["net_hl"] >= 0.48 or shape["chop"] < 50.0:
+                            state4 = "slope"
+                        else:
+                            state4 = "range"
                         regime_30d[sym] = {
                             "group": "XAU" if sym.startswith("XAU") else "FX",
                             "light": light,
+                            "state4": state4,
+                            "shape": shape,
                             "hits": hits,
                             "gates": {"vol_hi": g_vol, "mr_lo": g_mr, "er_hi": g_er},
                             "cur": cur_m,
@@ -439,6 +516,7 @@ table.t td:first-child{{text-align:left;font-weight:600}}
 .m{{font-family:var(--font-mono)}}
 .badge{{display:inline-block;padding:2px 7px;border-radius:10px;font-size:0.74rem;font-weight:700}}
 .b-green{{background:rgba(34,197,94,0.16);color:var(--green);border:1px solid var(--green)}}
+.b-blue{{background:rgba(56,189,248,0.16);color:var(--primary);border:1px solid var(--primary)}}
 .b-yellow{{background:rgba(234,179,8,0.16);color:var(--yellow);border:1px solid var(--yellow)}}
 .b-red{{background:rgba(239,68,68,0.16);color:var(--red);border:1px solid var(--red)}}
 .dna-grid{{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}}
@@ -478,10 +556,14 @@ table.t td:first-child{{text-align:left;font-weight:600}}
     <button class="pill active" data-rgrp="FX">💱 外匯 28 隻</button>
     <button class="pill" data-rgrp="XAU">🥇 黃金 5 隻</button>
     <select id="regLightSel" class="sel">
-      <option value="ALL">全部燈號</option>
-      <option value="red">🔴 只看紅燈（單邊防禦）</option>
-      <option value="yellow">🟡 只看黃燈（警戒拉闊）</option>
-      <option value="green">🟢 只看綠燈（馬丁友善）</option>
+      <option value="ALL">全部體制／燈號</option>
+      <option value="s_range">🟢 四態：橫行箱體（雙向 3 層馬丁）</option>
+      <option value="s_slope">🔵 四態：鋸齒斜坡（只做順勢單邊）</option>
+      <option value="s_squeeze">🟡 四態：壓縮蓄力（暫停防變盤）</option>
+      <option value="s_expand">🔴 四態：單邊擴大（停馬丁轉順勢）</option>
+      <option value="red">🚦 三閘紅燈（≥2/3）</option>
+      <option value="yellow">🚦 三閘黃燈（1/3）</option>
+      <option value="green">🚦 三閘綠燈（0/3）</option>
     </select>
   </div>
   <div class="tw" id="regWrap">載入中...</div>
@@ -558,33 +640,50 @@ function loadData() {{
 function renderRegime() {{
   const lightF = document.getElementById('regLightSel').value;
   const items = Object.entries(DATA.regime_30d)
-    .filter(([s, v]) => v.group === regGrp && (lightF === 'ALL' || v.light === lightF))
+    .filter(([s, v]) => {{
+      if (v.group !== regGrp) return false;
+      if (lightF === 'ALL') return true;
+      if (lightF.startsWith('s_')) return v.state4 === lightF.slice(2);
+      return v.light === lightF;
+    }})
     .sort((a, b) => b[1].hits - a[1].hits || b[1].cur.avg_pips - a[1].cur.avg_pips);
   const badgeMap = {{
-    red: '<span class="badge b-red">🔴 單邊防禦</span>',
-    yellow: '<span class="badge b-yellow">🟡 警戒拉闊</span>',
-    green: '<span class="badge b-green">🟢 正常馬丁</span>',
+    red: '<span class="badge b-red">🔴 紅燈</span>',
+    yellow: '<span class="badge b-yellow">🟡 黃燈</span>',
+    green: '<span class="badge b-green">🟢 綠燈</span>',
   }};
-  const adviceMap = {{
-    red: '停開逆勢新首單／轉順勢（MKD 須等平倉）',
-    yellow: 'Pip Step 拉闊 1.25–1.5×、減起始手數',
-    green: '震盪友善，按標準參數運行',
+  const stateMap = {{
+    range:   '<span class="badge b-green">🟢 橫行箱體</span>',
+    slope:   '<span class="badge b-blue">🔵 鋸齒斜坡</span>',
+    squeeze: '<span class="badge b-yellow">🟡 壓縮蓄力</span>',
+    expand:  '<span class="badge b-red">🔴 單邊擴大</span>',
+  }};
+  const advice4Map = {{
+    range:   '區間震盪友善 — 可雙向 3 層內馬丁',
+    slope:   '有方向震盪推進 — 只開順勢單邊馬丁，嚴禁逆勢',
+    squeeze: '波幅壓縮蓄力 — 暫停開新循環，防突破變盤',
+    expand:  '單邊擴大／高危 — 停逆勢馬丁轉順勢（MKD 須等平倉）',
   }};
   let rows = '';
   items.forEach(([sym, v]) => {{
-    const g1 = v.gates.vol_hi ? '🔴 波幅&gt;P75' : '⚪ 正常';
-    const g2 = v.gates.mr_lo ? '🔴 回調淺&lt;P25' : '⚪ 正常';
-    const g3 = v.gates.er_hi ? '🔴 單邊ER&gt;P75' : '⚪ 正常';
-    rows += '<tr><td class="m">' + sym + '</td><td style="text-align:center">' + badgeMap[v.light] + ' (' + v.hits + '/3)</td>'
-      + '<td class="m">' + v.cur.avg_pips + 'p <span style="color:var(--text2)">(P75:' + v.bench.p75_ap + ')</span></td>'
-      + '<td class="m">' + v.cur.atr + 'p <span style="color:var(--text2)">(P75:' + v.bench.p75_atr + ')</span></td>'
-      + '<td class="m">' + v.cur.mr + ' <span style="color:var(--text2)">(P25:' + v.bench.p25_mr + ')</span></td>'
-      + '<td class="m">' + v.cur.er + ' <span style="color:var(--text2)">(P75:' + v.bench.p75_er + ')</span></td>'
-      + '<td style="text-align:left;font-size:0.74rem">' + g1 + ' · ' + g2 + ' · ' + g3 + '</td>'
-      + '<td style="text-align:left;font-size:0.75rem;color:var(--text2)">' + adviceMap[v.light] + '</td></tr>';
+    const sh = v.shape || {{ chop: 50, r2: 0, slope_dir: 'FLAT', net_hl: 0, atr_ratio: 1, bbw_pct: 50 }};
+    const st = v.state4 || (v.light === 'red' ? 'expand' : 'range');
+    const dirTag = st === 'slope' ? (sh.slope_dir === 'UP' ? ' ↑買' : ' ↓賣') : '';
+    const g1 = v.gates.vol_hi ? '🔴波幅' : '⚪';
+    const g2 = v.gates.mr_lo ? '🔴淺回調' : '⚪';
+    const g3 = v.gates.er_hi ? '🔴ER高' : '⚪';
+    rows += '<tr><td class="m">' + sym + '</td>'
+      + '<td style="text-align:center">' + (stateMap[st] || '') + dirTag + '</td>'
+      + '<td style="text-align:center">' + badgeMap[v.light] + ' (' + v.hits + '/3)</td>'
+      + '<td class="m">' + sh.chop + ' / ' + sh.r2 + '</td>'
+      + '<td class="m">' + sh.atr_ratio + '× / P' + sh.bbw_pct + '</td>'
+      + '<td class="m">' + v.cur.avg_pips + 'p <span style="color:var(--text2)">(' + v.bench.p75_ap + ')</span></td>'
+      + '<td class="m">' + v.cur.mr + ' <span style="color:var(--text2)">(' + v.bench.p25_mr + ')</span></td>'
+      + '<td style="text-align:left;font-size:0.74rem">' + g1 + '·' + g2 + '·' + g3 + '</td>'
+      + '<td style="text-align:left;font-size:0.75rem;color:var(--text2)">' + advice4Map[st] + '</td></tr>';
   }});
-  if (!rows) rows = '<tr><td colspan="8" style="text-align:center;color:var(--text2)">目前無符合該燈號篩選嘅商品</td></tr>';
-  document.getElementById('regWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th><th>狀態燈號</th><th>近30日均幅</th><th>近30日ATR</th><th>Merge留存比</th><th>趨勢度ER</th><th>三閘明細</th><th>操作建議</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  if (!rows) rows = '<tr><td colspan="9" style="text-align:center;color:var(--text2)">目前無符合該篩選條件嘅商品</td></tr>';
+  document.getElementById('regWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th><th>四態判別</th><th>三閘燈號</th><th>CHOP / R²</th><th>ATR比 / BBW分位</th><th>近30日均幅(P75)</th><th>Merge留存(P25)</th><th>三閘明細</th><th>策略操作建議</th></tr></thead><tbody>' + rows + '</tbody></table>';
 }}
 
 function showDnaDetail(x) {{
