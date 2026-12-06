@@ -7,7 +7,7 @@
 # CrossMA 日報 2026-12-05
 
 數據來源：`docs/admin/crossma/crossma_daily_20261205.csv`（174 行＝29 symbol × 6 TF，全部 rank1）
-> 今日（20261206）數據未出版，本報用 20261205 作最新數據。
+> 今日（20261207）數據未出版，本報用 20261205 作最新數據。
 
 
 ## ① XAUUSD Top 5（按 Net pips）
