@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>策略檔適應性健檢（.set Fit Analyzer） — TSA</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-alt: #162033;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --yellow: #eab308;
+    --red: #ef4444;
+    --purple: #a855f7;
+    --gold: #f59e0b;
+    --badge-bg: rgba(56,189,248,0.14);
+  }
+  [data-theme="light"] {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --card-alt: #f1f5f9;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0284c7;
+    --green: #16a34a;
+    --yellow: #ca8a04;
+    --red: #dc2626;
+    --purple: #7c3aed;
+    --gold: #d97706;
+    --badge-bg: rgba(2,132,199,0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 24px 56px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .subtitle { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--badge-bg); color: var(--accent); border: 1px solid var(--border);
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 960px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 560px) {
+    .grid-4 { grid-template-columns: 1fr; }
+  }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: 10px;
+    padding: 18px 16px; text-align: center; cursor: pointer;
+    background: var(--card-alt); transition: border-color .15s, background .15s;
+  }
+  .dropzone.drag { border-color: var(--accent); background: var(--badge-bg); }
+  .dropzone strong { color: var(--accent); }
+  .dropzone .dz-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .preset-label { font-size: 12px; color: var(--muted); }
+  .btn {
+    border: 1px solid var(--border); background: var(--card-alt); color: var(--text);
+    padding: 6px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; transition: border-color .15s, transform .08s;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+
+  /* Controls */
+  .ctrl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 720px) { .ctrl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; padding: 7px 9px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--card-alt); color: var(--text);
+    font-size: 13px;
+  }
+
+  /* KPI cards */
+  .kpi {
+    background: var(--card-alt); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px;
+  }
+  .kpi .k-lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .kpi .k-val { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .kpi .k-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .c-green { color: var(--green); }
+  .c-yellow { color: var(--yellow); }
+  .c-red { color: var(--red); }
+  .c-accent { color: var(--accent); }
+  .c-gold { color: var(--gold); }
+
+  /* Grade banner */
+  .grade-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    flex-wrap: wrap; padding: 14px 16px; border-radius: 10px;
+    background: var(--card-alt); border: 1px solid var(--border); margin-bottom: 14px;
+  }
+  .grade-badge {
+    font-size: 32px; font-weight: 800; width: 58px; height: 58px;
+    border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    border: 2px solid currentColor; flex-shrink: 0;
+  }
+  .grade-meta { flex: 1; min-width: 240px; }
+  .grade-meta .gm-title { font-size: 16px; font-weight: 700; margin-bottom: 3px; }
+  .grade-meta .gm-desc { font-size: 13px; color: var(--muted); }
+
+  /* Parsed param chips */
+  .chip-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+  .chip {
+    font-size: 12px; padding: 4px 9px; border-radius: 7px;
+    background: var(--card-alt); border: 1px solid var(--border); color: var(--text);
+  }
+  .chip b { color: var(--accent); }
+  .warn-box {
+    background: rgba(234,179,8,0.12); border: 1px solid var(--yellow);
+    border-radius: 8px; padding: 9px 12px; font-size: 12.5px; margin-top: 10px;
+  }
+
+  /* Table */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 780px; }
+  th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; background: var(--card-alt); }
+  th:first-child, td:first-child { text-align: left; }
+  tr:hover td { background: rgba(56,189,248,0.06); }
+
+  /* SVG chart */
+  .svg-box { width: 100%; overflow-x: auto; }
+  .advice-list { margin: 0; padding-left: 18px; font-size: 13.5px; }
+  .advice-list li { margin-bottom: 7px; }
+  .footer-note { font-size: 12px; color: var(--muted); margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧪 策略檔適應性健檢 <span class="pill">MT4 / MT5 .set 純本機解析｜不上傳伺服器</span></h1>
+  <p class="subtitle">拖放任意 <code>.set</code> 策略檔（自動辨識 <b>SMA</b>／<b>MKD</b>／<b>DragonWave</b> 及通用馬丁 EA），即時對照 MT5 實盤波幅（80%／15%／5%）、35% 回調解套率、帳戶資金壓力與近 30 日市況紅綠燈。預設聚焦 <b>AUDCAD</b> 與 <b>$5,000 USD</b>。</p>
+
+  <!-- 1. Upload + Controls -->
+  <div class="grid-2">
+    <div class="card">
+      <h2>📂 1. 載入策略檔（.set）</h2>
+      <div class="dropzone" id="dropzone">
+        <div>拖放 <strong>.set</strong> 檔案到此處，或 <strong>點擊選取檔案</strong></div>
+        <div class="dz-hint">支援 MT4（UTF-8 / ANSI）及 MT5（UTF-16LE）格式；完全於瀏覽器記憶體解析，絕不外傳。</div>
+        <input type="file" id="file-input" accept=".set,.txt" style="display:none">
+      </div>
+      <div class="preset-row">
+        <span class="preset-label">實盤 AUDCAD 樣本一鍵試跑：</span>
+        <button class="btn active" data-preset="SMA">SMA v3.00 (H1)</button>
+        <button class="btn" data-preset="MKD">MKD v3.00 (M5)</button>
+        <button class="btn" data-preset="DW">DragonWave v2.10 (H1)</button>
+      </div>
+      <div class="chip-list" id="parsed-chips"></div>
+      <div class="warn-box" id="dynamic-warn" style="display:none"></div>
+    </div>
+
+    <div class="card">
+      <h2>⚙️ 2. 健檢基準與微調（預設 AUDCAD / $5,000）</h2>
+      <div class="ctrl-grid">
+        <div class="field">
+          <label for="sel-sym">目標品種</label>
+          <select id="sel-sym"></select>
+        </div>
+        <div class="field">
+          <label for="sel-tf">對照時間框架</label>
+          <select id="sel-tf">
+            <option value="M5">M5</option>
+            <option value="M15">M15</option>
+            <option value="M30">M30</option>
+            <option value="H1" selected>H1</option>
+            <option value="H4">H4</option>
+            <option value="D1">D1</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sel-period">波幅基準期間</label>
+          <select id="sel-period">
+            <option value="2026" selected>2026 年至今</option>
+            <option value="7Y">2020–2026（7 年平均）</option>
+            <option value="7Y_MAX">2020–2026（7 年極端最大）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="inp-cap">帳戶本金（USD）</label>
+          <input type="number" id="inp-cap" value="5000" min="100" step="500">
+        </div>
+        <div class="field">
+          <label for="inp-dd">容許最大浮虧紅線（%）</label>
+          <input type="number" id="inp-dd" value="20" min="5" max="80" step="5">
+        </div>
+        <div class="field">
+          <label for="inp-pipval">每 0.01 手每點價值（USD）</label>
+          <input type="number" id="inp-pipval" value="0.072" min="0.005" step="0.005">
+        </div>
+        <div class="field">
+          <label for="inp-maxlayers">模擬最大層數（Lmax）</label>
+          <input type="number" id="inp-maxlayers" value="8" min="2" max="15" step="1">
+        </div>
+        <div class="field">
+          <label for="inp-lotexp">手數倍率（Lot Exponent）</label>
+          <input type="number" id="inp-lotexp" value="1.5" min="1.0" max="5.0" step="0.05">
+        </div>
+        <div class="field">
+          <label for="inp-dynstep">動態／基礎步距覆寫（pips）</label>
+          <input type="number" id="inp-dynstep" value="0" min="0" step="5" title="設 0 代表使用 .set 原生步距；大於 0 代表覆寫或作為 DragonWave 基準步距">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Grade & 4 KPIs -->
+  <div class="card">
+    <h2>📋 3. 適應性總評（<span id="hdr-title">載入數據中…</span>）</h2>
+    <div class="grade-bar">
+      <div class="grade-badge" id="grade-badge">—</div>
+      <div class="grade-meta">
+        <div class="gm-title" id="grade-title">計算中…</div>
+        <div class="gm-desc" id="grade-desc">正在載入 MT5 波幅表與 Pair DNA 實測數據…</div>
+      </div>
+      <div id="regime-pill"></div>
+    </div>
+    <div class="grid-4" id="kpi-grid"></div>
+  </div>
+
+  <!-- 3. Visual Coverage Ruler -->
+  <div class="card">
+    <h2>📏 4. 網格落點 vs 實測波幅區間（80%／15%／5%）</h2>
+    <div class="svg-box" id="ruler-box"></div>
+  </div>
+
+  <!-- 4. Layer-by-Layer Stress Table -->
+  <div class="card">
+    <h2>🧮 5. 逐層資金壓力與 35% 回調解套模擬（L1 → Lmax）</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>層數</th>
+            <th>本層步距 (pips)</th>
+            <th>累積逆勢距離 (pips)</th>
+            <th>本層手數</th>
+            <th>累積手數</th>
+            <th>全籃均價距現價 (pips)</th>
+            <th>打和所需回調 (%)</th>
+            <th>開倉時浮虧 (USD / %)</th>
+            <th>觸及 15% 上界浮虧</th>
+            <th>觸及 5% 上界浮虧</th>
+          </tr>
+        </thead>
+        <tbody id="layer-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 5. Actionable Recommendations -->
+  <div class="card">
+    <h2>💡 6. 針對當前品種的參數優化建議</h2>
+    <ul class="advice-list" id="advice-list"></ul>
+    <div class="footer-note" id="data-stamp">數據來源：MT5 唯讀實盤波幅表（volatility_table_mt5.json）＋ 貨幣特性雷達（pair_dna_data.json）。注意：SMA 含 RSI+Band 條件濾網，實際加倉間距往往較紙面 PipStep 寬鬆；DragonWave 屬動態通道步距，須以 ATR／標準差估算。</div>
+  </div>
+</div>
+
+<script src="../sidebar.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  /* ── 內建 3 份來自 TSA 倉內真實 AUDCAD .set 樣本（已移除帳號與 Magic 敏感資訊）── */
+  const PRESET_SETS = {
+    SMA: {
+      name: 'SMA v3.00 — AUDCAD H1（倉內實盤樣本 #11984）',
+      text: [
+        'EA_NAME=SMA v3.00',
+        'EA_VERSION=20250410',
+        'TradeCloseOnlyOnDD=15.0',
+        'BasicMaTimeframes=60',
+        'EnterMaTimeframes=30',
+        'UseRSI=1',
+        'effRsi_TF=60',
+        'effBB_TF=60',
+        'EntryLot=0.02',
+        'lotExp=1.5',
+        'pipstep2=50.0',
+        'pipstep3=60.0',
+        'pipstep4=70.0',
+        'pipstep5=80.0',
+        'pipstep6=90.0',
+        'pipstep7=100.0',
+        'pipstep8=110.0',
+        'slInLevel=9',
+        'DollarMode=1',
+        'DollarStart=2.0',
+        'DollarTrail=1.0',
+        'DollarLoss=200.0',
+        'MaxSpread=3.0'
+      ].join('\n')
+    },
+    MKD: {
+      name: 'MKD v3.00 — AUDCAD M5（倉內實盤樣本 #13461）',
+      text: [
+        'EA_NAME=MKD v3.00',
+        'EA_VERSION=20250410',
+        'TradeCloseOnlyOnDD=15.0',
+        'effMacd_TF=240',
+        'MaxSpread=5.0',
+        'lotS1=0.0',
+        'lotS2=0.0',
+        'PipStep1=15.0',
+        'lot1=0.04',
+        'trailStart1=21.0',
+        'lot2=0.06',
+        'PipStep2=25.2',
+        'trailStart2=25.2',
+        'lot3=0.09',
+        'PipStep3=25.2',
+        'trailStart3=25.0',
+        'lot4=0.14',
+        'PipStep4=25.2',
+        'trailStart4=20.0',
+        'lot5=0.28',
+        'PipStep5=25.2',
+        'trailStart5=20.0',
+        'lot=0.56',
+        'PipStep=25.2',
+        'slDist=30.0',
+        'trailStart=20.0'
+      ].join('\n')
+    },
+    DW: {
+      name: 'DragonWave v2.10 — AUDCAD H1（倉內實盤樣本 #10437）',
+      text: [
+        'EA_NAME=Dragon Wave v2.10',
+        'EA_VERSION=20250529',
+        'EA_SYMBOL=AUDCAD',
+        'EA_PERIOD=60',
+        'MaPeriodA=159',
+        'MaPeriodB=318',
+        'MaPeriodO=713',
+        'UseATR=1',
+        'AtrTf=1440',
+        'AtrPeriod=14',
+        'AtrMaxRatio=70.0',
+        'Lots=0.1',
+        'VirtualOrder=2',
+        'LotMul=2.5',
+        'PipStepMul=1.0',
+        'DailyStopLoss=9999.0'
+      ].join('\n')
+    }
+  };
+
+  /* 常見每 0.01 手每點約略美元價值（以 USD 帳戶計，使用者可於介面隨時微調） */
+  function estimatePipValuePer001(sym){
+    if(sym.startsWith('XAU')){
+      if(sym === 'XAUUSD') return 0.10;
+      if(sym === 'XAUJPY') return 0.065;
+      return 0.10;
+    }
+    if(sym.endsWith('USD')) return 0.10;
+    if(sym.endsWith('CAD')) return 0.072;
+    if(sym.endsWith('JPY')) return 0.065;
+    if(sym.endsWith('CHF')) return 0.112;
+    if(sym.endsWith('GBP')) return 0.126;
+    if(sym.endsWith('AUD')) return 0.065;
+    if(sym.endsWith('NZD')) return 0.059;
+    return 0.08;
+  }
+
+  function minutesToTf(mins){
+    const m = Number(mins);
+    if(m === 5) return 'M5';
+    if(m === 15) return 'M15';
+    if(m === 30) return 'M30';
+    if(m === 60) return 'H1';
+    if(m === 240) return 'H4';
+    if(m === 1440) return 'D1';
+    return null;
+  }
+
+  /* ── 1. 解析 MT4 / MT5 .set 純文字（不混為一談：手數倍率 vs 步距） ── */
+  function parseSetText(rawText, fileName){
+    const kv = {};
+    const lines = String(rawText || '').replace(/\u0000/g, '').split(/\r?\n/);
+    for(const line of lines){
+      const t = line.trim();
+      if(!t || t.startsWith(';') || t.startsWith('#')) continue;
+      const eq = t.indexOf('=');
+      if(eq <= 0) continue;
+      const key = t.slice(0, eq).trim();
+      let val = t.slice(eq + 1).trim();
+      /* MT5 優化欄位格式：Value||Start||Step||Stop||Y/N */
+      if(val.indexOf('||') >= 0) val = val.split('||')[0].trim();
+      kv[key] = val;
+    }
+
+    const num = (k, defVal) => {
+      if(kv[k] === undefined || kv[k] === '') return defVal;
+      const n = Number(kv[k]);
+      return Number.isFinite(n) ? n : defVal;
+    };
+    const lowKeys = {};
+    for(const k of Object.keys(kv)) lowKeys[k.toLowerCase()] = kv[k];
+    const numCi = (names, defVal) => {
+      for(const nm of names){
+        const v = lowKeys[nm.toLowerCase()];
+        if(v !== undefined && v !== ''){
+          const n = Number(v);
+          if(Number.isFinite(n)) return n;
+        }
+      }
+      return defVal;
+    };
+
+    const eaNameRaw = kv.EA_NAME || fileName || '';
+    const isMKD = (kv.lot1 !== undefined && kv.PipStep2 !== undefined) || /mkd/i.test(eaNameRaw);
+    const isSMA = (kv.pipstep2 !== undefined && kv.EntryLot !== undefined) || /sma/i.test(eaNameRaw);
+    const isDW  = (kv.MaPeriodA !== undefined || (kv.LotMul !== undefined && kv.PipStepMul !== undefined)) || /dragon/i.test(eaNameRaw);
+
+    let eaType = 'GENERIC';
+    if(isMKD) eaType = 'MKD';
+    else if(isSMA) eaType = 'SMA';
+    else if(isDW) eaType = 'DRAGONWAVE';
+
+    /* 偵測品種與 TF */
+    let detectedSym = null;
+    if(kv.EA_SYMBOL && /^[A-Z]{6}$/.test(kv.EA_SYMBOL.trim())) detectedSym = kv.EA_SYMBOL.trim();
+    else {
+      const mSym = String(fileName || '').match(/(AUD|CAD|CHF|EUR|GBP|NZD|USD|XAU)(AUD|CAD|CHF|EUR|GBP|NZD|USD|JPY)/);
+      if(mSym) detectedSym = mSym[0];
+    }
+    let detectedTf = null;
+    if(kv.EA_PERIOD) detectedTf = minutesToTf(kv.EA_PERIOD);
+    else if(kv.EnterMaTimeframes) detectedTf = minutesToTf(kv.EnterMaTimeframes);
+    else if(kv.BasicMaTimeframes) detectedTf = minutesToTf(kv.BasicMaTimeframes);
+    else {
+      const mTf = String(fileName || '').match(/_(M5|M15|M30|H1|H4|D1)_/i);
+      if(mTf) detectedTf = mTf[1].toUpperCase();
+    }
+
+    const res = {
+      eaType,
+      eaLabel: eaType === 'MKD' ? 'MKD EA' : (eaType === 'SMA' ? 'SMA EA' : (eaType === 'DRAGONWAVE' ? 'DragonWave EA' : '通用馬丁 EA')),
+      fileName: fileName || '自訂策略檔',
+      detectedSym,
+      detectedTf,
+      keyCount: Object.keys(kv).length,
+      entryLot: 0.01,
+      lotExp: 1.5,
+      manualLots: null,     /* 若為 MKD 等逐層指定手數 */
+      manualSteps: null,    /* 逐層步距陣列（index 0 = L2 步距） */
+      baseStep: 30,
+      stepExp: 1.0,
+      maxLayers: 6,
+      isDynamicStep: false,
+      pipStepMul: 1.0,
+      virtualOrders: 0,
+      ddCloseOnly: numCi(['TradeCloseOnlyOnDD', 'MaxDD', 'DDLimit'], 0),
+      dollarLoss: numCi(['DollarLoss', 'DailyStopLoss'], 0),
+      trailStart: 0,
+      slDistLast: 0,
+      hasFilterNote: ''
+    };
+
+    if(eaType === 'SMA'){
+      res.entryLot = num('EntryLot', 0.02);
+      res.lotExp = num('lotExp', 1.5);
+      const steps = [];
+      for(let lv = 2; lv <= 12; lv++){
+        const st = num('pipstep' + lv, null);
+        if(st !== null && st > 0) steps.push(st);
+      }
+      res.manualSteps = steps.length ? steps : [30, 60, 120, 200, 360, 500];
+      const slLv = num('slInLevel', steps.length + 2);
+      res.maxLayers = Math.max(2, Math.min(12, slLv > 1 ? slLv - 1 : steps.length + 1));
+      res.hasFilterNote = (num('UseRSI', 0) ? '含 RSI＋BB 條件馬丁濾網（實際加倉距離往往寬過紙面 PipStep）' : '');
+    } else if(eaType === 'MKD'){
+      const lots = [];
+      const steps = [];
+      for(let lv = 1; lv <= 5; lv++){
+        const lt = num('lot' + lv, 0);
+        if(lt > 0) lots.push(lt);
+        if(lv >= 2){
+          const st = num('PipStep' + lv, 0);
+          if(st > 0) steps.push(st);
+        }
+      }
+      const lot6 = num('lot', 0);
+      const step6 = num('PipStep', 0);
+      if(lot6 > 0) lots.push(lot6);
+      if(step6 > 0) steps.push(step6);
+      res.manualLots = lots.length ? lots : [0.02, 0.03, 0.05, 0.08, 0.12, 0.18];
+      res.manualSteps = steps.length ? steps : [25, 25, 25, 25, 25];
+      res.entryLot = res.manualLots[0];
+      res.lotExp = lots.length >= 2 ? Number((lots[1] / lots[0]).toFixed(2)) : 1.5;
+      res.maxLayers = res.manualLots.length;
+      res.trailStart = num('trailStart1', num('trailStart', 0));
+      res.slDistLast = num('slDist', 0);
+      const so1 = num('lotS1', 0), so2 = num('lotS2', 0);
+      res.hasFilterNote = (so1 > 0 || so2 > 0) ? '⚠️ 已開啟 Special Order（SO1/SO2），紅燈市況須留意加倉過密' : 'Normal Order 模式（Special Order 未啟用）';
+    } else if(eaType === 'DRAGONWAVE'){
+      res.entryLot = num('Lots', 0.1);
+      res.lotExp = num('LotMul', 2.5);
+      res.pipStepMul = num('PipStepMul', 1.0);
+      res.virtualOrders = num('VirtualOrder', 0);
+      res.isDynamicStep = true;
+      res.maxLayers = 6;
+      res.hasFilterNote = '15 組保力加動態步距（±2σ × PipStepMul），工具以該品種 MT5 歷史 ATR 自動估算基準步距，可於右側手動覆寫';
+    } else {
+      res.entryLot = numCi(['EntryLot', 'Lots', 'StartLot', 'InitialLot', 'Lot'], 0.02);
+      res.lotExp = numCi(['LotExponent', 'lotExp', 'LotMul', 'LotMultiplier', 'MartingaleMultiplier'], 1.5);
+      res.baseStep = numCi(['PipStep', 'GridStep', 'StepPips', 'OrderDistance', 'Distance'], 30);
+      res.stepExp = numCi(['PipStepExponent', 'StepExponent', 'PipStepMul', 'StepMultiplier'], 1.0);
+      res.maxLayers = Math.max(2, Math.min(15, Math.round(numCi(['MaxOrders', 'MaxTrades', 'MaxLayers', 'MaxLevel'], 6))));
+    }
+    return res;
+  }
+
+  /* ── 狀態與數據 ── */
+  let volData = null;
+  let dnaData = null;
+  let currentParsed = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function getVolBench(sym, tf, periodMode){
+    if(!volData || !volData.data || !volData.data[sym]) return null;
+    const cells = volData.data[sym].cells || {};
+    if(periodMode === '2026'){
+      const c = cells['2026_' + tf];
+      if(c && c.status === 'OK' && c.bands && c.bands.length === 3){
+        return {
+          label: '2026 年至今',
+          hi80: c.bands[0].hi, hi15: c.bands[1].hi, hi5: c.bands[2].hi,
+          avg80: c.bands[0].avg_pips, swings: c.merged_swings,
+          mr: c.raw_swings ? +(c.merged_swings / c.raw_swings).toFixed(3) : null
+        };
+      }
+    }
+    const years = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
+    const ok = [];
+    for(const y of years){
+      const c = cells[y + '_' + tf];
+      if(c && c.status === 'OK' && c.bands && c.bands.length === 3) ok.push(c);
+    }
+    if(!ok.length) return null;
+    if(periodMode === '7Y_MAX'){
+      return {
+        label: '2020–2026（7 年極端最大）',
+        hi80: Math.max(...ok.map(c => c.bands[0].hi)),
+        hi15: Math.max(...ok.map(c => c.bands[1].hi)),
+        hi5:  Math.max(...ok.map(c => c.bands[2].hi)),
+        avg80: +(ok.reduce((a, c) => a + c.bands[0].avg_pips, 0) / ok.length).toFixed(1),
+        swings: Math.round(ok.reduce((a, c) => a + c.merged_swings, 0) / ok.length),
+        mr: null
+      };
+    }
+    return {
+      label: '2020–2026（' + ok.length + ' 年平均）',
+      hi80: Math.round(ok.reduce((a, c) => a + c.bands[0].hi, 0) / ok.length),
+      hi15: Math.round(ok.reduce((a, c) => a + c.bands[1].hi, 0) / ok.length),
+      hi5:  Math.round(ok.reduce((a, c) => a + c.bands[2].hi, 0) / ok.length),
+      avg80: +(ok.reduce((a, c) => a + c.bands[0].avg_pips, 0) / ok.length).toFixed(1),
+      swings: Math.round(ok.reduce((a, c) => a + c.merged_swings, 0) / ok.length),
+      mr: null
+    };
+  }
+
+  function getDnaAndRegime(sym, tf){
+    if(!dnaData) return { dna: null, reg: null };
+    const reg = dnaData.regime_30d ? dnaData.regime_30d[sym] : null;
+    const tfKey = (tf === 'H1' || tf === 'H4' || tf === 'D1') ? tf : 'H1';
+    const grp = sym.startsWith('XAU') ? 'xau' : 'fx';
+    const list = (dnaData.pair_dna && dnaData.pair_dna[tfKey] && dnaData.pair_dna[tfKey][grp]) || [];
+    const dna = list.find(x => x.sym === sym) || null;
+    return { dna, reg };
+  }
+
+  function buildLayers(parsed, sym, tf, bench){
+    const maxL = Math.max(2, Math.min(15, Number($('inp-maxlayers').value) || parsed.maxLayers));
+    const lotExp = Math.max(1.0, Number($('inp-lotexp').value) || parsed.lotExp);
+    const dynOverride = Number($('inp-dynstep').value) || 0;
+    const { dna } = getDnaAndRegime(sym, tf);
+
+    /* 估算 DragonWave 動態基準步距：約 2.2 × H1 ATR × PipStepMul（或 80% 上界 × 0.45） */
+    let estDynBase = 35;
+    if(dna && dna.atr) estDynBase = Math.max(15, Math.round(dna.atr * 2.5 * (parsed.pipStepMul || 1.0)));
+    else if(bench) estDynBase = Math.max(15, Math.round(bench.hi80 * 0.45 * (parsed.pipStepMul || 1.0)));
+
+    const layers = [];
+    let cumDist = 0;
+    let cumLots = 0;
+    let weightedSum = 0; /* sum(lot_i * dist_i) */
+
+    for(let lv = 1; lv <= maxL; lv++){
+      let step = 0;
+      if(lv > 1){
+        if(dynOverride > 0){
+          step = +(dynOverride * Math.pow(parsed.stepExp || 1.0, lv - 2)).toFixed(1);
+        } else if(parsed.isDynamicStep){
+          step = estDynBase;
+        } else if(parsed.manualSteps && parsed.manualSteps.length){
+          const idx = Math.min(lv - 2, parsed.manualSteps.length - 1);
+          step = parsed.manualSteps[idx];
+        } else {
+          step = +(parsed.baseStep * Math.pow(parsed.stepExp || 1.0, lv - 2)).toFixed(1);
+        }
+      }
+      cumDist = +(cumDist + step).toFixed(1);
+
+      let lot = 0;
+      if(parsed.manualLots && parsed.manualLots.length && Math.abs(lotExp - parsed.lotExp) < 0.001){
+        if(lv <= parsed.manualLots.length) lot = parsed.manualLots[lv - 1];
+        else lot = +(parsed.manualLots[parsed.manualLots.length - 1] * Math.pow(lotExp, lv - parsed.manualLots.length)).toFixed(2);
+      } else {
+        lot = +(parsed.entryLot * Math.pow(lotExp, lv - 1)).toFixed(2);
+      }
+      if(lot < 0.01) lot = 0.01;
+
+      cumLots = +(cumLots + lot).toFixed(2);
+      weightedSum += lot * cumDist;
+      const avgDistFromL1 = weightedSum / cumLots;
+      const bePipsFromCur = +(cumDist - avgDistFromL1).toFixed(1);
+      const retracePct = cumDist > 0 ? +((bePipsFromCur / cumDist) * 100).toFixed(1) : 0;
+
+      layers.push({ lv, step, cumDist, lot, cumLots, bePipsFromCur, retracePct, avgDistFromL1 });
+    }
+    return { layers, estDynBase };
+  }
+
+  function calcFloatingLossUsd(layers, targetDistPips, pipVal001){
+    let loss = 0;
+    for(const l of layers){
+      if(targetDistPips > l.cumDist){
+        const adverse = targetDistPips - l.cumDist;
+        loss += adverse * (l.lot / 0.01) * pipVal001;
+      }
+    }
+    return loss;
+  }
+
+  function renderRulerSvg(layers, bench){
+    const maxDist = Math.max(bench.hi5 * 1.12, layers[layers.length - 1].cumDist * 1.12, 100);
+    const W = 980, H = 136, padL = 24, padR = 24, barY = 54, barH = 26;
+    const xOf = (p) => padL + (p / maxDist) * (W - padL - padR);
+    const x80 = xOf(bench.hi80), x15 = xOf(bench.hi15), x5 = xOf(bench.hi5);
+
+    let markers = '';
+    layers.forEach((l, i) => {
+      const x = xOf(l.cumDist);
+      const up = (i % 2 === 0);
+      const yTxt = up ? (barY - 12) : (barY + barH + 22);
+      const yLineEnd = up ? (barY - 4) : (barY + barH + 8);
+      markers += `
+        <line x1="${x.toFixed(1)}" y1="${barY}" x2="${x.toFixed(1)}" y2="${yLineEnd}" stroke="#38bdf8" stroke-width="1.8"/>
+        <circle cx="${x.toFixed(1)}" cy="${barY + barH / 2}" r="4.2" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4"/>
+        <text x="${x.toFixed(1)}" y="${yTxt}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">L${l.lv}(${Math.round(l.cumDist)})</text>
+      `;
+    });
+
+    $('ruler-box').innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:680px;display:block;">
+        <rect x="${padL}" y="${barY}" width="${Math.max(1, x80 - padL).toFixed(1)}" height="${barH}" rx="4" fill="rgba(34,197,94,0.28)" stroke="#22c55e" stroke-width="1"/>
+        <rect x="${x80.toFixed(1)}" y="${barY}" width="${Math.max(1, x15 - x80).toFixed(1)}" height="${barH}" fill="rgba(234,179,8,0.26)" stroke="#eab308" stroke-width="1"/>
+        <rect x="${x15.toFixed(1)}" y="${barY}" width="${Math.max(1, x5 - x15).toFixed(1)}" height="${barH}" rx="4" fill="rgba(239,68,68,0.24)" stroke="#ef4444" stroke-width="1"/>
+        <text x="${((padL + x80) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">80% 日常 ≤${bench.hi80}</text>
+        <text x="${((x80 + x15) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="#fde047" font-size="11" font-weight="600">15% 中幅 ≤${bench.hi15}</text>
+        <text x="${((x15 + x5) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">5% 尾段 ≤${bench.hi5} pips</text>
+        ${markers}
+      </svg>
+    `;
+  }
+
+  function renderAll(){
+    if(!volData || !currentParsed) return;
+    const sym = $('sel-sym').value || 'AUDCAD';
+    const tf = $('sel-tf').value || 'H1';
+    const periodMode = $('sel-period').value || '2026';
+    const cap = Math.max(100, Number($('inp-cap').value) || 5000);
+    const ddLimit = Math.max(5, Number($('inp-dd').value) || 20);
+    const pipVal001 = Math.max(0.001, Number($('inp-pipval').value) || 0.072);
+
+    const bench = getVolBench(sym, tf, periodMode);
+    if(!bench){
+      $('hdr-title').textContent = sym + ' ' + tf + '（無足夠 MT5 歷史數據）';
+      return;
+    }
+    const { dna, reg } = getDnaAndRegime(sym, tf);
+    const { layers, estDynBase } = buildLayers(currentParsed, sym, tf, bench);
+    const lastL = layers[layers.length - 1];
+    const totalCov = lastL.cumDist;
+    const covPct5 = +((totalCov / bench.hi5) * 100).toFixed(1);
+
+    /* 解析摘要 chips */
+    const chips = [
+      `偵測引擎：<b>${currentParsed.eaLabel}</b>`,
+      `讀取欄位：<b>${currentParsed.keyCount}</b> 個`,
+      `起步手數：<b>${currentParsed.entryLot}</b>`,
+      `手數倍率（LotExp）：<b>${$('inp-lotexp').value}×</b>`,
+      `總層數：<b>${layers.length} 層</b>`,
+      `總覆蓋：<b>${totalCov} pips</b>`
+    ];
+    if(currentParsed.ddCloseOnly > 0) chips.push(`DD 停開新倉：<b>${currentParsed.ddCloseOnly}%</b>`);
+    if(currentParsed.virtualOrders > 0) chips.push(`虛擬單過濾：<b>${currentParsed.virtualOrders} 層</b>`);
+    if(currentParsed.slDistLast > 0) chips.push(`末層硬止損：<b>+${currentParsed.slDistLast} pips</b>`);
+    $('parsed-chips').innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join('');
+
+    if(currentParsed.hasFilterNote){
+      $('dynamic-warn').style.display = 'block';
+      let extra = currentParsed.isDynamicStep ? `（當前估算基準步距 ≈ <b>${estDynBase} pips</b>，可於右側「動態／基礎步距覆寫」手動調整）` : '';
+      $('dynamic-warn').innerHTML = 'ℹ️ ' + currentParsed.hasFilterNote + extra;
+    } else {
+      $('dynamic-warn').style.display = 'none';
+    }
+
+    /* 關鍵財務指標 */
+    const lossAt15 = calcFloatingLossUsd(layers, bench.hi15, pipVal001);
+    const lossAt5  = calcFloatingLossUsd(layers, bench.hi5, pipVal001);
+    const lossAtLast = calcFloatingLossUsd(layers, totalCov, pipVal001);
+    const dd15Pct = +((lossAt15 / cap) * 100).toFixed(1);
+    const dd5Pct  = +((lossAt5 / cap) * 100).toFixed(1);
+    const ddLastPct = +((lossAtLast / cap) * 100).toFixed(1);
+    const worstRetrace = lastL.retracePct;
+
+    /* 綜合評分（0–100） */
+    let score = 100;
+    if(totalCov < bench.hi80) score -= 45;
+    else if(totalCov < bench.hi15) score -= 28;
+    else if(totalCov < bench.hi5 * 0.85) score -= 12;
+
+    if(worstRetrace > 48) score -= 25;
+    else if(worstRetrace > 38) score -= 12;
+
+    if(dd15Pct > ddLimit) score -= 25;
+    else if(dd5Pct > ddLimit * 2.0) score -= 22;
+    else if(dd5Pct > ddLimit) score -= 10;
+
+    if(reg && reg.light === 'red') score -= 10;
+    score = Math.max(0, Math.min(100, score));
+
+    let grade = 'A', gCls = 'c-green', gTitle = '高度適配 — 結構穩健、資金與回調解套力俱佳';
+    if(score < 45){ grade = 'F'; gCls = 'c-red'; gTitle = '高危不適配 — 覆蓋距離過短或資金浮虧嚴重超標'; }
+    else if(score < 60){ grade = 'D'; gCls = 'c-red'; gTitle = '偏危險 — 遇 15%–5% 波段極易觸及紅線或爆層'; }
+    else if(score < 75){ grade = 'C'; gCls = 'c-yellow'; gTitle = '勉強可用 — 須降手數、拉闊步距或加嚴市況濾網'; }
+    else if(score < 88){ grade = 'B'; gCls = 'c-accent'; gTitle = '良好適配 — 可扛常態與中幅逆勢，留意極端尾段風控'; }
+
+    $('hdr-title').textContent = `${currentParsed.fileName} × ${sym} ${tf}（${bench.label}｜$${cap.toLocaleString()} USD）`;
+    const gb = $('grade-badge');
+    gb.textContent = grade;
+    gb.className = 'grade-badge ' + gCls;
+    $('grade-title').textContent = `${gTitle}（綜合分 ${score} / 100）`;
+    $('grade-desc').textContent = `${sym} ${tf} 實測：80% 日常 ≤ ${bench.hi80} pips｜15% 中幅 ≤ ${bench.hi15} pips｜5% 極端尾段 ≤ ${bench.hi5} pips；本策略 ${layers.length} 層總覆蓋 ${totalCov} pips（佔 5% 尾段 ${covPct5}%）。`;
+
+    if(reg){
+      const icon = reg.light === 'red' ? '🔴 近 30 日紅燈（停開新馬丁）' : (reg.light === 'yellow' ? '🟡 近 30 日黃燈（減倉警戒）' : '🟢 近 30 日綠燈（適合馬丁）');
+      const cls = reg.light === 'red' ? 'c-red' : (reg.light === 'yellow' ? 'c-yellow' : 'c-green');
+      $('regime-pill').innerHTML = `<span class="pill ${cls}">${icon}${dna ? '｜DNA ' + dna.quad : ''}</span>`;
+    } else {
+      $('regime-pill').innerHTML = '';
+    }
+
+    /* 4 KPI Cards */
+    const covCls = totalCov >= bench.hi5 ? 'c-green' : (totalCov >= bench.hi15 ? 'c-yellow' : 'c-red');
+    const retCls = worstRetrace <= 35 ? 'c-green' : (worstRetrace <= 45 ? 'c-yellow' : 'c-red');
+    const dd15Cls = dd15Pct <= ddLimit ? 'c-green' : 'c-red';
+    const dd5Cls = dd5Pct <= ddLimit ? 'c-green' : (dd5Pct <= ddLimit * 1.8 ? 'c-yellow' : 'c-red');
+
+    $('kpi-grid').innerHTML = `
+      <div class="kpi">
+        <div class="k-lbl">🛡️ 總覆蓋距離 vs 5% 尾段</div>
+        <div class="k-val ${covCls}">${totalCov} <span style="font-size:13px">pips (${covPct5}%)</span></div>
+        <div class="k-sub">基準：80%=${bench.hi80}｜15%=${bench.hi15}｜5%=${bench.hi5}</div>
+      </div>
+      <div class="kpi">
+        <div class="k-lbl">🎯 最深層打和所需回調</div>
+        <div class="k-val ${retCls}">${worstRetrace}%</div>
+        <div class="k-sub">${worstRetrace <= 35 ? '≤ 35% 完美契合 Merge 35% 回調' : (worstRetrace <= 45 ? '略高於 35%，解套需較深反彈' : '高於 45%，易拖入死循環')}</div>
+      </div>
+      <div class="kpi">
+        <div class="k-lbl">💰 撞 15% 上界浮虧（常態壓力）</div>
+        <div class="k-val ${dd15Cls}">-$${Math.round(lossAt15).toLocaleString()} <span style="font-size:13px">(${dd15Pct}%)</span></div>
+        <div class="k-sub">紅線上限：${ddLimit}%（$${Math.round(cap * ddLimit / 100).toLocaleString()}）</div>
+      </div>
+      <div class="kpi">
+        <div class="k-lbl">🔥 撞 5% 極端尾段浮虧</div>
+        <div class="k-val ${dd5Cls}">-$${Math.round(lossAt5).toLocaleString()} <span style="font-size:13px">(${dd5Pct}%)</span></div>
+        <div class="k-sub">滿層（${totalCov} pips）浮虧：-$${Math.round(lossAtLast).toLocaleString()}（${ddLastPct}%）</div>
+      </div>
+    `;
+
+    renderRulerSvg(layers, bench);
+
+    /* 逐層壓力表 */
+    $('layer-tbody').innerHTML = layers.map(l => {
+      const openLoss = calcFloatingLossUsd(layers.slice(0, l.lv), l.cumDist, pipVal001);
+      const openDd = +((openLoss / cap) * 100).toFixed(1);
+      const l15 = calcFloatingLossUsd(layers.slice(0, l.lv), bench.hi15, pipVal001);
+      const l5  = calcFloatingLossUsd(layers.slice(0, l.lv), bench.hi5, pipVal001);
+      const rCls = l.retracePct <= 35 ? 'c-green' : (l.retracePct <= 45 ? 'c-yellow' : 'c-red');
+      const dCls = openDd <= ddLimit ? '' : 'c-red';
+      return `<tr>
+        <td><b>L${l.lv}</b></td>
+        <td>${l.lv === 1 ? '—' : l.step}</td>
+        <td>${l.cumDist}</td>
+        <td>${l.lot.toFixed(2)}</td>
+        <td><b>${l.cumLots.toFixed(2)}</b></td>
+        <td>${l.bePipsFromCur}</td>
+        <td class="${rCls}"><b>${l.lv === 1 ? '—' : l.retracePct + '%'}</b></td>
+        <td class="${dCls}">-$${Math.round(openLoss).toLocaleString()} (${openDd}%)</td>
+        <td>-$${Math.round(l15).toLocaleString()} (${((l15 / cap) * 100).toFixed(1)}%)</td>
+        <td>-$${Math.round(l5).toLocaleString()} (${((l5 / cap) * 100).toFixed(1)}%)</td>
+      </tr>`;
+    }).join('');
+
+    /* 自動優化建議 */
+    const tips = [];
+    if(totalCov < bench.hi15){
+      const recBase = Math.round(bench.hi80 * 0.42);
+      tips.push(`<b>覆蓋距離嚴重偏短</b>：目前 ${layers.length} 層僅覆蓋 <b>${totalCov} pips</b>，連 ${sym} ${tf} 的 15% 中幅上界（${bench.hi15} pips）都未包住。建議首步調至 <b>${recBase} pips</b> 起並採用遞增步距，將總覆蓋拉至至少 ${bench.hi15}–${bench.hi5} pips。`);
+    } else if(totalCov < bench.hi5){
+      tips.push(`<b>中幅穩健但尾段留白</b>：總覆蓋 ${totalCov} pips 已包住 15% 上界（${bench.hi15} pips），但距離 5% 極端尾段（${bench.hi5} pips）尚差 ${Math.round(bench.hi5 - totalCov)} pips；請確保末層設有硬止損或開啟 <code>TradeCloseOnlyOnDD</code>。`);
+    } else {
+      tips.push(`<b>覆蓋距離充足</b>：總覆蓋 ${totalCov} pips 已完整包住 ${sym} ${tf} 實測 5% 極端尾段（${bench.hi5} pips）。`);
+    }
+
+    if(worstRetrace > 38){
+      tips.push(`<b>解套回調偏高（${worstRetrace}%）</b>：高於波幅表 35% Merge 基準，代表市場出現正常 35% 回調時仍無法打和。可考慮把後段手數倍率（Lot Exponent）適度微調至 <b>1.4×–1.55×</b>，或收窄最後一層步距比例。`);
+    } else {
+      tips.push(`<b>回調解套力優秀（${worstRetrace}% ≤ 35%）</b>：只要價格出現正常 35% 回調即可整籃打和甚至獲利清倉。`);
+    }
+
+    if(dd5Pct > ddLimit){
+      const scaleFactor = Math.max(0.1, (ddLimit / dd5Pct)).toFixed(2);
+      const recLot = Math.max(0.01, +(currentParsed.entryLot * Number(scaleFactor)).toFixed(2));
+      tips.push(`<b>$${cap.toLocaleString()} 本金手數偏大</b>：若遇 5% 極端尾段（${bench.hi5} pips），估算浮虧達 <b>$${Math.round(lossAt5).toLocaleString()}（${dd5Pct}%）</b>，超出你設定的 ${ddLimit}% 紅線。建議將起步手數由 <b>${currentParsed.entryLot}</b> 下調至約 <b>${recLot}</b>（或將 Lot Exponent 降至 1.35×–1.5×）。`);
+    } else {
+      tips.push(`<b>資金負荷安全</b>：在 $${cap.toLocaleString()} 本金下，即使撐至 5% 極端尾段浮虧僅 ${dd5Pct}%，低於 ${ddLimit}% 紅線。`);
+    }
+
+    if(reg && reg.light === 'red'){
+      tips.push(`<b>⚠️ 當前市況紅燈警告</b>：${sym} 近 30 日（截數 ${dnaData.as_of_date}）亮 <b>🔴 紅燈</b>（MR=${reg.cur.mr}、ER=${reg.cur.er}），短期處於強單邊狀態，就算策略參數及格，現階段亦建議<b>暫緩開新馬丁循環</b>，待轉黃／綠燈再落場。`);
+    }
+
+    $('advice-list').innerHTML = tips.map(t => `<li>${t}</li>`).join('');
+  }
+
+  function applyParsed(parsed, autoSyncControls){
+    currentParsed = parsed;
+    if(autoSyncControls){
+      if(parsed.detectedSym && volData && volData.data[parsed.detectedSym]){
+        $('sel-sym').value = parsed.detectedSym;
+        $('inp-pipval').value = estimatePipValuePer001(parsed.detectedSym);
+      }
+      if(parsed.detectedTf) $('sel-tf').value = parsed.detectedTf;
+      $('inp-maxlayers').value = parsed.maxLayers;
+      $('inp-lotexp').value = parsed.lotExp;
+      $('inp-dynstep').value = 0;
+    }
+    renderAll();
+  }
+
+  function loadPreset(key){
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b.dataset.preset === key));
+    const p = PRESET_SETS[key];
+    const parsed = parseSetText(p.text, p.name);
+    parsed.detectedSym = 'AUDCAD';
+    applyParsed(parsed, true);
+  }
+
+  function handleFile(file){
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      const buf = ev.target.result;
+      const bytes = new Uint8Array(buf);
+      let text = '';
+      if(bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE){
+        text = new TextDecoder('utf-16le').decode(bytes);
+      } else if(bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF){
+        text = new TextDecoder('utf-16be').decode(bytes);
+      } else {
+        text = new TextDecoder('utf-8').decode(bytes);
+      }
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+      const parsed = parseSetText(text, file.name);
+      applyParsed(parsed, true);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  /* ── 綁定事件 ── */
+  const dz = $('dropzone');
+  const fi = $('file-input');
+  dz.onclick = () => fi.click();
+  fi.onchange = (e) => { if(e.target.files && e.target.files[0]) handleFile(e.target.files[0]); };
+  dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag'); };
+  dz.ondragleave = () => dz.classList.remove('drag');
+  dz.ondrop = (e) => {
+    e.preventDefault(); dz.classList.remove('drag');
+    if(e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  };
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.onclick = () => loadPreset(btn.dataset.preset);
+  });
+  $('sel-sym').onchange = () => {
+    $('inp-pipval').value = estimatePipValuePer001($('sel-sym').value);
+    renderAll();
+  };
+  ['sel-tf', 'sel-period', 'inp-cap', 'inp-dd', 'inp-pipval', 'inp-maxlayers', 'inp-lotexp', 'inp-dynstep'].forEach(id => {
+    $(id).addEventListener('input', renderAll);
+    $(id).addEventListener('change', renderAll);
+  });
+
+  /* ── 載入 MT5 實盤 JSON ── */
+  Promise.all([
+    fetch('../volatility_table/volatility_table_mt5.json').then(r => r.json()),
+    fetch('../pair_dna/pair_dna_data.json').then(r => r.json()).catch(() => null)
+  ]).then(([v, d]) => {
+    volData = v;
+    dnaData = d;
+    const syms = Object.keys(v.data || {}).sort();
+    $('sel-sym').innerHTML = syms.map(s => `<option value="${s}"${s === 'AUDCAD' ? ' selected' : ''}>${s}${s.startsWith('XAU') ? '（黃金）' : ''}</option>`).join('');
+    $('inp-pipval').value = estimatePipValuePer001('AUDCAD');
+    loadPreset('SMA');
+  }).catch(err => {
+    $('grade-title').textContent = '載入 MT5 波幅表數據失敗';
+    $('grade-desc').textContent = String(err);
+  });
+})();
+</script>
+</body>
+</html>
