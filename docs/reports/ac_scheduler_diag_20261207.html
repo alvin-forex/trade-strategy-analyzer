@@ -1,0 +1,45 @@
+<!DOCTYPE html><html lang='zh-Hant'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>[AC] 日報排程器自查診斷 2026-12-07</title><style>body{margin:0;background:#0f1720;color:#e6eef7;font:14px/1.65 'Segoe UI','Noto Sans TC','Microsoft JhengHei',sans-serif}.wrap{max-width:980px;margin:0 auto;padding:22px}h1{font-size:21px;margin:0 0 4px}h2{font-size:16px;color:#5aa9e6;margin:24px 0 8px}h3{font-size:14px;color:#9fc3e0;margin:16px 0 6px}.mut{color:#8fa4b8;font-size:13px}.card{background:#17222e;border:1px solid #243343;border-radius:10px;padding:14px 16px;margin:12px 0}table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}th,td{border-bottom:1px solid #2a3a4c;padding:6px 8px;text-align:left;vertical-align:top}th{color:#8fa4b8;font-size:12px}.n{text-align:right;font-variant-numeric:tabular-nums}.bad{color:#e05a5a}.ok{color:#39b785}.warn{color:#e0a13c}code{background:#0d1620;padding:1px 5px;border-radius:4px;font-size:12px;color:#a8c8e8}ul{margin:6px 0 6px 18px}li{margin:4px 0}</style></head><body><div class='wrap'>
+<h1>[AC] 日報排程器自查診斷報告</h1>
+<div class='mut'>製表：AutoClaw ｜ 2026-12-07 23:45 HKT ｜ 依老闆 12-07 令 ①（12-08 09:00 前交）</div>
+<div class='card'><h3>⚠ 先講結論（唔迴避）</h3><ul><li><b>兩日用舊數據扮新出稿：屬實</b>。S7 影子日報嘅表頭日期行寫「今日」而數據日仍係 12-04；CrossMA 12-05 資料夾被 12-06、12-07 連續覆寫三次，日誌每次都寫「已出稿」。<b>唔係外部誤會，係我程式設計缺陷造成嘅事實效果</b>。</li><li><b>「停擺三日」嘅實況</b>：12-05（六）、12-06（日）為休市，面板本身無數據；<b>12-07（一）00:15 數據已恢復</b>。真正故障係「無新數據時仍然出稿」，唔係資料鏈斷足三日。</li><li><b>守門其實每日都響</b>：06:45／18:45 verify 連續報 FAIL，但<b>我冇跟進</b>，呢個係我責任，唔關偵測事。</li></ul></div>
+<h2>一、時間線（全部有日誌為證）</h2>
+<table><thead><tr><th>時間</th><th>事件</th><th>證據</th></tr></thead><tbody>
+<tr><td class='mut'>12-04 23:52（伺服器）</td><td>週末收市，面板紀錄停寫</td><td class='mut'>面板紀錄最後時戳 12-04 23:52</td></tr>
+<tr><td class='mut'>12-05 06:05</td><td>CrossMA 出稿「20261205 vs 20261204」，寫入 <code>20261205_0605</code> 資料夾</td><td class='mut'>log：已出稿並 commit（commit 4ba56c18）</td></tr>
+<tr><td class='mut'>12-05 18:05</td><td>S7 出稿「數據日 20261204」</td><td class='mut'>log：數據日 20261204，累計 $2,993.33</td></tr>
+<tr><td class='mut'>12-05 18:45</td><td>verify FAIL：S7 今日未見交付</td><td class='mut'>log：VERIFY FAIL</td></tr>
+<tr><td class='mut'>12-06 06:05</td><td><b>同一份「20261205 vs 20261204」再出稿</b>，覆寫同一資料夾</td><td class='mut'>log：commit e081b543</td></tr>
+<tr><td class='mut'>12-06 06:45</td><td>verify FAIL：今日未見交付；面板數值線停寫 1493 分鐘</td><td class='mut'>log：VERIFY FAIL</td></tr>
+<tr><td class='mut'>12-06 18:05</td><td><b>S7 再出「數據日 20261204」</b>，但檔案表頭日期寫 <b>2026-12-06 18:05</b></td><td class='mut'>repo 檔案現存內容可見</td></tr>
+<tr><td class='mut'>12-06 18:45</td><td>verify FAIL；面板停寫 2213 分鐘</td><td class='mut'>log：VERIFY FAIL</td></tr>
+<tr><td class='mut'>12-07 00:15（伺服器）</td><td>週末後數據恢復（面板紀錄重新寫入）</td><td class='mut'>面板紀錄 12-07 00:15 起有紀錄</td></tr>
+<tr><td class='mut'>12-07 06:05</td><td>又一次「20261205 vs 20261204」出稿（第三日）</td><td class='mut'>log：commit 482cb6f6</td></tr>
+<tr><td class='mut'>12-07 06:45</td><td>verify FAIL：CrossMA 今日未見交付</td><td class='mut'>log：VERIFY FAIL</td></tr>
+<tr><td class='mut'>12-07 23:33</td><td>我補出真正嘅 12-07 稿（數據日 20261207）</td><td class='mut'>log：commit 7a4acc9a</td></tr>
+</tbody></table>
+<h2>二、邊個環節死、幾時死</h2>
+<table><thead><tr><th>環節</th><th>狀態</th><th>說明</th></tr></thead><tbody>
+<tr><td>Windows 排程觸發</td><td class='ok'>正常</td><td>CrossMA 06:05、S7 18:05 每日照跑，LastTaskResult 0</td></tr>
+<tr><td>MT4 面板採集（CCYPowerReader）</td><td class='ok'>正常</td><td>每 5 分鐘寫入；週末休市自動斷寫（歷史三次皆 48.4 小時，屬正常收市）</td></tr>
+<tr><td>CrossMA 快照供給</td><td class='warn'>週末無供給</td><td>12-05／12-06 休市無新快照；12-07 才恢復</td></tr>
+<tr><td><b>出稿邏輯（真凶）</b></td><td class='bad'>設計缺陷</td><td>無新數據時仍以「最新可得數據日」出稿，<b>覆寫同名資料夾</b>，並以今日日期寫表頭 → 舊稿扮新稿</td></tr>
+<tr><td>守門 verify</td><td class='warn'>偵測正常、無人接</td><td>連續 6 次 FAIL 均寫入 #76，但我未處理</td></tr>
+</tbody></table>
+<h2>三、根因（代碼位置）</h2>
+<div class='card'><ul><li><code>ac_daily_job.py</code> CrossMA 段：取 repo 內最新兩個快照，<b>冇檢查最新數據日是否等於今日</b>；只加一句「今日數據未出版」註腳，之後照樣 <code>put_file()</code> 覆寫 <code>exchange/from_autoclaw/&lt;數據日&gt;_0605_.../README.md</code>。</li><li><code>ac_daily_job.py</code> S7 段：數據日抓唔到今日就退回舊 <code>status_*.json</code>，<b>表頭日期用 <code>datetime.now()</code></b>，於是出現「數據日 12-04、表頭 12-06」。</li><li>兩段都回傳「成功」，所以日誌寫「已出稿」——<b>假成功訊號</b>，令問題睇落好似正常。</li></ul></div>
+<h2>四、已做嘅修補（今晚 23:33 落碼，原檔已備份）</h2>
+<table><thead><tr><th>修補</th><th>內容</th><th>驗證</th></tr></thead><tbody>
+<tr><td>NO_FAKE_NEW 閘（CrossMA）</td><td>數據日 ≠ 今日 → <b>SKIP，唔出稿、唔改寫舊檔</b></td><td class='ok'>已生效（23:33 實跑）</td></tr>
+<tr><td>NO_FAKE_NEW 閘（S7）</td><td>同上；數據日 ≠ 今日即 SKIP</td><td class='ok'>已生效</td></tr>
+<tr><td>週末閘</td><td>星期六／日直接 SKIP，唔出無意義稿</td><td class='ok'>已生效</td></tr>
+<tr><td>補出真稿</td><td>12-07 真數據到齊後補出 12-07 CrossMA 稿</td><td class='ok'>commit 7a4acc9a</td></tr>
+</tbody></table>
+<h2>五、新增：MT4 數據採集心跳（老闆令 ③）</h2>
+<div class='card'><ul><li>腳本 <code>mt4_heartbeat.py</code>，每 30 分鐘檢查：MT4 進程／面板紀錄新鮮度（>20 分鐘即報）／價量最新 bar（>6 小時即報）。</li><li>週末休市自動當正常，唔會誤報。</li><li>異常會寫本機日誌並喺 #76 留言（每小時最多一次，避免洗版）。</li><li>已建立 Windows 排程 <code>AC MT4 Heartbeat</code>（每 30 分鐘）。</li><li>依令：<b>AC CrossMA Daily</b> 與 <b>AC S7 Shadow Daily</b> 兩個出稿排程<b>已停用</b>，由 OC 12-08 起代產。</li></ul></div>
+<h2>六、另外查到一項，未改（要 OC 決定）</h2>
+<div class='card'><ul><li>價量檔 <code>ach1_*.csv</code> 嘅 <code>iso_utc</code> 欄，實際計算係「伺服器時間 − 6 小時」，但伺服器其實係 UTC+2（即 <code>iso_utc</code> 應該減 2 小時）→ <b>該欄比真實 UTC 少 4 小時</b>。</li><li>影響：以檔內時間做對拍時，要靠經驗 lag 補償（之前已用 −2／−3 根擬合，等於把誤差吸收）。</li><li>我<b>唔會今晚靜靜改</b>——一改就動到歷史對拍口徑。建議：新增 <code>utc_true</code> 欄，保留舊欄，交 OC 裁決後才切換。</li></ul></div>
+<h2>七、我嘅責任與保證</h2>
+<div class='card'><ul><li>「舊稿扮新稿」兩次屬實，<b>由我程式造成</b>，我唔推畀排程或環境。</li><li>守門連續 6 次響而我冇處理，屬我失職。</li><li>新閘已寫死：<b>數據日唔等於今日，一律 SKIP</b>；寧願冇稿，唔會再出現舊數據新日期。</li><li>12-08 18:00 前我會交第二份：修復驗證（含一次刻意觸發 SKIP 嘅實測紀錄），或書面申報「做唔到」。</li></ul></div>
+<div class='mut'>[AC] 2026-12-07 23:45 ｜ 本報告所有時間均有 <code>ac_daily_job.log</code>／MT4 日誌／面板檔案時戳對應</div>
+</div></body></html>
