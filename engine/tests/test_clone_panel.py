@@ -370,3 +370,92 @@ class SingleDayIsoFormatTests(unittest.TestCase):
             fh.write("\n".join(rows) + "\n")
         got = detect_epoch_offset_from_dump(d, ["EURUSD"])
         self.assertEqual(got, -4)
+
+
+class UtcTrueColumnTests(unittest.TestCase):
+    """`utc_true` 欄：AC 承認 `iso_utc` 少 4 小時後新增的真 UTC 欄。
+
+    OC 2026-12-08 07:30 裁決：新增 `utc_true` 並行、保留 `iso_utc` 標為 deprecated。
+    修之前嘅實測（三情境探針）：
+        ① 並存、iso_utc 照舊      → 正常（唔使改）
+        ② 只剩 utc_true           → 讀 0 行、**零報錯**   ← 呢組測試擋住
+        ③ 並存但 iso_utc 已修真   → 舊碼仍套 −4、偏 4h、**零報錯**
+    兩個靜默失敗都係「有料讀唔到」，同 12-02 那次同一個形態（第三次）。
+    """
+
+    def _write(self, d: str, header: list, rows: list, name="EURUSD_M1_20261126UTC.csv"):
+        path = os.path.join(d, name)
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(",".join(header) + "\n")
+            for r in rows:
+                fh.write(",".join(str(x) for x in r) + "\n")
+        return path
+
+    def _minutes(self, start_utc: str, n: int):
+        base = dt.datetime.strptime(start_utc, "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
+        return [base + dt.timedelta(minutes=i) for i in range(n)]
+
+    def test_utc_true_only_is_read_not_silently_empty(self):
+        """情境②：只剩 `utc_true`——修之前讀 0 行。"""
+        d = tempfile.mkdtemp()
+        times = self._minutes("2026-11-26 00:00", 5)
+        self._write(d, ["utc_true", "open", "high", "low", "close"],
+                    [[f"{t:%Y-%m-%d %H:%M}", 1.1, 1.1003, 1.0997, 1.1001] for t in times])
+        got = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=-4)
+        self.assertIn("EURUSD", got, "utc_true-only 檔又被讀成空")
+        self.assertEqual(len(got["EURUSD"]), 5)
+
+    def test_utc_true_is_taken_literally_ignoring_the_offset(self):
+        """`utc_true` 係真 UTC ⇒ **唔准減 offset**；減咗就係把正確時間再推歪。"""
+        d = tempfile.mkdtemp()
+        times = self._minutes("2026-11-26 00:00", 3)
+        self._write(d, ["utc_true", "open", "high", "low", "close"],
+                    [[f"{t:%Y-%m-%d %H:%M}", 1.1, 1.1003, 1.0997, 1.1001] for t in times])
+        rows = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=-4)["EURUSD"]
+        self.assertEqual(rows[0][0], int(times[0].timestamp()))
+
+    def test_utc_true_wins_when_both_columns_disagree(self):
+        """情境③：兩欄並存但 `iso_utc` 已經係修好的真 UTC ⇒ 要信 `utc_true`。
+
+        呢條係最陰險的一個：並存時如果繼續用 `iso_utc` 減 −4，出嚟嘅時間
+        整體偏 4 小時，而所有數字都「正常」——冇 exception、冇空行。
+        """
+        d = tempfile.mkdtemp()
+        times = self._minutes("2026-11-26 00:00", 3)
+        rows = []
+        for t in times:
+            wrong_iso = t  # 假設 AC 已把 iso_utc 修成真 UTC，但兩欄都寫同一時間
+            rows.append([f"{t:%Y-%m-%d %H:%M}", f"{wrong_iso:%Y-%m-%d %H:%M}",
+                         1.1, 1.1003, 1.0997, 1.1001])
+        self._write(d, ["utc_true", "iso_utc", "open", "high", "low", "close"], rows)
+        got = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=-4)["EURUSD"][0][0]
+        self.assertEqual(got, int(times[0].timestamp()),
+                         "utc_true 優先級失效——又用 iso_utc 套了 offset")
+
+    def test_iso_utc_still_honours_the_offset_when_utc_true_absent(self):
+        """向後兼容：冇 `utc_true` 時，`iso_utc` 照舊套 offset（唔可以順手改壞）。"""
+        d = tempfile.mkdtemp()
+        times = self._minutes("2026-11-26 00:00", 3)
+        self._write(d, ["iso_utc", "open", "high", "low", "close"],
+                    [[f"{t:%Y-%m-%d %H:%M}", 1.1, 1.1003, 1.0997, 1.1001] for t in times])
+        rows = load_m1_dir(d, ["EURUSD"], epoch_offset_hours=-4)["EURUSD"]
+        self.assertEqual(rows[0][0], int(times[0].timestamp()) + 4 * 3600)
+
+    def test_unknown_time_column_raises_instead_of_returning_empty(self):
+        """一個時間欄都認唔到 ⇒ 硬錯，唔可以回空 dict 扮「冇交料」。
+
+        呢個係 12-02／12-08 兩次事故的同一個形態：靜默丟棄令「有料」同
+        「冇料」無法區分，錯的方向仲要係「以為冇料所以唔使做」。
+        """
+        from engine.clone_panel import UnrecognisedTimeColumnError
+        d = tempfile.mkdtemp()
+        self._write(d, ["stamp", "open", "high", "low", "close"],
+                    [["2026-11-26 00:00", 1.1, 1.1003, 1.0997, 1.1001]])
+        with self.assertRaises(UnrecognisedTimeColumnError) as ctx:
+            load_m1_dir(d, ["EURUSD"], epoch_offset_hours=0)
+        self.assertIn("stamp", str(ctx.exception))
+
+    def test_absent_file_is_still_skipped_silently(self):
+        """向後兼容：**冇檔**仍然靜靜略過（由 caller 決定邊個 symbol 必需）。"""
+        d = tempfile.mkdtemp()
+        self.assertEqual(load_m1_dir(d, ["EURUSD"], epoch_offset_hours=0), {})

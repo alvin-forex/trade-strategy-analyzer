@@ -62,6 +62,26 @@ class TargetOutsideM1Error(ValueError):
     """The M1 dump does not cover a requested truth timestamp (minute level)."""
 
 
+#: dump 認得的時間欄，按優先次序。`utc_true` 排第一並且**唔減 offset**——
+#: 佢係 AC 承認 `iso_utc` 少 4 小時後新增的真 UTC 欄（OC 2026-12-08 07:30 裁決）。
+_TIME_COLUMNS: Tuple[str, ...] = ("utc_true", "time", "iso_utc")
+
+
+class UnrecognisedTimeColumnError(ValueError):
+    """A dump exists but carries none of :data:`_TIME_COLUMNS`.
+
+    呢個 error 存在嘅唯一理由：**唔可以靜靜讀成空**。
+
+    實測過的靜默失敗（2026-12-08 三情境探針）：
+      ① `utc_true` 與 `iso_utc` 並存          → 正常（舊 iso_utc 照套 offset）
+      ② 只剩 `utc_true`（iso_utc 被刪）        → 改修前讀 **0 行、零報錯**
+      ③ 並存但 `iso_utc` 已修成真 UTC          → 舊碼仍套 −4，整體偏 4h、零報錯
+
+    三者都係「有料讀唔到」而唔係「冇料」。`load_m1_dir` 過往對每行 `continue`，
+    於是 33 隻料到手都可以出一個空 dict，同「完全冇交料」無法區分。
+    """
+
+
 def display_scale(power: Optional[float]) -> Optional[float]:
     """Provisional RSI-space -> 0..9 panel mapping (OC 0940 candidate).
 
@@ -111,18 +131,33 @@ def _open_text(path: str):
 def _row_epoch(row: dict, shift: int) -> Optional[int]:
     """由一行 dump 取真 UTC epoch。
 
-    兩種欄位慣例：
-      · 有 `time` 欄（epoch 數字）——60d 批，直接減 shift
-      · 只有 `iso_utc` 欄——單日批；該欄同樣係「真UTC + offset」，減 shift 即得
+    三種欄位慣例，**shift 只對前兩種生效**：
+
+      · ``utc_true`` —— 真 UTC，**唔減 shift**。AC 12-08 承認 ``iso_utc`` 少 4 小時
+        （伺服器 UTC+2 卻減 6）後，OC 07:30 裁決新增此欄。若對它減 shift，
+        等於把正確時間再推歪一次，而且**唔會報錯**。
+      · ``time``    —— epoch 數字（60d 批），係「真UTC + offset」，減 shift。
+      · ``iso_utc`` —— 單日批的 label，同屬「真UTC + offset」，減 shift。
+
+    三者皆無則回 ``None``（呼叫端決定是否致命；見 :func:`load_m1_dir`）。
     """
+    true_utc = (row.get("utc_true") or "").strip()
+    if true_utc:
+        return _parse_label_epoch(true_utc)
     raw = (row.get("time") or "").strip()
     if raw:
         return int(raw) - shift
     iso = (row.get("iso_utc") or "").strip()
     if not iso:
         return None
-    parsed = dt.datetime.strptime(iso, "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
-    return int(parsed.timestamp()) - shift
+    return _parse_label_epoch(iso) - shift
+
+
+def _parse_label_epoch(label: str) -> int:
+    """``YYYY-MM-DD HH:MM`` → epoch 秒（當 label 已經係真 UTC）。"""
+    parsed = dt.datetime.strptime(label, "%Y-%m-%d %H:%M").replace(
+        tzinfo=dt.timezone.utc)
+    return int(parsed.timestamp())
 
 
 def load_m1_dir(m1_dir: str,
@@ -134,8 +169,12 @@ def load_m1_dir(m1_dir: str,
     由 :func:`detect_epoch_offset_from_dump` 或 `engine.m1_clock` 偵測後傳入。
     傳 ``None`` 等於「當時間欄就係真 UTC」，只在明知框架如此時用。
 
-    認兩種檔案格式（見 :data:`DUMP_SUFFIXES`）：有 `time` 欄的長格式、
-    以及只有 `iso_utc` 欄的單日格式。缺席的 symbol 靜靜略過（由呼叫端判斷是否致命）。
+    認三種時間欄（見 :data:`_TIME_COLUMNS`）：`utc_true`（真 UTC，唔減 offset）、
+    有 `time` 欄的長格式、以及只有 `iso_utc` 欄的單日格式。
+    缺席的 symbol 靜靜略過（由呼叫端判斷是否致命）。
+
+    **但「有檔、冇一個認得的時間欄」係硬錯**：拋
+    :class:`UnrecognisedTimeColumnError`，唔可以回一個空 dict 扮冇料。
     """
     if not os.path.isdir(m1_dir):
         raise FileNotFoundError(f"M1 dump directory missing: {m1_dir}")
@@ -147,7 +186,14 @@ def load_m1_dir(m1_dir: str,
             continue  # caller decides which symbols are mandatory
         rows: List[tuple] = []
         with _open_text(path) as fh:
-            for r in csv.DictReader(fh):
+            reader = csv.DictReader(fh)
+            fields = {f.strip() for f in (reader.fieldnames or [])}
+            if not fields & set(_TIME_COLUMNS):
+                raise UnrecognisedTimeColumnError(
+                    f"{os.path.basename(path)} 冇任何可辨識的時間欄"
+                    f"（搵過 {', '.join(_TIME_COLUMNS)}；實際欄位："
+                    f"{', '.join(sorted(fields)) or '（空 header）'}）")
+            for r in reader:
                 epoch = _row_epoch(r, shift)
                 if epoch is None:
                     continue
