@@ -132,7 +132,97 @@ Tick Data 更新或 Rescan 後，**同一時間只允許一個 MT4 為同一貨�
 
 ---
 
-## 八、實用功能（可改善我們的流程）
+## 八、介面實況（2026-12-10 補：從 PDF 截圖逐頁核對）
+
+> 前一版只抽文字，漏掉 167 張截圖。以下為圖中獨有的資訊。
+
+### 1. 主介面（p.17）
+
+左側貨幣對清單，中間設定欄，右側 Set Files 面板。設定欄實測欄位：
+
+```
+Batch Name   08191456        Test Model   Every tick
+Preset Dates None            Spread       20
+From Date    2024.05.01      Commission   0.00(Account)
+To Date      2024.07.31      Add. Spread  0(Variable)
+Deposit      5000            Slippage     ✓
+Direction    Both            Use Tick Data ✓
+Expert       S10 Lite v2.00
+```
+
+按鈕列：`Add` / `On` / `Off`、`Task Editor`、`View Reports`、`Open Reports Folder`、`Launch Mother MT4`、`Open MQL4 Folder`、`Windows Task Manager`，另顯示 `Threads ≤ 20`。
+
+**右下 Log 面板會直接寫出上限**，實例：
+
+```
+BT Matrix (Build 240819 14:15:02)
+12th Gen Intel(R) Core(TM) i7-12700 - 20 Cores  32642 MB Memory
+Microsoft Windows 10 Pro 10.0.22631 19045 - .NET 6.0.0
+You can use at most 19 (Num of Core - 1) threads for the backtest.
+User (Roger) logged in.
+39 M14 Experts found.
+```
+
+⇒ **不用猜 thread 上限，開程式看 Log 就好。** 本機 22 核應顯示 21。
+
+右上 `Set Files` 面板有 `Add` / `Clear` / `Reverse` / `Remove` / `Rename`，另有 `Set Files` / `Import` / `About` 三個頁籤。
+
+### 2. `View Reports` 介面（p.18）★ 對我的流程有直接影響
+
+表格欄位：
+
+```
+BatchName | Status | EquityGraph | Expert | SetFile | Symbol | TF |
+Deposit | NetPfs | Growth% | RHDD | Remark...
+```
+
+- **`Status` 欄直接顯示 `OK` / `NoTrade` / `NotExist`** —— 不須再靠我推斷 `ReportStatus` 數字語義
+- 另有 `Growth%` 與 `RHDD`（Relative Max Drawdown），是 BT Matrix 自己算的指標，**與 MT4 報告的 `Maximal drawdown` 未必同一定義**
+- 底部按鈕：`Open Reports Folder`、`On DoubleClick`（可選 `Trade Details` 等）、`Import`、`Export To CSV File`、`Close`
+- 列表上方：`Row Height` / `Select All` / `Remove` / `Clear` / `Reset Order` / `Auto Resize`
+
+⇒ **兩點改進**：
+1. 我一直在解析 MT4 的 `.htm` 抽 `Maximal drawdown`；BT Matrix 的 `RHDD` 可能是另一個口徑。**日後交付應該同時標明是哪個口徑**，或直接以 `RHDD` 為準。
+2. 有 `Export To CSV File` 按鈕，可直接拿結構化結果，**不必再寫 HTML 解析器**。我的 `probe_*.py` 可以退役，改用官方 Export 作主來源、htm 作核對。
+
+### 3. `Options` 頁籤的實際設定項
+
+**2. Reports 區段（p.32）**，全部係 `True` / `False`：
+
+```
+Exclude Expert Log     True     ← 手冊示意圖中已設 True
+Exclude Journal        True
+Exclude Set File       False
+Exclude Task Info      False    ← 不要改
+Exclude Tester Files   False
+```
+
+**Reborn 區段（p.35）**：
+
+```
+Reborn Mode        True
+Min Reborn Days    31
+```
+
+### 4. Reborn Mode 開啟後 Reports 表的實際樣貌（p.35）
+
+一段 2023-04-22 → 2024-04-22 的回測被拆成三段，`MaxGrowth%` 逐段累積：
+
+| StartTime | EndTime | MaxGrowth% | FirstTradeAt | LastTradeAt |
+|---|---|---|---|---|
+| 2024-05-24 14:31:35 | 14:37:54 | 31.95% | 2023-04-24 00:15 | 2023-07-27 04:41 |
+| 2024-05-24 14:37:55 | 15:39:39 | 44.04% | 2023-07-28 00:15 | 2023-12-13 21:01 |
+| 2024-05-24 15:39:41 | 15:58:31 | 74.39% | 2023-12-14 00:15 | 2024-04-19 23:54 |
+
+⇒ 這正是我們需要的形態。GBPCHF 那批 DD 99.6% 若開 Reborn，就會變成類似三段，**每一段的 `LastTradeAt` 就是爆倉時點**，可以直接看出「2023-07 爆一次、2023-12 再爆一次」。
+
+### 5. Spread 的 UI 對應（p.19）
+
+圖中紅線清楚顯示：`Spread = -1` ↔ Tick Data settings 的 `Spread type = Variable`；`Spread = 0` ↔ `Spread: Current`。
+
+---
+
+## 九、實用功能（可改善我們的流程）
 
 ### 1. 從舊報告還原 SetFile（p.34）
 把該 Report 的 Parameters 內容完整複製到 BT Matrix 的 **Import** 再按 **Load**，即可還原該次的 SetFile。
@@ -167,12 +257,13 @@ Tick Data 更新或 Rescan 後，**同一時間只允許一個 MT4 為同一貨�
 
 ---
 
-## 九、我認為下一步應該做的三件事
+## 十、我認為下一步應該做的三件事
 
 1. **加做 `Spread=-1`（Variable Spread）對照組**，特別是 GBPCHF／EURGBP。現時全部固定 29 points，未驗證過真實點差下的表現。
-2. **開啟 `Exclude Expert Log`／`Tester Files`／`Journal`** 再跑一批，量度報告體積能減多少，避免再出現 2 GB 要壓縮的情況。但**排錯期間要關掉**，否則沒有 Tester Log。
-3. **對爆倉那幾個組合開 Reborn Mode** 重跑，用 `MaxGrowth%` 與 `LastTradeAt` 判斷爆倉時點，而不是只看最終 MaxDD。
+2. **改以 `Export To CSV File` 取結果**，不再手寫 HTML 解析器；同時確認 `RHDD` 與 MT4 `Maximal drawdown` 的口徑差異，交付時標明。
+3. **對爆倉那幾個組合開 Reborn Mode** 重跑（`Min Reborn Days` 建議 31），用分段 `LastTradeAt` 定位爆倉時點，而不是只看最終 MaxDD。
+4. **開 `Exclude Expert Log`／`Tester Files`／`Journal`** 再跑一批量度省幾多空間（`Task Info` 勿改）；但排錯期間要關掉。
 
 ---
 
-*BT lane 筆記，2026-12-10。所有頁碼對應 `BT Matrix User Manual.pdf` 42 頁版。*
+*BT lane 筆記 v2，2026-12-10。v1 只抽文字；v2 逐頁核對 PDF 截圖，新增第八節。所有頁碼對應 `BT Matrix User Manual.pdf` 42 頁版。*
