@@ -1,5 +1,9 @@
 # EA Skeleton — card #41 (S4), lane zcode-local
 
+> 本目錄另有 **`PositionsExporter.mq4`（卡 #5，獨立於 BompBibala）**：把未平倉持倉匯出成
+> `forex_positions.csv`，令 `positions` 表有真實內容。契約與部署步驟見
+> `specs/PositionsExporter_contract.md`；Python 側驗收係 `engine/positions_export/`。
+
 > **改名（2026-12-02）**：本 EA 依老闆 12-02 20:11 命名令正名 **BompBibala**，檔名 `BompBibala.mq5`；舊名 `ExtraCCYPower_EA` 只保留作歷史版本標記（v1.04）。對照表見 `specs/BompBibala_rename_map.md`、改名步驟 1／3 工件見 `specs/BompBibala_inputs_before.md`、`specs/BompBibala_values_before.md`。
 
 - 交付：ZCODE（本機 lane）
