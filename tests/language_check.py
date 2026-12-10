@@ -6,10 +6,17 @@
 先被 L22 encryption_check 捉到，語言門禁同時掃到。
 
 黑名單產生法（本地 OpenCC，CI 零依賴）：
-  取 Unicode CJK 基本區中 s2t(c) != c 嘅字（2592 字），排除繁簡通用字：
-  台 晒 游 群 准 峰 吃 托 只 里 后 面 干 系 志 表 板 冲 秋 松 范 郁
-  （呢啲字喺繁體語境合法出現：平台/睇晒/游標/群組/批准/高峰/吃掉/公里/面板…）
-  誤報新增時喺 DUAL_VALID 加一隻字重跑生成腳本即可。
+  取 Unicode CJK 基本區中 s2t(c) != c 嘅字（2592 字）⇒ :data:`SIMPLIFIED_ONLY`。
+  呢個生成規則有系統性盲點：OpenCC 的 s2t 會把**繁體正字**規格化成異體，
+  令正字被誤判成簡體。所以再減一個手寫的 :data:`DUAL_VALID` 白名單
+  ⇒ 實際用 :data:`BLACKLIST`。
+
+  2026-12-09 加入 9 個字：`凶 岳 朴 咸 涌 于 云 杰 愿`
+  （`凶` 來自 AC 排程診斷報告「出稿邏輯（真凶）」，令 L23 由 12-07 23:35 起
+   連續紅 90+ 個 commit；其餘 8 個同屬「s2t 會改寫但繁體本身合法」，
+   當時 docs/ 零出現，一併擋住同類誤報）。
+  ⚠️ 呢 9 個字喺**簡體語境**一樣會出現——加白名單等於放棄捉佢哋。
+  呢個係自覺取捨：`凶`連繁體正字都係，寧可漏捉，唔好長期假紅燈。
 
 2026-10-30 首跑綠燈基線：638 html + 5 md + 2 模板全零命中
 （修復：db-browser 全頁簡轉繁、閾值/維度/疊加 8 處、託管 3 處）。
@@ -66,6 +73,21 @@ SIMPLIFIED_ONLY = frozenset(
 
 PATTERNS = ["docs/*.html", "docs/**/*.html", "docs/*.md", "scripts/staticrypt/password_template_*.html"]
 
+#: 繁簡通用／繁體正字白名單——**唔算違規**。
+#:
+#: 頭 17 個字喺生成黑名單時已經排除（所以佢哋本來就唔喺 `SIMPLIFIED_ONLY`；
+#: 放喺呢度係為咗記錄口徑，令後來加字嘅人唔會又漏）。後 9 個係 2026-12-09 補：
+#: 佢哋仍喺生成黑名單內，要靠呢個集合減走。
+DUAL_VALID = frozenset(
+    # 原有 17（平台/睇晒/游標/群組/批准/高峰/吃掉/公里/面板…）
+    "台晒游群准峰吃托只里后面干系志表板冲秋松范郁"
+    # 2026-12-09 補（s2t 會規格化成異體，但繁體本身係正字）
+    "凶岳朴咸涌于云杰愿"
+)
+
+#: 實際用嚟掃嘅黑名單 = 機器生成 − 白名單。
+BLACKLIST = SIMPLIFIED_ONLY - DUAL_VALID
+
 
 def main() -> int:
     files = set()
@@ -85,7 +107,7 @@ def main() -> int:
             bad += 1
             continue
         for lineno, line in enumerate(text.split("\n"), 1):
-            hits = [ch for ch in line if ch in SIMPLIFIED_ONLY]
+            hits = [ch for ch in line if ch in BLACKLIST]
             if hits:
                 bad += 1
                 idx = line.find(hits[0])
