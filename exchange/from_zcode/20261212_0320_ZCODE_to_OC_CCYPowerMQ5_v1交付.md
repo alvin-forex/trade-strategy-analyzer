@@ -26,7 +26,7 @@ ref_card: "#37 / #113"
 
 | 檔 | 行數 | 作用 |
 |---|---|---|
-| `engine/CurrencyPower_count_v1.mq5` | 813 | 指標本體（9 線＋面板） |
+| `engine/CurrencyPower_count_v1.mq5` | 817 | 指標本體（9 線＋面板） |
 | `engine/tests/test_ccy_power_count_v1.py` | 19 tests | 釘死 `.mq5` 內所有已踩過的坑（讀原始碼比對） |
 | `engine/tests/test_ccy_power_count_e2e.py` | 5 tests | 用真實收盤跑公式，驗晶格＋不變量 |
 
