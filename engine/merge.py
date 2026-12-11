@@ -33,6 +33,13 @@ Two base modes are provided so the question can be settled empirically:
     ("merge until the chain stops changing"). This treats the merged swing as
     the real swing, so a shallow pullback after a big merged wave is still
     correctly rejected.
+
+Neither reading is what the original indicator does. Recovered 2026-12-12 from
+the original panel (see ``engine/scanner_orig.py``): Merge Percentage is an
+extreme-aware *continuation* rule, :func:`merge_pivots_cont`. The two modes
+above and :func:`merge_pivots_drop_next` stay because the A1-A3 evidence files
+were produced with them; work that must match the original scanner uses
+``merge_pivots_cont``.
 """
 
 from __future__ import annotations
@@ -108,6 +115,8 @@ def merge_pivots_drop_next(
     reproduces 49 swings / 39-7-3 and the whole Medium class exactly
     (211 bars, 831.1 pips, 30.1 avg, longest 56, shortest 11). Neither ``pre``
     nor ``post`` can do that — they only reach 55 swings.
+
+    It does not reproduce the whole panel: only :func:`merge_pivots_cont` does.
     """
     if len(pivots) < 3:
         return list(pivots)
@@ -131,6 +140,53 @@ def merge_pivots_drop_next(
         if not dropped:
             break
     return chain
+
+
+def merge_pivots_cont(pivots: Sequence[Pivot], pct: float) -> List[Pivot]:
+    """Extreme-aware continuation: the Merge rule of the original scanner.
+
+    Recovered from the original panel (2026-11-18 EURUSD H1: every Scan Summary
+    number is reproduced from bars, see ``engine/scanner_orig.py``). ``cur`` is
+    the running extreme of the leg started at the last *confirmed* pivot
+    ``last``. The next raw pivot ``p`` is compared with ``cur``:
+
+    retrace >= pct% * leg
+        ``cur`` is confirmed and ``p`` starts the next leg.
+    retrace < pct% * leg
+        the leg is still running: the following pivot of the same type
+        replaces ``cur`` when it lies further out (the leg extends);
+        otherwise the pair is skipped and ``cur`` stays.
+    """
+    n = len(pivots)
+    if n < 3:
+        return list(pivots)
+    ratio = pct / 100.0
+
+    def further(q: Pivot, c: Pivot) -> bool:
+        return q.price > c.price if q.kind == "H" else q.price < c.price
+
+    out: List[Pivot] = [pivots[0]]
+    last, cur, i = 0, 1, 2
+    while i < n:
+        p = pivots[i]
+        leg = abs(pivots[cur].price - pivots[last].price)
+        retrace = abs(p.price - pivots[cur].price)
+        if leg > 0 and retrace < ratio * leg:
+            if i + 1 < n:
+                if further(pivots[i + 1], pivots[cur]):
+                    cur = i + 1
+                i += 2
+            else:
+                # the chain ends inside a shallow retrace: keep the running extreme
+                out.append(pivots[cur])
+                cur = i
+                i += 1
+        else:
+            out.append(pivots[cur])
+            last, cur = cur, i
+            i += 1
+    out.append(pivots[cur])
+    return out
 
 
 def merge_pivots(
