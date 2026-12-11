@@ -65,9 +65,24 @@ TIER_NAMES = ("Normal", "Medium", "Crazy")
 
 
 def half_up(x: float, nd: int = 1) -> float:
-    """Round half-up on the shortest decimal repr of ``x`` (58.65 -> 58.7)."""
+    """Round half-up on the shortest decimal text of ``x`` (58.65 -> 58.7).
+
+    Same construction as ``HuRoundScaled`` in the MQL5 clone, so the two
+    cannot disagree: take the shortest text with at most 17 decimal places
+    that reads back to the same double (Python's ``repr`` needs 18 places or
+    more only for values below 0.1), then the first dropped digit decides.
+    """
+    a = abs(float(x))
+    if a > 1.0e15:  # same guard as the MQL5 clone: such values never occur
+        return float(x)
+    text = format(a, ".17f")
+    for p in range(18):
+        text = format(a, f".{p}f")
+        if float(text) == a:
+            break
     q = Decimal(1).scaleb(-nd)
-    return float(Decimal(repr(float(x))).quantize(q, rounding=ROUND_HALF_UP))
+    out = float(Decimal(text).quantize(q, rounding=ROUND_HALF_UP))
+    return -out if x < 0 else out
 
 
 @dataclass(frozen=True)

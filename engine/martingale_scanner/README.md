@@ -11,7 +11,7 @@ The review of that file is in the pull request that adds this folder.
 | Part | Evidence |
 |---|---|
 | Wave engine: ZigZag, Merge Percentage, tiers, statistics, range edges | Python reference `engine/scanner_orig.py` reproduces **26 / 26** cells of the original panel (EURUSD H1, screenshot of 2026-11-18, bars of the MT4 chart itself) |
-| MQL5 copy of the wave engine | MetaEditor `0 errors, 0 warnings`; line-by-line port check by an independent agent against the Python reference: see the pull request |
+| MQL5 copy of the wave engine | MetaEditor `0 errors, 0 warnings`. An independent agent re-wrote `ZigzagRaw`, `MergeCont`, `FindWindow`, `ComputeScan` and the rounding functions in Python from the MQL5 source only: identical to the reference on 19 windows (EURUSD 1022 bars, EURAUD 1024 / 1771 / 300 / 12-25 bars), 0 differing cells; rounding fuzzed on 1,681,207 values, 0 mismatches. What this does not cover: the real `DoubleToString` / object / event behaviour of the terminal. |
 | Panel, chart objects, check boxes, Live tab | compile only: **the indicator has never been run in a terminal** |
 | Live tab numbers | approximation; the original's batch rules are not published |
 

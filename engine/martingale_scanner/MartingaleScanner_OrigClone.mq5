@@ -234,10 +234,10 @@ double PipSize()
   }
 
 //+------------------------------------------------------------------+
-//| Half-up rounding on the shortest decimal text of x, i.e. exactly |
-//| Decimal(repr(x)).quantize(1 / scale, ROUND_HALF_UP) of           |
-//| engine/scanner_orig.py.  Only the first dropped digit matters:   |
-//| 5 or more goes up.  scale = 1 (integer) or 10 (one decimal).     |
+//| Half-up rounding on the shortest decimal text of x.  Identical    |
+//| construction to half_up() in engine/scanner_orig.py, so the two   |
+//| cannot disagree.  Only the first dropped digit matters:           |
+//| 5 or more goes up.  scale = 1 (integer) or 10 (one decimal).      |
 //+------------------------------------------------------------------+
 double HuRoundScaled(const double x, const int scale)
   {
@@ -246,7 +246,8 @@ double HuRoundScaled(const double x, const int scale)
    if(a > 1.0e15)
       return x;
 
-   // shortest text that reads back to the same double (= Python repr())
+   // shortest text with at most 17 decimal places that reads back to the
+   // same double
    string s = DoubleToString(a, 17);
    for(int p = 0; p <= 17; p++)
      {
