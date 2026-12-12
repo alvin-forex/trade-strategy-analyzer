@@ -7,6 +7,14 @@
 
 ---
 
+> **2026-12-12 更正（原裝 Martingale Scanner 逐格對拍）**
+> 下面第 3 節（Merge＝`drop_next`）同第 10 節（Range 四界＝floor）只係部分正確，已由 `engine/scanner_orig.py` 嘅參考模型取代。
+> 以原裝面板 2026-11-18 EURUSD H1 截圖做真值（純 MT4 圖表 bars）：`drop_next` 得 14/26 格；**極值延續**規則 `merge_pivots_cont` 先至 26/26 格全中。
+> 四界正確讀法：Normal 下界＝最小 **RAW** 段；上界＝最細 Medium 段（截斷）；Medium 上界＝最大 Medium 段（四捨五入，128.5→129）；Crazy 上界＝最大段（249.7→250）。
+> Date Range 嘅結束時間係 exclusive（面板寫「to 17:00」但 17:00 嗰支 bar 唔計）。
+> 取整方向：兩張截圖都冇出現 .5 邊界值，half-up 同 half-even 分辨唔到，屬假設。
+> 詳見 `engine/martingale_scanner/README.md`、`engine/tests/test_scanner_orig.py`。舊證據檔（A1–A3）用舊規則產生，今次冇改動。
+
 ## ✅ 已證實（有硬證據）
 
 ### 1. ZigZag 三參數語義 — 來自 MetaQuotes `ZigZag.mq4` 源碼
