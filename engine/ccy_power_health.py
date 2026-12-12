@@ -25,15 +25,44 @@
 ⚠️ 呢個模組**唔改** `data.json`、唔改 `scripts/`。它只出判據，接線由 `scripts/`
    或 CI 做（`scripts/` 唔在本 lane 授權內）。
 
+## 兩個校準——唔校準就會日日假紅（2026-12-13 實測）
+
+第一版閘直接拿 `now` 減源時戳，結果**星期日一定紅**，而且每個鐘次都虛報 6 小時。
+兩個都是量測偽影，唔係管道故障：
+
+1. **時區差 6 小時**。源時戳由 MT4 的 `TimeCurrent()` 寫，係 **broker 伺服器時間**
+   （EET，冬季 UTC+2）；`now` 係 **HKT**（UTC+8）。實測 160 個開市鐘次，
+   `commit 時刻 − 源時戳` 全部落在 6.0–6.2h（`Counter{6: 160}`，無一個例外）
+   ⇒ 純時區位移，唔係停更。唔扣的話 24h 門檻實際只有 18h，H4/H1 每個鐘次
+   都會「差 6 小時」，一有風吹草動就紅。
+   夏季 broker 轉 EEST（UTC+3）時位移變 5h；差 1h 對 24h 門檻可接受，
+   需要精確時用 `--broker-offset-hours` 覆寫。
+
+2. **冇休市日曆**。管道本身有休市判斷（`scripts/update_ccy_power.py` L19-33：
+   週六 05:00 → 週一 08:00 HKT 正常 `sys.exit(0)` 唔出稿）。所以週末源時戳
+   **本來就應該**停在週五收市，用 wall-clock 小時數去量必然超 24h。
+   實測 921 小時窗口：缺槽 330 個，其中 **255 個屬休市時段**（正常）、
+   75 個屬開市（真故障）；**休市時段卻有 commit：0 個** ⇒ 日曆規矩同實際
+   完全吻合，可以直接拿來當豁免依據。
+
+所以停更判據改用**開市小時數**（trading hours）而唔係 wall-clock：把
+`[源時戳 + broker 位移, now]` 之間只計市場開市的部分。每週開市 117h
+（168 − 週六 19h − 週日 24h − 週一 8h）。副作用要講明：休市期間撞正死管道，
+閘會寬容到約一個交易日才報——呢個正係卡 #18 的 24h 門檻本身的意思，
+唔係漏洞。
+
 ## 判據的來源
 
 * 分母表與恆等式：`engine/panel_identity.py`（2026-12-04 由 86,322 行真值反解，
   兩個 regime 逐行 0 例外）。
 * 停更門檻 24h：卡 #18 任務 1 原文「任何 TF 的 `data_timestamps` 超過 24h」。
+* 休市時段：`scripts/update_ccy_power.py::is_market_closed`（同一個規矩，
+  本模組重寫一份而唔 import，因為 `scripts/` 唔在授權內、亦唔應該由 `engine/`
+  依賴 `scripts/`）。
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .panel_identity import (
@@ -61,9 +90,64 @@ TIMEFRAMES = ("D1", "H4", "H1", "M30")
 _STAMP_FORMATS = ("%Y.%m.%d %H:%M", "%Y.%m.%d %H:%M:%S",
                   "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M")
 
+#: 源時戳 ∈ broker 伺服器時間（EET＝UTC+2，冬季）；`now` ∈ HKT（UTC+8）。
+#: 位移 6 小時，由 160 個開市鐘次實測 `commit − 源時戳` 全部 6.0–6.2h 反解。
+#: 夏季 broker 轉 EEST（UTC+3）⇒ 真實位移 5h，差 1h 對 24h 門檻可接受。
+BROKER_TO_HKT_HOURS = 6.0
+
+#: 每週開市小時數：168 − 週六 19h（05:00–24:00）− 週日 24h − 週一 8h = 117。
+OPEN_HOURS_PER_WEEK = 117.0
+
+#: `trading_hours_between` 的步長（分鐘）。24h 門檻用 15 分鐘粒度，
+#: 邊界誤差 ≤ 0.25h；唔用 1 小時是因為長跨度（D1 182 日）累積誤差會上到 ±1h。
+_STEP_MINUTES = 15
+
 
 class HealthError(ValueError):
     """檔案結構壞到無法定義健康（缺 `data`、缺 9 幣），唔係「唔健康」。"""
+
+
+def is_market_closed(moment: datetime) -> bool:
+    """HKT 的休市判斷——同 `scripts/update_ccy_power.py::is_market_closed` 同一規矩。
+
+    週六 05:00（紐約週五收市）→ 週一 08:00（悉尼週一開市）。
+    實測 921 小時窗口內「休市時段卻有 commit」＝0 個，所以呢條規矩同實際管道吻合。
+    """
+    weekday, hour = moment.weekday(), moment.hour   # 0=Mon, 5=Sat, 6=Sun
+    if weekday == 5 and hour >= 5:
+        return True
+    if weekday == 6:
+        return True
+    if weekday == 0 and hour < 8:
+        return True
+    return False
+
+
+def trading_hours_between(start: datetime, end: datetime) -> float:
+    """`[start, end]` 之間市場開市的小時數（按 HKT 日曆）。
+
+    `end <= start` 回 0.0。用中點分類每個步長，所以邊界精度 = `_STEP_MINUTES`。
+    """
+    if end <= start:
+        return 0.0
+    step = timedelta(minutes=_STEP_MINUTES)
+    total = 0.0
+    cursor = start
+    while cursor < end:
+        nxt = min(cursor + step, end)
+        mid = cursor + (nxt - cursor) / 2
+        if not is_market_closed(mid):
+            total += (nxt - cursor).total_seconds() / 3600.0
+        cursor = nxt
+    return total
+
+
+def to_hkt(stamp: Optional[datetime],
+           broker_offset_hours: float = BROKER_TO_HKT_HOURS) -> Optional[datetime]:
+    """源時戳（broker 時間）換成 HKT；`None` 原樣回 `None`。"""
+    if stamp is None:
+        return None
+    return stamp + timedelta(hours=broker_offset_hours)
 
 
 def parse_stamp(text: str) -> Optional[datetime]:
@@ -120,11 +204,18 @@ def check_timeframe(tf: str, values: Optional[Mapping[str, float]],
                     source_ts: Optional[str], now: datetime,
                     stale_hours: float = DEFAULT_STALE_HOURS,
                     wall_clock: Optional[dict] = None,
+                    broker_offset_hours: float = BROKER_TO_HKT_HOURS,
                     ) -> Dict[str, object]:
     """單一 TF 的健康判定。
 
     `wall_clock` 係頂層 `timestamp` 的解析結果（`{"stamp": datetime, "text": str}`），
     用嚟判「扮新數」；`None` 即上游冇寫，唔判該條。
+
+    年齡計**開市小時數**（`trading_hours_between`）而唔係 wall-clock：週末管道
+    按設計停寫，用 wall-clock 量必然假紅（見模組 docstring 的校準 2）。
+    回傳的 `age_hours` 有兩個 key 的意思：
+      * `age_hours`     —— 開市小時數（判 stale 用呢個）
+      * `wall_hours`    —— 扣時區後的 wall-clock 小時數（畀人睇）
     """
     issues: List[str] = []
     stamp = parse_stamp(source_ts or "")
@@ -133,9 +224,11 @@ def check_timeframe(tf: str, values: Optional[Mapping[str, float]],
     if values is None:
         return {
             "tf": tf, "source_ts": stamp_text, "age_hours": None,
+            "wall_hours": None, "source_hkt": None,
             "stale": True, "era": era_for_stamp(stamp), "fits": (),
             "invariant_ok": False, "issues": ["missing_tf"],
             "total": {}, "expected": {}, "deviation": {}, "tolerance": {},
+            "missing": list(CURRENCIES_9),
         }
 
     if not stamp_text:
@@ -143,15 +236,20 @@ def check_timeframe(tf: str, values: Optional[Mapping[str, float]],
     elif stamp is None:
         issues.append("unparseable_timestamp")
 
+    source_hkt = to_hkt(stamp, broker_offset_hours)
     age_hours: Optional[float] = None
-    if stamp is not None:
-        age_hours = (now - stamp).total_seconds() / 3600.0
+    wall_hours: Optional[float] = None
+    if source_hkt is not None:
+        wall_hours = (now - source_hkt).total_seconds() / 3600.0
+        age_hours = trading_hours_between(source_hkt, now)
         if age_hours > stale_hours:
             issues.append("stale")
 
-    if wall_clock and stamp is not None:
+    if wall_clock and source_hkt is not None:
         wc = wall_clock.get("stamp")
-        if wc is not None and (wc - stamp).total_seconds() / 3600.0 > stale_hours:
+        # 扮新數：wall clock 同源時戳都換成 HKT 再比，而且同樣只計開市小時，
+        # 否則週末的 wall clock 會令任何 TF 都被判 fake_refresh。
+        if wc is not None and trading_hours_between(source_hkt, wc) > stale_hours:
             issues.append("fake_refresh")
 
     verdict = check_values(values) if values else {
@@ -169,7 +267,9 @@ def check_timeframe(tf: str, values: Optional[Mapping[str, float]],
     return {
         "tf": tf,
         "source_ts": stamp_text,
+        "source_hkt": source_hkt,
         "age_hours": age_hours,
+        "wall_hours": wall_hours,
         "stale": "stale" in issues or "no_timestamp" in issues
                  or "unparseable_timestamp" in issues,
         "era": era,
@@ -185,7 +285,9 @@ def check_timeframe(tf: str, values: Optional[Mapping[str, float]],
 
 
 def check_document(doc: Mapping[str, object], now: Optional[datetime] = None,
-                   stale_hours: float = DEFAULT_STALE_HOURS) -> Dict[str, object]:
+                   stale_hours: float = DEFAULT_STALE_HOURS,
+                   broker_offset_hours: float = BROKER_TO_HKT_HOURS,
+                   ) -> Dict[str, object]:
     """整份 `data.json` 的健康報告。
 
     回傳 `{"ok", "now", "wall_clock", "timeframes": {tf: 判定}, "issues", "summary"}`。
@@ -210,7 +312,7 @@ def check_document(doc: Mapping[str, object], now: Optional[datetime] = None,
             tf,
             values if isinstance(values, Mapping) else None,
             stamps.get(tf) if isinstance(stamps, Mapping) else None,
-            now, stale_hours, wall_clock,
+            now, stale_hours, wall_clock, broker_offset_hours,
         )
 
     doc_issues: List[str] = []
@@ -225,6 +327,7 @@ def check_document(doc: Mapping[str, object], now: Optional[datetime] = None,
         "now": now,
         "wall_clock": wall_clock,
         "stale_hours": stale_hours,
+        "broker_offset_hours": broker_offset_hours,
         "timeframes": per_tf,
         "issues": doc_issues,
         "summary": summarise({"timeframes": per_tf, "issues": doc_issues,
@@ -246,11 +349,13 @@ def summarise(report: Mapping[str, object]) -> str:
     for tf in TIMEFRAMES:
         row = per_tf.get(tf) or {}
         age = row.get("age_hours")
-        age_txt = "—" if age is None else "%.1fh" % age
+        wall = row.get("wall_hours")
+        # age=開市小時（判 stale 用）；wall=扣 6h 時區差後的實際鐘錶時間，畀人對數
+        age_txt = "—" if age is None else "%.1f/%.1f" % (age, wall or 0.0)
         fits = row.get("fits") or ()
         fits_txt = "+".join(str(k) for k in fits) if fits else "none"
         marks = ",".join(row.get("issues") or ()) or "ok"
-        lines.append("  %-3s ts=%-18s age=%-7s K=%s  %s"
+        lines.append("  %-3s ts=%-18s open/wall=%-13s K=%s  %s"
                      % (tf, row.get("source_ts") or "—", age_txt, fits_txt, marks))
     return "\n".join(lines)
 
@@ -274,7 +379,11 @@ def build_parser():
     p.add_argument("--now", default=None,
                    help="參考時刻（ISO 或 %%Y.%%m.%%d %%H:%%M）；唔給就用系統時間")
     p.add_argument("--stale-hours", type=float, default=DEFAULT_STALE_HOURS,
-                   help="停更門檻（小時），預設 %.0f" % DEFAULT_STALE_HOURS)
+                   help="停更門檻（開市小時數），預設 %.0f" % DEFAULT_STALE_HOURS)
+    p.add_argument("--broker-offset-hours", type=float,
+                   default=BROKER_TO_HKT_HOURS,
+                   help="broker 伺服器時間 → HKT 的位移小時，預設 %.0f"
+                        "（夏季 EEST 為 5）" % BROKER_TO_HKT_HOURS)
     p.add_argument("--json", action="store_true", help="輸出 JSON（供 CI 解析）")
     return p
 
@@ -293,7 +402,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         now = parsed
     try:
         doc = load_document(args.data)
-        report = check_document(doc, now=now, stale_hours=args.stale_hours)
+        report = check_document(doc, now=now, stale_hours=args.stale_hours,
+                                broker_offset_hours=args.broker_offset_hours)
     except (HealthError, OSError, ValueError) as exc:
         print("ERROR: %s" % exc)
         return 2
