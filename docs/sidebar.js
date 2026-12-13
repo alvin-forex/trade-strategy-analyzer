@@ -209,4 +209,16 @@
       });
     });
   });
+
+  // === 策略提示橫幅（卡 #136）：alerts_banner.js 自己 fetch data/alerts.json
+  // 並建容器，呢度只負責載入腳本。放喺 sidebar.js 係因為 745 頁都已載它，
+  // 唔使逐頁加 mount point。腳本自己會跳過密碼頁同 iframe。
+  (function loadAlertsBanner(){
+    if(document.getElementById('tsa-alerts-banner-js')) return;
+    var s = document.createElement('script');
+    s.id = 'tsa-alerts-banner-js';
+    s.src = cssDepth + 'alerts_banner.js';
+    s.async = true;
+    document.head.appendChild(s);
+  })();
 })();
