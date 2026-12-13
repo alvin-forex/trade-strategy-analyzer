@@ -1,7 +1,7 @@
 /* TSA 策略提示橫幅 — 客戶端渲染器（卡 #136）
  *
  * 資料源：docs/data/alerts.json（單一真相源；改 JSON 就全站生效，唔使改 HTML）
- * 掛載：由 docs/sidebar.js 載入（sidebar.js 已覆蓋 745 頁），自己計深度、
+ * 掛載：由 docs/sidebar.js 載入（sidebar.js 已覆蓋 746／758 頁），自己計深度、
  *       自己建容器，唔需要每頁加 mount point。
  *
  * 設計要點
