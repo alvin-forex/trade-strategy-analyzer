@@ -143,23 +143,103 @@ def read_csv():
             ts_map[tf] = row.get('timestamp', '')
     return data, all_rows, ts_map
 
-def update_data_json(ccy_data, ts_map=None):
-    """Update data.json with latest CCY Power values"""
+def _health_module():
+    """Import the repo's CCY Power health gate (engine/ccy_power_health.py).
+
+    The script runs from the repo root in OC's workspace
+    (/home/alvin/.openclaw/workspace/trade_strategy_analyzer/scripts/), so the
+    repo root has to be on sys.path before `engine` is importable.
+    """
+    import importlib
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    return importlib.import_module('engine.ccy_power_health')
+
+
+#: Live timeframes the public page's summary must depend on (card #18)
+LIVE_TIMEFRAMES = ('H4', 'H1')
+
+
+def build_data_document(ccy_data, ts_map=None, now=None):
+    """Build the data.json document with per-TF freshness flags (card #18).
+
+    * `stale` maps every TF to True/False (computed by engine.ccy_power_health,
+      same rules as the CLI gate).
+    * Top-level `timestamp` is the latest SOURCE timestamp among fresh TFs
+      (real data time, never wall clock). Wall clock goes to `generated_at`.
+    * `health` records the gate verdict + issues list.
+    Returns (document, health_report).
+    """
+    now = now or datetime.now()
     out = {
         "success": True,
-        "timestamp": datetime.now().strftime("%Y.%m.%d %H:%M"),
-        "data": ccy_data
+        "timestamp": now.strftime("%Y.%m.%d %H:%M"),
+        "data": ccy_data,
     }
     if ts_map:
         out["data_timestamps"] = ts_map  # real source reading times (per TF)
-    
+    health = _health_module()
+    report = health.check_document(out, now=now)
+    stale = {}
+    for tf, row in report["timeframes"].items():
+        stale[tf] = bool(row["stale"])
+    fresh = sorted(tf for tf in ccy_data if stale.get(tf) is False)
+    stale_tfs = sorted(tf for tf, is_stale in stale.items() if is_stale)
+    out["stale"] = stale
+    out["fresh_timeframes"] = fresh
+    out["stale_timeframes"] = stale_tfs
+    out["generated_at"] = now.strftime("%Y.%m.%d %H:%M")
+    fresh_ts = [(ts_map or {}).get(tf) for tf in fresh]
+    fresh_ts = [t for t in fresh_ts if t]
+    all_ts = [t for t in (ts_map or {}).values() if t]
+    if fresh_ts:
+        out["timestamp"] = max(fresh_ts)
+        out["timestamp_kind"] = "latest_fresh_source"
+    elif all_ts:
+        out["timestamp"] = max(all_ts)
+        out["timestamp_kind"] = "latest_source_all_stale"
+    else:
+        out["timestamp_kind"] = "generated_at"
+    out["health"] = {"ok": bool(report["ok"]), "issues": list(report["issues"])}
+    return out, report
+
+
+def health_exit_code(report, strict=False):
+    """Exit code for cron AFTER data.json has been written.
+
+    Card #18 acceptance: the gate must not stop H1/H4 output while D1/M30 are
+    still broken. So:
+      * strict (env CCY_POWER_HEALTH_STRICT=1): any issue -> 1
+      * default: 1 only when a LIVE TF (H4 or H1) has issues; stale-only
+        issues on other TFs are written into data.json (`stale:true`) and
+        exit 0 so cron keeps publishing H4/H1.
+    """
+    if report.get("ok"):
+        return 0
+    if strict:
+        return 1
+    rows = report.get("timeframes") or {}
+    for tf in LIVE_TIMEFRAMES:
+        if (rows.get(tf) or {}).get("issues"):
+            return 1
+    return 0
+
+
+def update_data_json(ccy_data, ts_map=None, now=None):
+    """Update data.json with latest CCY Power values + per-TF stale flags."""
+    out, report = build_data_document(ccy_data, ts_map, now=now)
     with open(DATA_JSON, 'w') as f:
         json.dump(out, f, indent=2)
     
-    print(f"[OK] data.json updated: {len(ccy_data)} TFs")
+    print(f"[OK] data.json updated: {len(ccy_data)} TFs "
+          f"(fresh={out['fresh_timeframes']} stale={out['stale_timeframes']})")
     for tf, vals in ccy_data.items():
         top = sorted(vals.items(), key=lambda x: -x[1])[:3]
-        print(f"  {tf}: {', '.join(f'{k}={v:.1f}' for k,v in top)}")
+        mark = " [STALE]" if out['stale'].get(tf) else ""
+        print(f"  {tf}: {', '.join(f'{k}={v:.1f}' for k,v in top)}{mark}")
+    print(report["summary"])
+    return report
 
 def save_to_db(ccy_data, ts_map=None):
     """Save CCY Power data to ccy_power_v3 for timeline history.
@@ -394,7 +474,7 @@ if __name__ == "__main__":
         except ValueError:
             pass
 
-    update_data_json(ccy_data, ts_map)
+    report = update_data_json(ccy_data, ts_map)
     save_to_db(ccy_data, ts_map)
     update_timeline_json()
     
@@ -429,5 +509,12 @@ if __name__ == "__main__":
         html = html.replace('</head>', inject + '</head>')
         with open(HTML_PATH, 'w') as f: f.write(html)
         print("[OK] HTML inline data injected (power + timeline)")
-    
+
+    # Staleness gate exit code (card #18): data.json is already written with
+    # per-TF stale flags; only fail the cron when a LIVE TF (H4/H1) is broken.
+    strict = os.environ.get('CCY_POWER_HEALTH_STRICT') == '1'
+    rc = health_exit_code(report, strict=strict)
+    if rc:
+        print(f"[FAIL] CCY Power health gate: {'strict' if strict else 'live TF issue'} -> exit {rc}")
+        sys.exit(rc)
     print("[DONE] CCY Power update complete")
