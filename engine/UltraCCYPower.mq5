@@ -1,5 +1,7 @@
 //+------------------------------------------------------------------+
-//|                                    CurrencyPower_count_v1.mq5    |
+//|  UltraCCYPower.mq5                                               |
+//|  Name: UltraCCYPower (owner naming 2026-12-15); formerly         |
+//|  CurrencyPower_count_v1; history stays as v1.00.                 |
 //|                                                                  |
 //|  MT5 indicator: 9-currency strength from the ORIGINAL COUNT      |
 //|  model, not the RSI/ATR% weighting used by CurrencyPower_v3.     |
@@ -106,7 +108,7 @@ input bool InpAlertOnExtremes = false;       // Alert when a currency crosses 8.
 
 string   g_CCY[N_CURRENCIES] = {"XAU","USD","EUR","JPY","GBP","AUD","CAD","CHF","NZD"};
 int      g_N[N_CURRENCIES]   = {5, 8, 8, 8, 8, 8, 7, 7, 7};
-string   g_Prefix            = "CPC1_";
+string   g_Prefix            = "UCP1_";
 
 //: The 28 fiat pairs, verbatim from CurrencyPower_v3.mq5 Pairs[28][2].
 string g_Pairs[28][2] =
@@ -314,14 +316,14 @@ bool BuildUniverse()
          diff += StringFormat(" %s derived=%d pinned=%d;", g_CCY[c], derived[c], g_N[c]);
         }
 
-   PrintFormat("CP-CNT v1.00: universe %d/%d resolved, C=%d, TF=%s",
+   PrintFormat("UCP v1.00: universe %d/%d resolved, C=%d, TF=%s",
                g_resolved, UNIVERSE_SIZE, COMPARE_COUNT, EnumToString(InpPairTF));
    if(g_missing > 0)
-      PrintFormat("CP-CNT v1.00: MISSING %d -> %s", g_missing, g_missingList);
+      PrintFormat("UCP v1.00: MISSING %d -> %s", g_missing, g_missingList);
    if(!countsOk)
-      PrintFormat("CP-CNT v1.00: N_c MISMATCH ->%s", diff);
+      PrintFormat("UCP v1.00: N_c MISMATCH ->%s", diff);
    else
-      PrintFormat("CP-CNT v1.00: N_c table verified (8,8,8,8,8,7,7,7,5 = 66)");
+      PrintFormat("UCP v1.00: N_c table verified (8,8,8,8,8,7,7,7,5 = 66)");
 
    return (g_resolved == UNIVERSE_SIZE && countsOk);
   }
@@ -354,7 +356,7 @@ void DumpLattice()
         }
       Print(row);
      }
-   PrintFormat("CP-CNT v1.00: lattice points=%d half-up mismatches=%d", printed, bad);
+   PrintFormat("UCP v1.00: lattice points=%d half-up mismatches=%d", printed, bad);
   }
 
 void CleanupObjects()
@@ -412,7 +414,7 @@ int OnInit()
    IndicatorSetDouble(INDICATOR_LEVELVALUE, 0, 3.0);
    IndicatorSetDouble(INDICATOR_LEVELVALUE, 1, 4.5);
    IndicatorSetDouble(INDICATOR_LEVELVALUE, 2, 6.0);
-   IndicatorSetString(INDICATOR_SHORTNAME, "CCYPower Count v1.00");
+   IndicatorSetString(INDICATOR_SHORTNAME, "Ultra CCY Power v1.00");
 
    for(int i = 0; i < 9; i++)
       PlotIndexSetInteger(i, PLOT_SHOW_DATA, false);
@@ -426,24 +428,24 @@ int OnInit()
       g_have[i] = false;
      }
 
-   g_sub = ChartWindowFind(0, "CCYPower Count v1.00");
+   g_sub = ChartWindowFind(0, "Ultra CCY Power v1.00");
 
    if(InpLookbackBars < 50 || InpLookbackBars > 20000)
      {
-      PrintFormat("CP-CNT: InpLookbackBars=%d out of range [50,20000]", InpLookbackBars);
+      PrintFormat("UCP: InpLookbackBars=%d out of range [50,20000]", InpLookbackBars);
       return(INIT_PARAMETERS_INCORRECT);
      }
 
    bool ok = BuildUniverse();
    if(!ok && InpRequireFullUniverse)
      {
-      PrintFormat("CP-CNT: refusing to start -- the count model is pinned to %d instruments "
+      PrintFormat("UCP: refusing to start -- the count model is pinned to %d instruments "
                   "and N_c=(8,8,8,8,8,7,7,7,5). Missing: %s",
                   UNIVERSE_SIZE, g_missingList);
       return(INIT_PARAMETERS_INCORRECT);
      }
    if(!ok)
-      Print("CP-CNT: WARNING running on a partial universe -- power values are NOT comparable to truth");
+      Print("UCP: WARNING running on a partial universe -- power values are NOT comparable to truth");
 
    if(InpVerbose)
       DumpLattice();
@@ -532,7 +534,7 @@ int OnCalculate(const int rates_total,
      }
    if(shortest <= 0)
      {
-      PrintFormat("CP-CNT: not enough history on %s (shortest usable=%d)", EnumToString(InpPairTF), shortest);
+      PrintFormat("UCP: not enough history on %s (shortest usable=%d)", EnumToString(InpPairTF), shortest);
       return(rates_total);
      }
    int limit = MathMin(maxCompute, shortest);
@@ -617,9 +619,9 @@ int OnCalculate(const int rates_total,
             if(panelPw[c] == EMPTY_VALUE || g_prevPw[c] == EMPTY_VALUE)
                continue;
             if(panelPw[c] >= 8.0 && g_prevPw[c] < 8.0)
-               Alert("CCYPower Count v1: ", g_CCY[c], " reached ", DoubleToString(panelPw[c], 2));
+               Alert("Ultra CCY Power v1: ", g_CCY[c], " reached ", DoubleToString(panelPw[c], 2));
             if(panelPw[c] <= 1.0 && g_prevPw[c] > 1.0)
-               Alert("CCYPower Count v1: ", g_CCY[c], " fell to ", DoubleToString(panelPw[c], 2));
+               Alert("Ultra CCY Power v1: ", g_CCY[c], " fell to ", DoubleToString(panelPw[c], 2));
            }
         }
 
@@ -720,7 +722,7 @@ void DrawPanel()
 
    int y = top + 4;
    SetLbl(g_Prefix + "HDR", InpPanelX + 8, y,
-          StringFormat("CCY POWER CNT  C=%d  %s", COMPARE_COUNT, EnumToString(InpPairTF)),
+          StringFormat("ULTRA CCY POWER  C=%d  %s", COMPARE_COUNT, EnumToString(InpPairTF)),
           InpTextColor, InpFontSize, "Courier New Bold");
    y += rowH;
 

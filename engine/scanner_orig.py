@@ -47,7 +47,7 @@ score is 17 / 26. So the remaining gap is a data-feed difference, not an
 algorithm difference -- that is an inference: it can only be closed with the
 bars of the MT4 chart that produced the screenshot.
 
-``engine/martingale_scanner/MartingaleScanner_OrigClone.mq5`` is this module
+``engine/martingale_scanner/UltraMartingaleScanner.mq5`` is this module
 translated to MQL5; ``tests/test_scanner_orig.py`` pins both to the screenshots.
 """
 

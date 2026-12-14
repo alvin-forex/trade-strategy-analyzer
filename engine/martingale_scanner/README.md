@@ -1,6 +1,7 @@
-# Martingale Scanner: MT5 clone of the original MT4 panel
+# Ultra Martingale Scanner: MT5 clone of the original MT4 panel
 
-`MartingaleScanner_OrigClone.mq5` is a clean-room MT5 re-implementation of the
+`UltraMartingaleScanner.mq5` (owner naming 2026-12-15; formerly
+`MartingaleScanner_OrigClone.mq5`) is a clean-room MT5 re-implementation of the
 MT4 indicator **Martingale Scanner v1.00** (a protected `.ex4`; none of its code
 was seen). It is not a revision of AGY's `MartingaleScanner_v1.mq5` (in
 `agent-exchange/postbox/shared/martingale_scanner_mt5/`), which is untouched.
@@ -70,7 +71,7 @@ The Live panel says so on its last line.
    machine uses (Alpari demo).
 2. Inputs: Analysis Time Range = `Date Range`, Custom Start Date =
    `2026.10.14 02:00`, Custom End Date = `2026.12.11 19:00`.
-3. The Experts journal prints `MartingaleScanner: ...` on the first run and on
+3. The Experts journal prints `UltraMartingaleScanner: ...` on the first run and on
    every new bar. Expected (pre-registered from the MT5 bars fetched on
    2026-12-12 01:37 server time, `evidence/scanner/mt5_EURAUD_H1_bars.csv`):
 

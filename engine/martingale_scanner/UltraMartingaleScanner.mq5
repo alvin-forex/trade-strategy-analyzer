@@ -1,5 +1,7 @@
 //+------------------------------------------------------------------+
-//|                                   MartingaleScanner_OrigClone.mq5 |
+//|  UltraMartingaleScanner.mq5                                      |
+//|  Name: UltraMartingaleScanner (owner naming 2026-12-15);         |
+//|  formerly MartingaleScanner_OrigClone; history stays as v1.00.   |
 //|  MT5 clone of the MT4 panel "Martingale Scanner v1.00".          |
 //|                                                                  |
 //|  Clean-room: the original is a protected .ex4 and none of its    |
@@ -11,7 +13,7 @@
 //|  The Live tab is a documented approximation: the original's      |
 //|  batch rules are not published (assumptions A1-A5 in the README).|
 //|                                                                  |
-//|  Object prefix: "MSC_".  Buffer 0 = price of the merged pivots   |
+//|  Object prefix: "UMS_".  Buffer 0 = price of the merged pivots   |
 //|  (0 elsewhere), not drawn, readable through iCustom/CopyBuffer.  |
 //+------------------------------------------------------------------+
 #property copyright "ZCODE for Alvin"
@@ -84,7 +86,7 @@ input color                 InpTextDownColor                 = C'255,0,0'; // Wa
 input bool                  InpRecalcEveryTick               = true; // Recalculate on every tick
 input bool                  InpLogSummary                    = true; // Print the Scan Summary to the Experts journal (first run + new bar)
 
-#define PFX              "MSC_"
+#define PFX              "UMS_"
 #define TAB_LIVE         0
 #define TAB_SUMMARY      1
 #define TAB_COLOR        2
@@ -1317,7 +1319,7 @@ void RenderPanel()
 
    PanelRect("BG", x0, y0 + body_top, W, H - body_top, C'204,232,204', C'150,190,150');
    PanelRect("TITLE", x0, y0, W, 20, C'214,228,240', C'120,150,180');
-   PanelLabel("TITLE_TXT", x0 + 6, y0 + 3, "Martingale Scanner Panel", clrBlack, fs);
+   PanelLabel("TITLE_TXT", x0 + 6, y0 + 3, "Ultra Martingale Scanner Panel", clrBlack, fs);
    PanelRect("STATUS", x0, y0 + H - status_h, W, status_h, C'240,240,240', C'150,150,150');
    PanelLabel("STATUS_TXT", x0 + W - 142, y0 + H - status_h + 3,
               TimeToString(TimeLocal(), TIME_DATE | TIME_SECONDS), clrBlack, fs);
@@ -1570,8 +1572,8 @@ void LogSummary()
    BuildLines();
    int m = ArraySize(g_Line);
    for(int i = 0; i < m; i++)
-      Print("MartingaleScanner: ", g_Line[i]);
-   PrintFormat("MartingaleScanner: counts %d/%d/%d waves %d raw %d window %s..%s",
+      Print("UltraMartingaleScanner: ", g_Line[i]);
+   PrintFormat("UltraMartingaleScanner: counts %d/%d/%d waves %d raw %d window %s..%s",
                g_Stat[0].count, g_Stat[1].count, g_Stat[2].count, g_nWave, g_nRaw,
                (g_WinEnd >= g_WinStart) ? Stamp(g_T[g_WinStart]) : "n/a",
                (g_WinEnd >= g_WinStart) ? Stamp(g_T[g_WinEnd]) : "n/a");
@@ -1743,7 +1745,7 @@ int OnInit()
   {
    if(InpDepth < 2 || InpBackstep < 1 || InpBackstep >= InpDepth)
      {
-      Print("MartingaleScanner: Backstep must be >= 1 and smaller than Depth");
+      Print("UltraMartingaleScanner: Backstep must be >= 1 and smaller than Depth");
       return INIT_PARAMETERS_INCORRECT;
      }
    SetIndexBuffer(0, g_BufPivot, INDICATOR_DATA);
@@ -1751,7 +1753,7 @@ int OnInit()
    PlotIndexSetDouble(0, PLOT_EMPTY_VALUE, 0.0);
    PlotIndexSetString(0, PLOT_LABEL, "Merged pivot");
    IndicatorSetString(INDICATOR_SHORTNAME,
-                      StringFormat("Martingale Scanner (%d)(%d)(%d)(%s%%)", InpDepth,
+                      StringFormat("Ultra Martingale Scanner (%d)(%d)(%d)(%s%%)", InpDepth,
                                    InpDeviation, InpBackstep, MergePctText()));
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
 

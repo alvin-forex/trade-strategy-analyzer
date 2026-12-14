@@ -1,6 +1,6 @@
 """Card #113 / #37: the MT5 CCY Power count-model indicator's pinned constants.
 
-``engine/CurrencyPower_count_v1.mq5`` is compiled and deployed on the MT5 side,
+``engine/UltraCCYPower.mq5`` is compiled and deployed on the MT5 side,
 so no Python test can exercise its maths. What *can* be pinned deterministically
 is everything that has already gone wrong once in this repo's parity work:
 
@@ -28,7 +28,7 @@ from engine.ccy_pair_map import CURRENCIES_9 as MAP_CURRENCIES, SOURCE_GOLD_Q, S
 from engine.count_power import COMPARE_COUNT, quantise
 
 MQ5 = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))), "engine", "CurrencyPower_count_v1.mq5")
+    os.path.abspath(__file__)))), "engine", "UltraCCYPower.mq5")
 
 #: The pinned divisor table. Kept here as literal expected values on purpose:
 #: a test that recomputes them from the .mq5 would agree with any mistake.
@@ -155,7 +155,7 @@ class TestSourceHygiene(unittest.TestCase):
     def test_strict_and_prefix_cleanup(self):
         src = _source()
         self.assertIn("#property strict", src)
-        self.assertIn('g_Prefix            = "CPC1_"', src)
+        self.assertIn('g_Prefix            = "UCP1_"', src)
         # Cleanup must be scoped to our own prefix, never ObjectsDeleteAll(0).
         self.assertNotIn("ObjectsDeleteAll", src)
         self.assertIn("StringFind(name, g_Prefix) == 0", src)
