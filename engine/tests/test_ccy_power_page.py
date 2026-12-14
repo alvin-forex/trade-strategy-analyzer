@@ -156,17 +156,16 @@ console.log(JSON.stringify(out));
 
     def test_chips_show_source_timestamps_and_stale_flags(self):
         out = self._run(self.DATA)
-        self.assertEqual(len(out["chips"]), 4)
+        # M30 retired 2026-12-15 → three chips only (D1/H4/H1)
+        self.assertEqual(len(out["chips"]), 3)
         d1 = [c for c in out["chips"] if c.startswith("D1")][0]
         h4 = [c for c in out["chips"] if c.startswith("H4")][0]
-        m30 = [c for c in out["chips"] if c.startswith("M30")][0]
         self.assertIn("2026.06.12 15:17", d1)
         self.assertIn("STALE", d1)
         self.assertIn("is-stale", d1)
         self.assertIn("2026.12.14 21:58", h4)
         self.assertNotIn("is-stale", h4)
-        self.assertIn("2026.10.16 17:56", m30)
-        self.assertIn("STALE", m30)
+        self.assertFalse(any(c.startswith("M30") for c in out["chips"]), out["chips"])
 
     def test_summary_skips_stale_and_fallback_marks_stale(self):
         out = self._run(self.DATA)

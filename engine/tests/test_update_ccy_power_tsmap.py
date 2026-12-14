@@ -64,12 +64,13 @@ class _PatchedPaths(unittest.TestCase):
 
 
 class TsMapPickedRowTests(_PatchedPaths):
-    def test_m30_timestamp_follows_picked_valid_row_not_corrupt_last_row(self):
+    def test_retired_m30_rows_are_ignored_even_with_valid_rows(self):
+        """CCY 六步第四步：M30 停用——reader CSV 內 M30 行（好行或壞行）
+        一律唔再入 data / ts_map；其餘 TF 照讀。"""
         with tempfile.TemporaryDirectory() as d:
             text = HEADER
-            # H1：正常幾行
             text += VALID_ROW.format(ts="2026.12.14 21:55", tf="H1")
-            # M30：兩行有效，之後三行壞行（模擬真機）
+            text += VALID_ROW.format(ts="2026.12.14 21:58", tf="H4")
             text += VALID_ROW.format(ts="2026.10.16 17:50", tf="M30")
             text += VALID_ROW.format(ts="2026.10.16 17:56", tf="M30")
             text += CORRUPT_ROW.format(ts="2026.10.19 11:19", tf="M30")
@@ -79,12 +80,10 @@ class TsMapPickedRowTests(_PatchedPaths):
 
             data, _rows, ts_map = ucp.read_csv()
 
-        # 時戳要係揀中嗰行（17:56），唔係檔案最後一行（10-19 11:27）
-        self.assertEqual(ts_map["M30"], "2026.10.16 17:56")
-        self.assertEqual(ts_map["H1"], "2026.12.14 21:55")
-        # 數值都係嗰行（XAU 6.75 / USD 2.75）
-        self.assertAlmostEqual(data["M30"]["XAU"], 6.75)
-        self.assertAlmostEqual(data["M30"]["USD"], 2.75)
+        self.assertEqual(set(data), {"H1", "H4"})
+        self.assertEqual(ts_map, {"H1": "2026.12.14 21:55", "H4": "2026.12.14 21:58"})
+        self.assertNotIn("M30", data)
+        self.assertNotIn("M30", ts_map)
 
     def test_timestamp_only_valid_tf_reported(self):
         """一個 TF 全部係壞行 → 唔應該出現在 data 或 ts_map。"""
@@ -102,19 +101,23 @@ class TsMapPickedRowTests(_PatchedPaths):
         self.assertNotIn("M30", data)
         self.assertNotIn("M30", ts_map)
 
-    def test_reference_reader_csv_m30_picked_ts(self):
+    def test_reference_reader_csv_drops_m30_and_keeps_d1_h4_h1(self):
         """repo 內真參考檔（ccy_backtest/ref/ccy_power_reader.csv）回歸：
-        M30 揀中行 = 2026.10.16 17:56，唔係壞行 2026.10.19 11:27。"""
+        18,166 行 M30 全部唔入（最後有效 17:56、之後 167 行壞行）；
+        D1/H4/H1 時戳用被揀中嗰行（D1 2026.06.12 15:17、H4/H1 2026.11.20 23:53）。"""
         ref = os.path.join(REPO_ROOT, "ccy_backtest", "ref", "ccy_power_reader.csv")
         if not os.path.exists(ref):
             self.skipTest("reference reader csv not in tree")
         ucp.READER_CSV_PATH = ref
         data, _rows, ts_map = ucp.read_csv()
 
-        self.assertEqual(ts_map["M30"], "2026.10.16 17:56")
+        self.assertEqual(set(data), {"D1", "H4", "H1"})
+        self.assertEqual(set(ts_map), {"D1", "H4", "H1"})
         self.assertEqual(ts_map["D1"], "2026.06.12 15:17")
-        self.assertAlmostEqual(data["M30"]["XAU"], 6.75)
-        self.assertAlmostEqual(data["M30"]["GBP"], 5.43)
+        self.assertEqual(ts_map["H4"], "2026.11.20 23:53")
+        self.assertEqual(ts_map["H1"], "2026.11.20 23:53")
+        self.assertAlmostEqual(data["D1"]["GBP"], 6.43)
+        self.assertAlmostEqual(data["H4"]["JPY"], 7.25)
 
 
 class FreshnessDocumentTests(_PatchedPaths):
@@ -140,19 +143,25 @@ class FreshnessDocumentTests(_PatchedPaths):
         data, ts_map = self._fresh_data()
         doc, report = ucp.build_data_document(data, ts_map, now=self.NOW)
 
-        self.assertEqual(doc["stale"], {"D1": True, "H4": False, "H1": False, "M30": True})
+        # M30 已停用：build_data_document 喺文件邊界丟走 M30（六步第四步）
+        self.assertNotIn("M30", doc["data"])
+        self.assertNotIn("M30", doc["data_timestamps"])
+        self.assertNotIn("M30", doc["stale"])
+        self.assertEqual(set(doc["data"]), {"D1", "H4", "H1"})
+        self.assertEqual(doc["stale"], {"D1": True, "H4": False, "H1": False})
         self.assertEqual(doc["fresh_timeframes"], ["H1", "H4"])
-        self.assertEqual(doc["stale_timeframes"], ["D1", "M30"])
+        self.assertEqual(doc["stale_timeframes"], ["D1"])
         # 頂層 timestamp 係新鮮 TF 的真源時戳（唔係 wall clock 2026.12.16 12:00）
         self.assertEqual(doc["timestamp"], "2026.12.16 05:59")
         self.assertEqual(doc["timestamp_kind"], "latest_fresh_source")
         self.assertEqual(doc["generated_at"], "2026.12.16 12:00")
-        # 健康報告同 CLI 閘同一份判據（D1/M30 紅、H4/H1 綠）
+        # 健康報告同 CLI 閘同一份判據（D1 紅、H4/H1 綠）
         self.assertFalse(report["ok"])
         self.assertIn("D1:stale", report["issues"])
-        self.assertIn("M30:stale", report["issues"])
+        self.assertFalse(any("M30" in i for i in report["issues"]), report["issues"])
         self.assertFalse(report["timeframes"]["H4"]["issues"])
         self.assertFalse(report["timeframes"]["H1"]["issues"])
+        self.assertEqual(set(report["timeframes"]), {"D1", "H4", "H1"})
         # H1/H4 內容逐位不變
         self.assertEqual(doc["data"]["H4"], data["H4"])
         self.assertEqual(doc["data"]["H1"], data["H1"])
@@ -160,17 +169,17 @@ class FreshnessDocumentTests(_PatchedPaths):
     def test_all_fresh_sets_ts_kind_and_no_issue(self):
         data, ts_map = self._fresh_data()
         ts_map = {"D1": "2026.12.16 05:50", "H4": "2026.12.16 05:55",
-                  "H1": "2026.12.16 05:59", "M30": "2026.12.16 05:30"}
-        data = {tf: {c: 4.5 for c in data["H4"]} for tf in data}
+                  "H1": "2026.12.16 05:59"}
+        data = {tf: {c: 4.5 for c in data["H4"]} for tf in ("D1", "H4", "H1")}
         doc, report = ucp.build_data_document(data, ts_map, now=self.NOW)
         self.assertTrue(report["ok"], report["summary"])
-        self.assertEqual(doc["fresh_timeframes"], ["D1", "H1", "H4", "M30"])
+        self.assertEqual(doc["fresh_timeframes"], ["D1", "H1", "H4"])
         self.assertEqual(doc["stale_timeframes"], [])
         self.assertEqual(doc["timestamp"], "2026.12.16 05:59")
         self.assertEqual(doc["timestamp_kind"], "latest_fresh_source")
 
     def test_exit_code_zero_when_only_stale_tfs_have_issues(self):
-        """卡 #18：D1/M30 未修好前唔准停 H4/H1 出稿 ⇒ 預設 exit 0。"""
+        """卡 #18：D1 未修好前唔准停 H4/H1 出稿 ⇒ 預設 exit 0。"""
         data, ts_map = self._fresh_data()
         _doc, report = ucp.build_data_document(data, ts_map, now=self.NOW)
         self.assertFalse(report["ok"])
@@ -196,10 +205,11 @@ class FreshnessDocumentTests(_PatchedPaths):
         self.assertEqual(doc["stale"]["D1"], True)
         self.assertEqual(doc["stale"]["H4"], False)
         self.assertEqual(doc["timestamp"], "2026.12.16 05:59")
-        # D1/M30 stale + fake_refresh；M30 時戳（2026.10.16 17:56）同 32 隻年代一致，
-        # 所以冇 regime_contradiction（修好時戳之前，2026.10.19 會撞出呢條）
-        self.assertEqual(doc["health"]["issues"], ["D1:stale", "D1:fake_refresh",
-                                                   "M30:stale", "M30:fake_refresh"])
+        # M30 已停用：唔再寫入 data / data_timestamps / health issues
+        self.assertNotIn("M30", doc["data"])
+        self.assertNotIn("M30", doc["data_timestamps"])
+        # D1 stale + fake_refresh（M30 已退休，唔再有 M30 兩條）
+        self.assertEqual(doc["health"]["issues"], ["D1:stale", "D1:fake_refresh"])
 
 
 if __name__ == "__main__":
