@@ -71,6 +71,13 @@
     .summary-item { text-align: center; }
     .summary-value { font-size: 1.5rem; font-weight: 800; font-family: var(--font-main); }
     .summary-label { font-size: 0.75rem; color: var(--text2); margin-top: 0.25rem; }
+    .summary-source { text-align: center; font-size: 0.7rem; color: var(--text2); margin: -1rem 0 1rem; }
+    .summary-source.is-stale { color: var(--red); }
+    .tf-status-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin: 0 0 1.5rem; }
+    .tf-status-chip { font-size: 0.7rem; padding: 0.15rem 0.55rem; border-radius: 9999px; border: 1px solid var(--border); color: var(--text2); }
+    .tf-status-chip.is-stale { border-color: var(--red); color: var(--red); background: rgba(239, 68, 68, 0.12); }
+    .heatmap-cell.tf-label.is-stale { color: var(--red); background: rgba(239, 68, 68, 0.12); }
+    .heatmap-cell.is-stale { opacity: 0.45; }
     .pulse-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; animation: pulse 2s infinite; }
     .pulse-green { background: var(--green); }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -210,6 +217,8 @@
             <div class="summary-item"><div class="summary-value" style="color: var(--primary)" id="spread-value">--</div><div class="summary-label">Spread</div></div>
             <div class="summary-item"><div class="summary-value" style="color: var(--text2)" id="total-currencies">9</div><div class="summary-label">Currencies</div></div>
         </div>
+        <div id="summary-source" class="summary-source">--</div>
+        <div id="tf-status-bar" class="tf-status-bar"></div>
         <div class="heatmap-card">
             <div class="heatmap-header">
                 <div class="tf-label"><i class="fas fa-th"></i> MTF Heatmap</div>
@@ -306,14 +315,57 @@
                 el.appendChild(d);
             });
         }
-        function updateSummary(data) { if (!data || !data.D1) return; const s = Object.entries(data.D1).sort((a,b) => b[1]-a[1]); document.getElementById('strongest-currency').textContent = s[0][0]; document.getElementById('weakest-currency').textContent = s[s.length-1][0]; document.getElementById('spread-value').textContent = (s[0][1]-s[s.length-1][1]).toFixed(2); }
-        function updateTimestamps(ts) { ['d1-ts','h4-ts','h1-ts'].forEach(id => { const el=document.getElementById(id); if(el) el.textContent=ts; }); document.getElementById('last-update').textContent = new Date().toLocaleTimeString('en-HK',{hour12:false}); }
+        function _pickSummaryTF(data) {
+            const order = ['H4','H1','D1'];
+            const st = data.stale || {};
+            for (const tf of order) {
+                if (data[tf] && Object.keys(data[tf]).length && st[tf] !== true) return tf;
+            }
+            for (const tf of order) {
+                if (data[tf] && Object.keys(data[tf]).length) return tf;
+            }
+            return null;
+        }
+        function updateSummary(data) {
+            if (!data) return;
+            const tf = _pickSummaryTF(data);
+            if (!tf) return;
+            const s = Object.entries(data[tf]).sort((a,b) => b[1]-a[1]);
+            document.getElementById('strongest-currency').textContent = s[0][0];
+            document.getElementById('weakest-currency').textContent = s[s.length-1][0];
+            document.getElementById('spread-value').textContent = (s[0][1]-s[s.length-1][1]).toFixed(2);
+            const isStale = !!(data.stale && data.stale[tf] === true);
+            const srcTs = (data.data_timestamps && data.data_timestamps[tf]) || '';
+            const el = document.getElementById('summary-source');
+            if (el) {
+                el.textContent = 'Summary: ' + tf + ' \u00b7 source ' + (srcTs || '--') + (isStale ? ' \u00b7 STALE' : '');
+                el.className = 'summary-source' + (isStale ? ' is-stale' : '');
+            }
+        }
+        function updateTimestamps(ts, data) {
+            document.getElementById('last-update').textContent = new Date().toLocaleTimeString('en-HK',{hour12:false});
+            const bar = document.getElementById('tf-status-bar');
+            if (!bar || !data) return;
+            const stamps = data.data_timestamps || {};
+            const st = data.stale || {};
+            bar.innerHTML = '';
+            ['D1','H4','H1','M30'].forEach(tf => {
+                const chip = document.createElement('span');
+                const stale = st[tf] === true;
+                chip.className = 'tf-status-chip' + (stale ? ' is-stale' : '');
+                chip.textContent = tf + ' ' + (stamps[tf] || '--') + (stale ? ' (STALE)' : '');
+                bar.appendChild(chip);
+            });
+        }
         function _ensureMultiTF(data) {
-            // Fallback: if H4 or H1 is empty/missing, fill with D1 data
+            // Fallback: if H4 or H1 is empty/missing, fill with D1 data,
+            // but mark the substituted TF stale so it is never shown as fresh.
             if (!data || !data.D1) return data;
             ['H4','H1'].forEach(tf => {
                 if (!data[tf] || Object.keys(data[tf]).length === 0) {
                     data[tf] = Object.assign({}, data.D1);
+                    data.stale = data.stale || {};
+                    data.stale[tf] = true;
                 }
             });
             return data;
@@ -321,22 +373,24 @@
         function renderHeatmap(data) {
             if (!data) return; data = _ensureMultiTF(data);
             const c = document.getElementById('heatmap-grid'); if (!c) return; c.innerHTML = '';
+            const st = data.stale || {};
             c.appendChild(Object.assign(document.createElement('div'),{className:'heatmap-cell'}));
-            ['D1','H4','H1'].forEach(tf => { const d = document.createElement('div'); d.className='heatmap-cell tf-label'; d.textContent=tf; c.appendChild(d); });
+            ['D1','H4','H1'].forEach(tf => { const d = document.createElement('div'); d.className='heatmap-cell tf-label'+(st[tf]===true?' is-stale':''); d.textContent=tf+(st[tf]===true?' (STALE)':''); c.appendChild(d); });
             Object.entries(data.D1).sort((a,b) => b[1]-a[1]).forEach(([cur]) => {
                 const l = document.createElement('div'); l.className='heatmap-cell currency-label'; l.textContent=cur; c.appendChild(l);
-                ['D1','H4','H1'].forEach(tf => { const v=(data[tf]&&data[tf][cur])||0; const d=document.createElement('div'); d.className='heatmap-cell '+getStatusClass(v); d.textContent=v.toFixed(2); c.appendChild(d); });
+                ['D1','H4','H1'].forEach(tf => { const v=(data[tf]&&data[tf][cur])||0; const d=document.createElement('div'); d.className='heatmap-cell '+getStatusClass(v)+(st[tf]===true?' is-stale':''); d.textContent=v.toFixed(2); c.appendChild(d); });
             });
         }
-        function updateData(data) { currentData=data; renderHeatmap(data); updateSummary(data); updateTimestamps(data.ts); const b=document.getElementById('status-badge'); b.className='status-badge status-connected'; b.innerHTML='<i class="fas fa-circle text-xs mr-1 pulse-dot pulse-green"></i>Connected'; }
+        function updateData(data) { currentData=data; renderHeatmap(data); updateSummary(data); updateTimestamps(data.ts, data); const b=document.getElementById('status-badge'); b.className='status-badge status-connected'; b.innerHTML='<i class="fas fa-circle text-xs mr-1 pulse-dot pulse-green"></i>Connected'; }
         function connectWebSocket() { ws = new WebSocket('ws://localhost:8787/ws/ccy_power'); ws.onopen = () => loadCurrentFromAPI(); ws.onmessage = e => { try { const d=JSON.parse(e.data); if(d.type==='ccy_power_multi') updateData(d); } catch(x){} }; ws.onerror = () => loadCurrentFromAPI(); ws.onclose = () => setTimeout(connectWebSocket,5000); }
         function loadCurrentFromAPI() {
             function _buildPayload(r) {
                 const d=r.data||{};
-                let payload={type:'ccy_power_multi',ts:r.timestamp,D1:d.D1||{},H4:d.H4||{},H1:d.H1||{}};
-                // Fallback: if H4 or H1 empty, use D1 data
-                if(Object.keys(payload.H4).length===0 && Object.keys(payload.D1).length>0) payload.H4=Object.assign({},payload.D1);
-                if(Object.keys(payload.H1).length===0 && Object.keys(payload.D1).length>0) payload.H1=Object.assign({},payload.D1);
+                let payload={type:'ccy_power_multi',ts:r.timestamp,data_timestamps:r.data_timestamps||{},stale:Object.assign({},r.stale||{}),
+                    D1:d.D1||{},H4:d.H4||{},H1:d.H1||{},M30:d.M30||{}};
+                // Fallback: if H4 or H1 empty, use D1 data — but flag it stale
+                if(Object.keys(payload.H4).length===0 && Object.keys(payload.D1).length>0) { payload.H4=Object.assign({},payload.D1); payload.stale.H4=true; }
+                if(Object.keys(payload.H1).length===0 && Object.keys(payload.D1).length>0) { payload.H1=Object.assign({},payload.D1); payload.stale.H1=true; }
                 return payload;
             }
             if (window.__CCY_POWER_DATA__ && window.__CCY_POWER_DATA__.success) { updateData(_buildPayload(window.__CCY_POWER_DATA__)); return; }
