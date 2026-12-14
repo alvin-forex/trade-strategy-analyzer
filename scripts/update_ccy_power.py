@@ -9,6 +9,14 @@ import sys
 from datetime import datetime
 from collections import defaultdict
 
+#: TFs the pipeline publishes. M30 retired 2026-12-15 (CCY six-step #4):
+#: production never exported M30 — the last valid M30 row is 2026.10.16 17:56
+#: and all 167 rows after it are corrupt (ccy3=BUY), so keeping M30 only
+#: republished a 2-month-old block. D1 stays (stale-flagged until the
+#: MT4-2 D1 chart is mounted; see docs/admin/ccy_power/D1_PIPELINE_OPS.md).
+ACTIVE_TIMEFRAMES = ('D1', 'H4', 'H1')
+RETIRED_TIMEFRAMES = ('M30',)
+
 CSV_PATH = "/mnt/c/Users/Alvin/AppData/Roaming/MetaQuotes/Terminal/A06E6395D71C5597BD3D45E90C51C549/MQL4/Files/forex_data.csv"
 READER_CSV_PATH = "/mnt/c/Users/Alvin/AppData/Roaming/MetaQuotes/Terminal/A06E6395D71C5597BD3D45E90C51C549/MQL4/Files/ccy_power_reader.csv"
 DATA_JSON = "/home/alvin/.openclaw/workspace/trade_strategy_analyzer/docs/ccy_power/data.json"
@@ -48,12 +56,18 @@ def read_csv():
             data = {}
             with open(READER_CSV_PATH, 'r') as f:
                 reader = csv.DictReader(f)
-                # Collect all rows, get latest per TF
-                tf_rows = {'D1': [], 'H4': [], 'H1': [], 'M30': []}
+                # Collect all rows, get latest per TF (retired TFs ignored)
+                tf_rows = {tf: [] for tf in ACTIVE_TIMEFRAMES}
+                retired_rows = 0
                 for row in reader:
                     tf = row.get('timeframe', '')
                     if tf in tf_rows:
                         tf_rows[tf].append(row)
+                    elif tf in RETIRED_TIMEFRAMES:
+                        retired_rows += 1
+                if retired_rows:
+                    print(f"[SKIP] Retired TF rows ignored: {retired_rows} "
+                          f"({','.join(RETIRED_TIMEFRAMES)})")
                 # Valid CCY names whitelist
                 VALID_CCYS = {'AUD', 'CAD', 'CHF', 'EUR', 'GBP', 'JPY', 'NZD', 'USD', 'XAU'}
                 # Get latest VALID row for each TF (skip corrupted rows)
@@ -85,7 +99,7 @@ def read_csv():
                 # Per-TF real source timestamps (don't fake refresh with datetime.now())
                 ts_map = {tf: picked_ts[tf] for tf in picked_ts if tf in data}
                 print(f"     Source ts: {ts_map}")
-                print(f"     D1: {list(data.get('D1', {}).keys())[:3]} H4: {list(data.get('H4', {}).keys())[:3]} H1: {list(data.get('H1', {}).keys())[:3]} M30: {list(data.get('M30', {}).keys())[:3]}")
+                print(f"     D1: {list(data.get('D1', {}).keys())[:3]} H4: {list(data.get('H4', {}).keys())[:3]} H1: {list(data.get('H1', {}).keys())[:3]}")
                 return data, [], ts_map
         except Exception as e:
             print(f"[WARN] ccy_power_reader.csv read failed: {e}")
@@ -97,7 +111,7 @@ def read_csv():
             c = conn.cursor()
             data = {}
             ts_map = {}
-            for tf in ['D1', 'H4', 'H1', 'M30']:
+            for tf in ACTIVE_TIMEFRAMES:
                 c.execute('''SELECT timestamp, AUD, CAD, CHF, EUR, GBP, JPY, NZD, USD, XAU
                              FROM ccy_power_v2 WHERE timeframe=? ORDER BY timestamp DESC LIMIT 1''', (tf,))
                 row = c.fetchone()
@@ -126,6 +140,8 @@ def read_csv():
         for row in reader:
             all_rows.append(row)
             tf = row.get('timeframe', '')
+            if tf not in ACTIVE_TIMEFRAMES:
+                continue
             if tf not in data:
                 ccy = {}
                 for i in range(1, 10):
@@ -172,6 +188,11 @@ def build_data_document(ccy_data, ts_map=None, now=None):
     Returns (document, health_report).
     """
     now = now or datetime.now()
+    # Retired TFs (M30) are dropped at the document boundary: the pipeline no
+    # longer publishes them, and a stale M30 block in data.json only made the
+    # public page carry a 2-month-old figure.
+    ccy_data = {tf: v for tf, v in ccy_data.items() if tf in ACTIVE_TIMEFRAMES}
+    ts_map = {tf: t for tf, t in (ts_map or {}).items() if tf in ACTIVE_TIMEFRAMES}
     out = {
         "success": True,
         "timestamp": now.strftime("%Y.%m.%d %H:%M"),
@@ -301,7 +322,7 @@ def update_timeline_json():
     c = conn.cursor()
     
     timeline = {}
-    for tf in ['D1', 'H4', 'H1', 'M30']:
+    for tf in ACTIVE_TIMEFRAMES:
         entries = []
         seen_ts = set()
         
