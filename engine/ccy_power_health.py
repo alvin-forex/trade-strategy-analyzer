@@ -82,8 +82,18 @@ DEFAULT_STALE_HOURS = 24.0
 #: H1 最後一條只中 K=32 同第一條只中 K=33 都在這一分鐘）。
 REGIME_SWITCH = datetime(2026, 10, 16, 23, 54)
 
-#: 面板顯示的四個時間框架（同 `scripts/update_ccy_power.py` 的 `tf_rows` 一致）。
+#: 管道現時輸出嘅時間框架（同 `scripts/update_ccy_power.py` 的
+#: `ACTIVE_TIMEFRAMES` 一致）。
+ACTIVE_TIMEFRAMES = ("D1", "H4", "H1")
+
+#: 歷史文件可能仍然帶住嘅 TF（連退休 TF），用嚟固定報告順序。
 TIMEFRAMES = ("D1", "H4", "H1", "M30")
+
+#: Retired TFs（2026-12-15 CCY 六步第四步）：reader EA 從來冇導出 M30，
+#: 最後一條有效 M30 行係 2026.10.16 17:56，之後 167 行全部係壞行。
+#: 新管道輸出唔會再帶 M30；舊文件若仍有 M30 就照舊檢查（唔靜靜放過），
+#: 但文件冇咗 M30 就唔可以報 `missing_tf`（係停用，唔係壞咗）。
+RETIRED_TIMEFRAMES = ("M30",)
 
 #: 源時戳的寫法。`update_ccy_power.py` 用 `%Y.%m.%d %H:%M`；DB 側同一格式；
 #: 另外接受 ISO（`2026-12-12T04:00`）以免上游換格式時靜靜讀成 0 行。
@@ -306,12 +316,22 @@ def check_document(doc: Mapping[str, object], now: Optional[datetime] = None,
     data = doc["data"]  # type: ignore[index]
 
     per_tf: Dict[str, Dict[str, object]] = {}
-    for tf in TIMEFRAMES:
+    # Known TFs in canonical order, then any extra TF keys present in the doc.
+    # A retired TF that is absent from both `data` and `data_timestamps` is
+    # simply skipped (retired != broken); if it is still present it is checked
+    # as before so old documents cannot hide a stale M30.
+    order = list(TIMEFRAMES)
+    if isinstance(data, Mapping):
+        order += sorted(k for k in data if k not in TIMEFRAMES)
+    for tf in order:
         values = data.get(tf) if isinstance(data, Mapping) else None
+        stamp = stamps.get(tf) if isinstance(stamps, Mapping) else None
+        if values is None and stamp is None and tf in RETIRED_TIMEFRAMES:
+            continue
         per_tf[tf] = check_timeframe(
             tf,
             values if isinstance(values, Mapping) else None,
-            stamps.get(tf) if isinstance(stamps, Mapping) else None,
+            stamp,
             now, stale_hours, wall_clock, broker_offset_hours,
         )
 
@@ -346,8 +366,7 @@ def summarise(report: Mapping[str, object]) -> str:
         head += "（頂層 timestamp=%s）" % wall["text"]
 
     lines = [head]
-    for tf in TIMEFRAMES:
-        row = per_tf.get(tf) or {}
+    for tf, row in per_tf.items():
         age = row.get("age_hours")
         wall = row.get("wall_hours")
         # age=開市小時（判 stale 用）；wall=扣 6h 時區差後的實際鐘錶時間，畀人對數

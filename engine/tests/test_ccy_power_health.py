@@ -430,9 +430,61 @@ class RealDocumentTest(unittest.TestCase):
             self.skipTest("docs/ccy_power/data.json 唔存在")
         doc = load_document(path)
         report = check_document(doc, now=datetime(2026, 12, 12, 12, 0))
-        self.assertEqual(set(report["timeframes"]), {"D1", "H4", "H1", "M30"})
+        # Active TFs must always be judged; M30 may be present (before the
+        # 2026-12-15 retirement) or absent (after) — both are valid.
+        self.assertTrue({"D1", "H4", "H1"} <= set(report["timeframes"]))
+        self.assertTrue(set(report["timeframes"]) <= {"D1", "H4", "H1", "M30"})
         for tf, row in report["timeframes"].items():
             self.assertTrue(row["issues"] or row["invariant_ok"], tf)
+
+
+class RetiredTimeframeTest(unittest.TestCase):
+    """2026-12-15 CCY 六步第四步：M30 停用，但唔准靜靜放過舊文件嘅 M30。"""
+
+    def _doc_without_m30(self):
+        return {
+            "timestamp": "2026.12.16 12:00",
+            "data": {"D1": dict(NEUTRAL_33), "H4": dict(H4_POST33),
+                     "H1": dict(NEUTRAL_33)},
+            "data_timestamps": {
+                "D1": broker_ts(datetime(2026, 12, 16, 11, 0)),
+                "H4": broker_ts(datetime(2026, 12, 16, 11, 55)),
+                "H1": broker_ts(datetime(2026, 12, 16, 11, 59)),
+            },
+        }
+
+    def test_absent_retired_m30_is_not_missing_tf(self):
+        report = check_document(self._doc_without_m30(), now=REF_NOW)
+        self.assertTrue(report["ok"], report["summary"])
+        self.assertNotIn("M30", report["timeframes"])
+        self.assertFalse(any("M30" in i for i in report["issues"]), report["issues"])
+        self.assertNotIn("M30", report["summary"])
+
+    def test_present_stale_m30_is_still_checked_and_named(self):
+        """舊文件仍有 M30 → 照舊檢查（唔會因為 M30 退休而當佢冇事）。"""
+        doc = self._doc_without_m30()
+        doc["data"]["M30"] = dict(M30_PRE32)
+        doc["data_timestamps"]["M30"] = "2026.10.19 11:27"
+        report = check_document(doc, now=REF_NOW)
+        self.assertIn("M30", report["timeframes"])
+        self.assertIn("M30:stale", report["issues"])
+        self.assertIn("M30:regime_contradiction", report["issues"])
+
+    def test_m30_only_in_timestamps_is_still_not_skipped(self):
+        """停用判斷要 data 同 timestamp 兩樣都冇；只係缺 data 仍然係 missing_tf。"""
+        doc = self._doc_without_m30()
+        doc["data_timestamps"]["M30"] = broker_ts(datetime(2026, 12, 16, 11, 30))
+        report = check_document(doc, now=REF_NOW)
+        self.assertIn("M30", report["timeframes"])
+        self.assertIn("M30:missing_tf", report["issues"])
+
+    def test_unknown_extra_tf_is_still_checked(self):
+        doc = self._doc_without_m30()
+        doc["data"]["M15"] = dict(NEUTRAL_33)
+        doc["data_timestamps"]["M15"] = broker_ts(datetime(2026, 12, 16, 11, 45))
+        report = check_document(doc, now=REF_NOW)
+        self.assertIn("M15", report["timeframes"])
+        self.assertIn("M15", report["summary"])
 
 
 if __name__ == "__main__":

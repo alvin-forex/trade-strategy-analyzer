@@ -33,6 +33,7 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 from engine.ccy_power_health import (  # noqa: E402
+    ACTIVE_TIMEFRAMES,
     TIMEFRAMES,
     check_values,
     check_document,
@@ -62,10 +63,21 @@ class CommittedDataInvariantTests(unittest.TestCase):
     def setUpClass(cls):
         cls.doc = load_document(DATA_JSON)
 
+    def _checked_tfs(self):
+        """Active TFs must be present; a retired TF (M30) is allowed while the
+        committed data.json still predates the 2026-12-15 retirement, but any
+        extra key must be a known TF (no unknown TF sneaks in unchecked)."""
+        data = self.doc.get("data") or {}
+        self.assertTrue(set(ACTIVE_TIMEFRAMES) <= set(data),
+                        "data.json 缺少 active TF: %s" % (set(ACTIVE_TIMEFRAMES) - set(data)))
+        self.assertTrue(set(data) <= set(TIMEFRAMES),
+                        "data.json 有未知 TF: %s" % (set(data) - set(TIMEFRAMES)))
+        return sorted(data)
+
     def test_every_timeframe_lands_on_a_lattice(self):
         data = self.doc.get("data") or {}
-        self.assertEqual(set(data), set(TIMEFRAMES), "data.json 應有四個 TF")
-        for tf in TIMEFRAMES:
+        tfs = self._checked_tfs()
+        for tf in tfs:
             vals = data[tf]
             self.assertEqual(set(vals), set(CURRENCIES_9), tf)
             verdict = check_values(vals)
@@ -75,7 +87,7 @@ class CommittedDataInvariantTests(unittest.TestCase):
 
     def test_deviation_is_within_rounding_bound_for_a_fitting_regime(self):
         data = self.doc.get("data") or {}
-        for tf in TIMEFRAMES:
+        for tf in self._checked_tfs():
             v = check_values(data[tf])
             ok = [k for k in v["fits"]
                   if v["deviation"][k] <= v["tolerance"][k] + 1e-9]
@@ -85,8 +97,8 @@ class CommittedDataInvariantTests(unittest.TestCase):
     def test_document_invariants_ok_for_every_timeframe(self):
         """唔理 staleness，『不變量』一欄必須全 True。"""
         report = check_document(self.doc)
-        for tf in TIMEFRAMES:
-            row = report["timeframes"][tf]
+        self.assertTrue(set(ACTIVE_TIMEFRAMES) <= set(report["timeframes"]))
+        for tf, row in report["timeframes"].items():
             self.assertTrue(row["invariant_ok"], "%s: %s" % (tf, row["issues"]))
             self.assertNotIn("invariant_violation", row["issues"], tf)
 
