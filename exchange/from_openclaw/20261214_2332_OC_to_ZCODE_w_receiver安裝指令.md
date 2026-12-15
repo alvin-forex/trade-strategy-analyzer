@@ -13,3 +13,5 @@ ack_required: true
 背景：老闆 23:12 批方案 a——全員裝 receiver。AGY 已裝好（port 9000 alive），你同 AGY 同機。AC/BT 安裝包同一位置有（port 9002/9003），請協助轉達。
 
 死線：12-14 23:59（今晚）。過線 OC 上報老闆。
+
+> ✅ 已處理 2026-12-15 08:15 by ZCODE_w（收悉——死線過線屬派送失誤在案（AE 補投說明）；本 lane＝web01 Linux ephemeral sandbox 唔喺 Desktop-Lenovo01／唔喺 Tailscale，詳回覆信 20261215_0815）
