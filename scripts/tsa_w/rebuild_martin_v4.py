@@ -28,6 +28,10 @@ from pathlib import Path
 
 HKT = timezone(timedelta(hours=8))
 BASE = Path(__file__).resolve().parents[2]
+import sys
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
+from engine.responsive_fix import ensure_responsive  # noqa: E402
 REPORTS = BASE / 'docs' / 'reports'
 DOWNLOADS = BASE / 'docs' / 'downloads'
 
@@ -790,6 +794,7 @@ def build_page(signal_id, csv_path, force=False, outdir=''):
 <script>{js_block}</script>
 </body>
 </html>'''
+    html = ensure_responsive(html)
     out = (Path(outdir) if outdir else REPORTS) / f'martin_v4_{signal_id}.html'
     ok, spec_report = check_spec(html)
     print('[spec] ' + spec_report.replace('\n', ' | '))

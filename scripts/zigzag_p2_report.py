@@ -39,6 +39,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 from engine.zigzag import zigzag  # noqa: E402
 from engine.bar import Bar        # noqa: E402
+from engine.responsive_fix import ensure_responsive  # noqa: E402
 
 M1_ZIP = os.path.join(REPO, "market_data", "AC_M1_33_20261119_1124_gap.zip")
 D1_DEPTH_MIN = 13  # Depth=12 確認門檻：n < depth+1 無任何確認 pivot
@@ -373,7 +374,7 @@ D1 欄＝歷史基線（{d1_hist_summary_str}；各商品實窗見表②）</p>
 """
     hpath = os.path.join(outdir, "index.html")
     with open(hpath, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(ensure_responsive(html))
     print(f"HTML 已寫 {hpath}（{os.path.getsize(hpath)} bytes）")
     print(f"摘要: H1 OK {sum(1 for r in results.values() if r['H1']['status']=='OK')}/33 ｜ "
           f"H4 OK {sum(1 for r in results.values() if r['H4']['status']=='OK')}/33（0段={h4_zero_cnt}）｜ "

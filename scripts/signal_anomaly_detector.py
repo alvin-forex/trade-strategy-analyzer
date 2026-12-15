@@ -24,6 +24,20 @@ from pathlib import Path
 
 # ─── Paths ──────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
 CSV_DIR = BASE_DIR / 'downloads'
 SET_DIR = CSV_DIR / 'set_files'
 OUTPUT_DIR = BASE_DIR / 'docs' / 'reports'
@@ -584,6 +598,7 @@ function toggleSec(el){{
 </body>
 </html>'''
 
+    html = ensure_responsive(html)
     with open(output_path, 'w', encoding='utf-8') as f:
         f.write(html)
     print(f"  ✅ HTML report → {output_path}")

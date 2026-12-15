@@ -25,6 +25,9 @@ from pathlib import Path
 from datetime import datetime
 from collections import defaultdict
 from typing import Dict, List, Tuple, Optional
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from engine.responsive_fix import ensure_responsive
 
 # ─── 常量 ───────────────────────────────────────────────────
 
@@ -1478,7 +1481,7 @@ def generate_html(signal_id: str, trades: List[dict], layer_stats: Dict,
 </html>
 """
 
-    return html
+    return ensure_responsive(html)
 
 
 

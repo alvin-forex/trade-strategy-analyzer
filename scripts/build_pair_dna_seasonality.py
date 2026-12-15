@@ -25,6 +25,7 @@ from engine.bar import Bar  # noqa: E402
 from engine.buckets import compute_buckets  # noqa: E402
 from engine.merge import build_waves, merge_pivots  # noqa: E402
 from engine.zigzag import zigzag  # noqa: E402
+from engine.responsive_fix import ensure_responsive  # noqa: E402
 
 SYMBOLS_33 = [
     "AUDCAD", "AUDCHF", "AUDJPY", "AUDNZD", "AUDUSD",
@@ -507,7 +508,8 @@ h2{{font-size:1.05rem;margin:0 0 10px;color:var(--accent)}}
 .bar{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}}
 .pill{{background:var(--bg);color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:0.78rem;cursor:pointer}}
 .pill.active{{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}}
-.sel{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.8rem}}
+.sel{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.8rem;max-width:100%}}
+.bar>*{{min-width:0;max-width:100%}}
 .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
 table.t{{border-collapse:collapse;width:100%;font-size:0.79rem}}
 table.t th,table.t td{{border:1px solid var(--border);padding:5px 7px;text-align:right;white-space:nowrap}}
@@ -835,7 +837,7 @@ loadData().then(() => {{
 </body>
 </html>
 """
-    return html
+    return ensure_responsive(html)
 
 
 def main():

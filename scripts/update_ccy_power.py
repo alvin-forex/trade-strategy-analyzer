@@ -18,6 +18,18 @@ ACTIVE_TIMEFRAMES = ('D1', 'H4', 'H1')
 RETIRED_TIMEFRAMES = ('M30',)
 
 CSV_PATH = "/mnt/c/Users/Alvin/AppData/Roaming/MetaQuotes/Terminal/A06E6395D71C5597BD3D45E90C51C549/MQL4/Files/forex_data.csv"
+
+# 響應式注入（卡 #147 generator 長修）：generator 寫頁前確保 <style id="tsa-rt" data-v=2>。
+# 同 _health_module() 一樣，scripts/ 執行時 repo root 唔在 sys.path。
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 READER_CSV_PATH = "/mnt/c/Users/Alvin/AppData/Roaming/MetaQuotes/Terminal/A06E6395D71C5597BD3D45E90C51C549/MQL4/Files/ccy_power_reader.csv"
 DATA_JSON = "/home/alvin/.openclaw/workspace/trade_strategy_analyzer/docs/ccy_power/data.json"
 TIMELINE_JSON = "/home/alvin/.openclaw/workspace/trade_strategy_analyzer/docs/ccy_power/timeline.json"
@@ -158,6 +170,7 @@ def read_csv():
         if tf in data and tf not in ts_map:
             ts_map[tf] = row.get('timestamp', '')
     return data, all_rows, ts_map
+
 
 def _health_module():
     """Import the repo's CCY Power health gate (engine/ccy_power_health.py).
@@ -528,6 +541,7 @@ if __name__ == "__main__":
         inject = '<script>window.__CCY_POWER_DATA__ = ' + json.dumps(data_json) + ';</script>\n'
         inject += '<script>window.__CCY_TIMELINE_DATA__ = ' + json.dumps(timeline_json) + ';</script>\n'
         html = html.replace('</head>', inject + '</head>')
+        html = ensure_responsive(html)
         with open(HTML_PATH, 'w') as f: f.write(html)
         print("[OK] HTML inline data injected (power + timeline)")
 

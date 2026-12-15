@@ -29,6 +29,12 @@ from typing import Optional, Dict, List, Any
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 try:
+    from engine.responsive_fix import ensure_responsive
+except ImportError:
+    def ensure_responsive(html, page_path=""):
+        return html
+
+try:
     from dde_v5_scorer import read_csv_trades, get_ea
     USE_DDE_V5 = True
 except ImportError:
@@ -552,7 +558,7 @@ def generate_html(report: dict, output_path: Path) -> None:
     lines.append('</body>')
     lines.append('</html>')
     
-    html = '\n'.join(lines)
+    html = ensure_responsive('\n'.join(lines))
     
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, 'w', encoding='utf-8') as f:

@@ -29,6 +29,7 @@ from engine.bar import Bar  # noqa: E402
 from engine.buckets import MIN_SWINGS, compute_buckets  # noqa: E402
 from engine.merge import build_waves, merge_pivots  # noqa: E402
 from engine.zigzag import zigzag  # noqa: E402
+from engine.responsive_fix import ensure_responsive  # noqa: E402
 
 SYMBOLS_33 = [
     "AUDCAD", "AUDCHF", "AUDJPY", "AUDNZD", "AUDUSD",
@@ -1121,7 +1122,7 @@ runVolatilityRanking();
 </body>
 </html>
 """
-    return html
+    return ensure_responsive(html)
 
 
 def main():
