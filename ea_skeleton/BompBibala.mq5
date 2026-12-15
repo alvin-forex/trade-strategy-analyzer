@@ -11,9 +11,9 @@
 //|    CSV (A1 ruling): ccy_power\CCYPOWER_<SYMBOL>_<TF>.csv.          |
 //+------------------------------------------------------------------+
 #property copyright "ZCODE for Alvin"
-#property version   "1.04"
-#property description "MT5 EA: fake-break fade + fast/slow power filter, ATR-based SL/TP, daily 3R fuse (equity-delta). SPEC v0.1."
-#define EA_VERSION "1.04"
+#property version   "1.05"
+#property description "MT5 EA: fake-break fade + fast/slow power filter, ATR-based SL/TP, daily 3R fuse (equity-delta). SPEC v0.1. v1.05: A1 power filename TF suffix and CSV header read fixed."
+#define EA_VERSION "1.05"
 
 //--- card #41: risk guards must default OFF (REQUIREMENT 2.4 / acceptance A3)
 //--- Group names and relative order follow ea-repo AGENTS.md section 3 for the
@@ -136,8 +136,11 @@ bool ReadPowerDiff(string tfName, datetime beforeTime, double &diff, string &why
    }
    if(!FileIsEnding(h))
    {
-      string hdr = FileReadString(h);   // header: time,power; discard
-      hdr = "";
+      // FILE_CSV reads one field per call: the header "time,power" is two
+      // fields, so discard both. (v1.05: previously only one call, which
+      // shifted every subsequent time/power pair by one field.)
+      FileReadString(h);   // header field 1: time
+      FileReadString(h);   // header field 2: power
    }
 
    datetime newestTs = 0, prevTs = 0;
@@ -701,9 +704,13 @@ void OnTick()
    if(sigTime != closedBarTime)
       return;   //--- signal is from an older bar; never act late
 
-   //--- fast/slow power filter; TF names are the MT5 period enum names
+   //--- fast/slow power filter; A1 filename uses bare TF names (H1/H4):
+   //--- EnumToString gives "PERIOD_H1", so strip the prefix to match
+   //--- CCYPOWER_<SYMBOL>_<TF>.csv written by CCYPowerA1Exporter.
    string fastTf = EnumToString((ENUM_TIMEFRAMES)InpFastPowerTF);
+   StringReplace(fastTf, "PERIOD_", "");
    string slowTf = EnumToString((ENUM_TIMEFRAMES)InpSlowPowerTF);
+   StringReplace(slowTf, "PERIOD_", "");
    double fastDiff = 0.0, slowDiff = 0.0, junk = 0.0;
    if(!ReadPowerDiff(fastTf, closedBarTime, fastDiff, g_lastPowerErr) ||
       !ReadPowerDiff(slowTf, closedBarTime, slowDiff, g_lastPowerErr))

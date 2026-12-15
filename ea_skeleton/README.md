@@ -10,20 +10,29 @@
 - 卡片：`#41 [S4] MT5 EA 骨架（等老闆 O1–O4 策略規格）`
 - 落點：TSA repo `ea_skeleton/`（OC 2026-11-23 21:05 裁決：`ea_skeleton/` 即本機工作位，ea-repo git 通道唔急開）
 - 產物：`BompBibala.mq5`（原名 `ExtraCCYPower_EA.mq5`）
-- **版本（目前）：v1.04**（v1.03b 補丁：日蝕 3R 熔斷接線；OC 2026-11-25 2038 FAIL 1/12 要求）——v1.00 PR #43 首版；v1.01 OC 21:05 丁節三裁決；v1.02 老闆 11-24 08:15 `Lot Sizing`／`Backtest` 排 §3 第 13／14 位；**v1.03＝按 SPEC v0.1 填 entry/exit：假突破 fade＋快慢 power 雙過濾、R=1×ATR(14)、SL=0.5R／TP=1R、日蝕 3R、CTrade 落單、外部 power CSV reader（A1）；三 Guard 仍預設 OFF**
+- **版本（目前）：v1.05**（**v1.05：A1 power CSV 讀取兩個 bug 修正 — ①`FILE_CSV` `FileReadString` 每次只讀一個欄位，header `time,power` 要讀走兩個欄位（之前只讀一個，令之後每對 time/power 錯位，全部行被拒）②`EnumToString` 返 `PERIOD_H1`，檔名 TF 要剝走 `PERIOD_` 前綴先對得上 A1 契約 `CCYPOWER_<SYM>_H1.csv`**；33 真 input／9 group 不變）——v1.04 改名 BompBibala；v1.03b 補丁：日蝕 3R 熔斷接線；OC 2026-11-25 2038 FAIL 1/12 要求；v1.00 PR #43 首版；v1.01 OC 21:05 丁節三裁決；v1.02 老闆 11-24 08:15 `Lot Sizing`／`Backtest` 排 §3 第 13／14 位；**v1.03＝按 SPEC v0.1 填 entry/exit：假突破 fade＋快慢 power 雙過濾、R=1×ATR(14)、SL=0.5R／TP=1R、日蝕 3R、CTrade 落單、外部 power CSV reader（A1）；三 Guard 仍預設 OFF**
 
-## 一、編譯（v1.04）
+## 一、編譯（v1.05）
 
 ```text
 $ MetaEditor64.exe /compile:...\MQL5\Experts\BompBibala.mq5 /log
-Result: 0 errors, 0 warnings, 1544 ms elapsed, cpu='X64 Regular'
+Result: 0 errors, 0 warnings, 1370 ms elapsed, cpu='X64 Regular'
 ```
 
-- 836 行 / 29,957 bytes
-- 源碼 sha256 `6e79a4db85f4f4a0700d39433b8e55ffce1db6453084162641cea0d9fb117a25`
-- 編譯產物 `.ex5` 60,758 bytes / sha256 `9ef899877219b0a8b3c1c4c1dcab70ec7405903619cd577434824914b9aa40e4`
-- 版本四處鎖步（AGENTS.md §6）：`#property version "1.04"`｜`#define EA_VERSION "1.04"`（banner 用）｜`#property description`（含 SPEC v0.1）｜本 README
+- 843 行 / 30,469 bytes（v1.04：836 行 / 29,957 bytes）
+- 源碼 sha256 `fed95e6d7e2db7b22dc52fd1285a21183481f7e86bb066c56e7ba1004f599c56`
+- 編譯產物 `.ex5` 61,390 bytes / sha256 `a2518a007e3b2946ca8778bccef18d5e019bff6a5164be98fd7c2e8c7e0da472`
+- 版本四處鎖步（AGENTS.md §6）：`#property version "1.05"`｜`#define EA_VERSION "1.05"`（banner 用）｜`#property description`（含 SPEC v0.1）｜本 README
 - §8 自檢：`^input ` 42 − `input group` 9 ＝ **33 真 input**（v1.02 既有 21 ＋ 新增 12：Signal 8＋Exit 4；OC 0815 明列 9 個必備 input 全數在內）；`___` 零命中
+- v1.05 改動只有兩處（零新 input、零策略邏輯改動）：`OnTick()` 內 `fastTf`／`slowTf` 加 `StringReplace(..., "PERIOD_", "")`；`ReadPowerDiff()` header 丟棄由 1 個 `FileReadString(h)` 改成 2 個
+
+### 配套：A1 格式 MT5 匯出器（`engine/CCYPowerA1Exporter.mq5`）
+
+- 功用：由 CCY Power count 指標（`UltraCCYPower`／舊名 `CurrencyPower_count_v1`）9 條 buffer 經 `iCustom` 直接寫 `MQL5\Files\ccy_power\CCYPOWER_<SYM>_<TF>.csv`（header `time,power`；`time` = broker bar open `YYYY.MM.DD HH:MM`；`power` = base power − quote power，4dp；只用已收 bar，舊→新）
+- 編譯：`Result: 0 errors, 0 warnings, 1436 ms elapsed, cpu='X64 Regular'`；462 行 / 15,477 bytes；源碼 sha256 `e916df65c6647934eac8579c8c81cce70170dc17aba9169977f1b907a0d372cb`
+- 部署：`.ex5` 放 `MQL5\Experts`（指標 `.ex5` 放 `MQL5\Indicators`），掛一張圖即可（`InpTfs=H1,H4`、`InpSymbols` 留空＝圖表 symbol；多 symbol 用逗號）；`InpPowerDir` 預設 `ccy_power` 要同 BompBibala 一致
+- 驗收：`engine/tests/test_ccy_power_a1_exporter.py`（18 條，逐字釘源碼契約＋Python 模擬 BompBibala reader）
+- 注意：BompBibala 要 **v1.05** 才讀得明呢個格式（v1.04 兩個 bug 見上）
 
 ### v1.03 新增 input（照 OC 0815 裁決）
 
