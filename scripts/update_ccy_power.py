@@ -57,6 +57,7 @@ def read_csv():
                 # Valid CCY names whitelist
                 VALID_CCYS = {'AUD', 'CAD', 'CHF', 'EUR', 'GBP', 'JPY', 'NZD', 'USD', 'XAU'}
                 # Get latest VALID row for each TF (skip corrupted rows)
+                picked_ts = {}
                 for tf, rows in tf_rows.items():
                     latest = None
                     for r in reversed(rows):
@@ -77,10 +78,12 @@ def read_csv():
                                 ccy[name] = float(val)
                         if len(ccy) >= 5:  # At least 5 valid currencies
                             data[tf] = ccy
+                            # 時戳要跟「揀中那行」，唔係檔案最後一行（最後一行可能係壞行）
+                            picked_ts[tf] = latest.get('timestamp', '').strip()
             if len(data) >= 2:  # At least 2 TFs with data
                 print(f"[OK] Using ccy_power_reader.csv: {len(data)} TFs with distinct values")
                 # Per-TF real source timestamps (don't fake refresh with datetime.now())
-                ts_map = {tf: rows[-1]['timestamp'] for tf, rows in tf_rows.items() if rows and tf in data}
+                ts_map = {tf: picked_ts[tf] for tf in picked_ts if tf in data}
                 print(f"     Source ts: {ts_map}")
                 print(f"     D1: {list(data.get('D1', {}).keys())[:3]} H4: {list(data.get('H4', {}).keys())[:3]} H1: {list(data.get('H1', {}).keys())[:3]} M30: {list(data.get('M30', {}).keys())[:3]}")
                 return data, [], ts_map
