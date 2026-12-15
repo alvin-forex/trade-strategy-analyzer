@@ -10,7 +10,7 @@
   - 無 `</head>` 的碎片頁（KNOWN_REFUSED）——`docs/admin/bt/ac_bt_report_20261125.html`
 
 Baseline：`engine/responsive_baseline.json`（ratchet 制，只准縮唔准加）。
-收錄 2026-12-15 #147 之前已存在、唔屬原 149 溢出集既 563 頁歷史遺留；
+收錄 2026-12-15 #147 之前已存在、唔屬原 149 溢出集既 555 頁歷史遺留（12-16 rebase 剔走 main 已刪 8 頁）；
 新頁一律要求 generator 自帶注入，唔准再加 baseline。
 
 CLI：
