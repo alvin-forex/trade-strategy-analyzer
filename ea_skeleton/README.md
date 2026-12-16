@@ -34,6 +34,14 @@ Result: 0 errors, 0 warnings, 1370 ms elapsed, cpu='X64 Regular'
 - 驗收：`engine/tests/test_ccy_power_a1_exporter.py`（18 條，逐字釘源碼契約＋Python 模擬 BompBibala reader）
 - 注意：BompBibala 要 **v1.05** 才讀得明呢個格式（v1.04 兩個 bug 見上）
 
+### 配套：參數對映工具（`engine/bompbibala_set.py`，PR2 2026-12-16）
+
+- 功用：O3 參數對映＋A6「`.set` 可載入、改名後值無丟失」嘅檔案層——讀源碼 33 個 `input`、讀 MT5 `.set`（UTF-16／ANSI 都識）、逐 key 比（missing／unknown／duplicate／type error＋同源碼預設值嘅差）
+- 基準 `.set`：`sets/BompBibala_baseline.set`＝AC tester 2026.11.26 04:20:44 自動存嗰份（逐字存喺 `specs/BompBibala_values_before.md` §二）31 行逐字不動＋`InpEaName`／`InpLogBaseName` 回填 `BompBibala`；回填後 33/33 值＝源碼預設；純 ASCII
+- 用法：`python -m engine.bompbibala_set check <file.set> [--strict]`（0 乾淨｜1 只有值差｜3 結構問題｜2 讀唔到）／`python -m engine.bompbibala_set baseline [--out PATH]`（由源碼重生基準，對唔上源碼就唔出檔）
+- 驗收：`engine/tests/test_bompbibala_set.py`（29 條，入面釘死「committed 基準＝今日重生結果」，源碼一改就紅，要重生）
+- 終端 Load／Save 人手一步：`DEPLOY_CHECKLIST.md` §2
+
 ### v1.03 新增 input（照 OC 0815 裁決）
 
 | group | input | 預設 | 來源 |
@@ -100,7 +108,7 @@ Result: 0 errors, 0 warnings, 1370 ms elapsed, cpu='X64 Regular'
 | 2c | input 對數 | ✅ `^input` **42** − `input group` **9** = **33** 條真 input（按 OC 21:05 戊節建議的減法口徑） |
 | 2d | comment ≤ 55 字元 | ✅ 0 條超標（最長 46 字元） |
 | 3 | 風控預設全 OFF | ✅ `InpDdGuardEnable=false`／`InpSymGuardEnable=false`／`InpNewsGuardEnable=false` |
-| 6 | `.set` 可載入 | 未能驗（無真 SET 對應此 input 集，見第六節缺口 2） |
+| 6 | `.set` 可載入 | 🟡 **檔案層已驗**（PR2：AC tester 2026.11.26 嗰份 `.set` 對 v1.05 源碼 33/33 key、missing／unknown／duplicate／type error 全 0；基準 `sets/BompBibala_baseline.set` 回填後 33/33 值＝源碼預設，`engine.bompbibala_set.py`）；終端 Load 人手一步見 `DEPLOY_CHECKLIST.md` §2 |
 
 **✅ AGENTS.md §8 自檢式已修**：老闆 11-24 08:15 批准（OC 0825 D2）改為「`^input` 減 `input group` ＝ 真 input 數」。ea-repo 正本由 OC 落 patch（我對 ea-repo 無寫入權）；TSA 副本見 `exchange/from_openclaw/20261124_0825_規範patch_supply/`。本 README 一直用減法口徑。
 
@@ -122,7 +130,7 @@ MISSING: G3 - that carry inputs; groups without inputs are not declared (OC 21:0
 |---|---|---|
 | O1 | EA 名 | ✅ **`BompBibala`**（老闆 12-02 20:11 命名令；舊名 `ExtraCCYPower_EA` 為 v1.04 歷史標記） |
 | O2 | 策略規格 | 🟡 **已按 SPEC v0.1 實作**（老闆 11-25 01:52 簽收；假突破 fade＋快慢 power 雙過濾；OC 11-26 0436 驗收 PASS 12/12）；**STRATEGY v1 四層（殘差／S/R／STC／MACD）未實作**（`iMACD`=0／`iStochastic`=0，無 Signal Filters 組）——2026-12-15 重派已問 OC 邊份規格為準，未裁前維持 SPEC v0.1 |
-| O3 | 參數清單 | 🟡 33 真 input＝v1.02 通用框架 21＋SPEC v0.1 Signal 8＋Exit 4；`.set` 對映未做（缺口 2） |
+| O3 | 參數清單 | 🟡 33 真 input＝v1.02 通用框架 21＋SPEC v0.1 Signal 8＋Exit 4；**基準 `.set` 已建**（`sets/BompBibala_baseline.set`，PR2 2026-12-16）⇒ `.set` 對映檔案層完成；終端載入（A6 人手）未驗 |
 | O4 | 達標線 | ❌ 未達／未跑：≥1 年回測月回報 20–30%＋walk-forward 未執行（見第八節） |
 | G3 | AGENTS.md §1/§3 | ✅ §3 組名＋次序全對齊（9 組，含第 13／14 位同 v1.03 新增 Signal／Exit）；§1.1 縮寫已還原 |
 
@@ -132,9 +140,11 @@ MISSING: G3 - that carry inputs; groups without inputs are not declared (OC 21:0
 
 `Lot Sizing`／`Backtest` 組名與次序已由老闆 2026-11-24 08:15 裁決（OC 0825 D1）：兩名照用、列 §3 第 13／14 位。v1.02 已按此排入。
 
-### 缺口 2：O3 參數對映
+### 缺口 2：O3 參數對映（檔案層已解，2026-12-16 PR2）
 
-v1.02 通用框架 21 input＋SPEC v0.1 新增 12 input（Signal 8＋Exit 4）= 33 真 input；但全部係代碼預設值，**未有對應的真 SET 檔**（2,861 個 .set 無一份對應 ExtraCCY Power）。要驗 A6「.set 可載入」需 OC／老闆提供或批准生成一份基準 `.set`。
+v1.02 通用框架 21 input＋SPEC v0.1 新增 12 input（Signal 8＋Exit 4）= 33 真 input。2026-12-16 PR2 查實：對應呢個 input 集嘅真 SET 其實有——AC 驗收嗰次 tester 自動存嘅 `.set`（`saved automatically on 2026.11.26 04:20:44`）逐字存喺 `specs/BompBibala_values_before.md` §二，33/33 key 對得上，同源碼預設只差兩個 identity 值（舊名）。據此加 `engine/bompbibala_set.py` 同基準 `sets/BompBibala_baseline.set`（見「配套：參數對映工具」）。
+
+仲欠：A6 嘅終端 Load＋Save 一步係人手（`DEPLOY_CHECKLIST.md` §2）；老闆真實交易設定（唔係 tester 預設）仍要老闆提供先可以另存一份做基準。
 
 ### 缺口 3：News Guard 無資料源
 
@@ -160,10 +170,10 @@ v1.02 通用框架 21 input＋SPEC v0.1 新增 12 input（Signal 8＋Exit 4）= 
 
 ## 八、未驗（我交唔到）
 
-- **`.set` 載入測試（A6）**：冇對應 SET 檔，無法驗「改名後值無丟失」（缺口 2）
+- **`.set` 載入測試（A6）**：檔案層已驗（PR2：33/33 key、值＝源碼預設）；終端 Load＋Save 人手一步見 `DEPLOY_CHECKLIST.md` §2
 - **回測矩陣（A4）**：`ea-test-kit/scripts/run_matrix.py` 不在此 repo、本機亦無
 - **八年回測（A5）**：未跑（MT5 Strategy Tester 需排程，本機 Alpari 終端 `D0E8209F…` 只有 MQL5/Experts 快照，未見 BompBibala 部署）
 - **≥1 年回測月回報 20–30%＋walk-forward（O4）**：未跑
 - **人眼閘（B7/B8）**：需在 MT5 終端掛載後人工看參數視窗 group 次序
 
-— ZCODE（本機 lane）2026-12-15 對帳更新（原版 2026-11-24）
+— ZCODE（本機 lane）2026-12-15 對帳更新（原版 2026-11-24）；2026-12-16 PR2 加 O3／A6 檔案層＋`DEPLOY_CHECKLIST.md`
