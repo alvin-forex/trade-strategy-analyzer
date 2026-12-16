@@ -28,8 +28,28 @@
     apply();
   }).catch(function (e) { TSA.fail(app, e); });
 
+  // 數據日期（2026-12-16 全站數據更新審查）：真值係評分批次日期 meta.data_date；
+  // as_of 只係頁面生成時間，唔再扮「數據截至」。舊 JSON 冇 data_date 就退回 as_of。
+  // data_date 距今日滯後 ≥ STALE_DAYS 日即標警告。
+  var STALE_DAYS = 2;
+
+  function lagDays(dd) {
+    var d = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dd));
+    if (!d) return null;
+    return Math.floor((Date.now() - new Date(+d[1], +d[2] - 1, +d[3]).getTime()) / 86400000);
+  }
+
+  function dataLabel(m) {
+    var dd = m.data_date || m.as_of || '—';
+    var lag = lagDays(dd);
+    var warn = (lag !== null && lag >= STALE_DAYS)
+      ? ' <span style="color:#f59e0b;font-weight:700">⚠️ 評分數據已滯後 ' + lag + ' 日</span>' : '';
+    return { dd: dd, warn: warn };
+  }
+
   function renderMeta(m) {
-    document.getElementById('asof').innerHTML = '<span class="dot"></span>數據截至 ' + m.as_of;
+    var dl = dataLabel(m);
+    document.getElementById('asof').innerHTML = '<span class="dot"></span>數據截至 ' + dl.dd + dl.warn;
     document.getElementById('kpis').innerHTML = [
       kpi('Signal × 商品 × 方向', TSA.n(m.combos), '每行 = 一個 signal 喺一個商品一個方向'),
       kpi('已評分', TSA.n(m.scored), '<span style="color:var(--red)">紅卡 ' + TSA.n(m.red) + '</span>'),
@@ -37,7 +57,7 @@
       kpi('商品', m.pairs, '含指數 / 金屬'),
       kpi('BUY / SELL', TSA.n(m.buys) + '<small>/</small>' + TSA.n(m.sells), '方向分佈')
     ].join('');
-    document.getElementById('fAsOf').textContent = m.as_of;
+    document.getElementById('fAsOf').textContent = dl.dd + (m.as_of ? '（頁面生成 ' + m.as_of + '）' : '');
     document.getElementById('fBatch').textContent = m.batch;
     document.getElementById('redN').textContent = '（' + TSA.n(m.red) + '）';
   }
