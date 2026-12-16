@@ -10,7 +10,6 @@
     { type:'link', href:'ccy_ranking.html', page:'ccy_ranking', icon:'💱', label:'CCY 排名' },
     { type:'link', href:'pair_dna/index.html', page:'pair_dna', icon:'🧬', label:'貨幣特性與季節性' },
     { type:'link', href:'zigzag/index.html', page:'zigzag', icon:'📐', label:'ZigZag 波段報告' },
-    { type:'link', href:'portfolios/portfolio_master_report_v2.html', page:'portfolios', icon:'💼', label:'Portfolio 統一版' },
     { type:'sep' },
     { type:'link', href:'reviews/', page:'reviews', icon:'📅', label:'覆盤報告' },
     { type:'link', href:'ccy_power/index.html', page:'ccy_power', icon:'⚡', label:'CCY Power' },

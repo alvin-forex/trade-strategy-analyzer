@@ -54,7 +54,6 @@
 | `gen_set_js.py` |
 | `generate_enhanced_portfolios.py` |
 | `generate_portfolio_reports.py` |
-| `generate_portfolio_v2_reports.py` |
 | `generate_portfolios.py` |
 | `history_manager.py` |
 | `live_verify_admin_fix.sh` |

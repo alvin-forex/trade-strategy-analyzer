@@ -666,7 +666,6 @@ ul{margin-left:18px;margin-top:6px}li{margin:3px 0}
     h.append(f'<a href="../index.html">🏠首頁</a>')
     h.append(f'<a href="../signal_ranking.html">🏆Signal 排名</a>')
     h.append(f'<a href="../ccy_ranking.html">💱CCY 排名</a>')
-    h.append(f'<a href="portfolio_master_report_v2.html">💼Portfolio 總覽</a>')
     h.append(f'</div>')
 
     h.append('</div>')  # container
