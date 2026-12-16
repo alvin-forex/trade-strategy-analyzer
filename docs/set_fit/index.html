@@ -47,6 +47,7 @@
   .wrap { max-width: 1240px; margin: 0 auto; }
   h1 { margin: 0 0 6px; font-size: 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .subtitle { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
+  .asof { margin: 0 0 14px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 700; color: var(--accent); }
   .pill {
     display: inline-flex; align-items: center; gap: 5px;
     padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
@@ -155,6 +156,7 @@
 <body>
 <div class="wrap">
   <h1>🧪 策略檔適應性健檢 <span class="pill">MT4 / MT5 .set 純本機解析｜不上傳伺服器</span></h1>
+  <p class="asof" id="data-as-of">數據截至：載入中…</p>
   <p class="subtitle">拖放任意 <code>.set</code> 策略檔（自動辨識 <b>SMA</b>／<b>MKD</b>／<b>DragonWave</b> 及通用馬丁 EA），即時對照 MT5 實盤波幅（80%／15%／5%）、35% 回調解套率、帳戶資金壓力與近 30 日市況紅綠燈。預設聚焦 <b>AUDCAD</b> 與 <b>$5,000 USD</b>。</p>
 
   <!-- 1. Upload + Controls -->
@@ -278,7 +280,7 @@
   <div class="card">
     <h2>💡 6. 針對當前品種的參數優化建議</h2>
     <ul class="advice-list" id="advice-list"></ul>
-    <div class="footer-note" id="data-stamp">數據來源：MT5 唯讀實盤波幅表（volatility_table_mt5.json）＋ 貨幣特性雷達（pair_dna_data.json）。注意：SMA 含 RSI+Band 條件濾網，實際加倉間距往往較紙面 PipStep 寬鬆；DragonWave 屬動態通道步距，須以 ATR／標準差估算。</div>
+    <div class="footer-note" id="data-stamp">數據來源：MT5 唯讀實盤波幅表（volatility_table_mt5.json，數據截至 <span id="stamp-vol">—</span>）＋ 貨幣特性雷達（pair_dna_data.json，數據截至 <span id="stamp-dna">—</span>）。注意：SMA 含 RSI+Band 條件濾網，實際加倉間距往往較紙面 PipStep 寬鬆；DragonWave 屬動態通道步距，須以 ATR／標準差估算。</div>
   </div>
 </div>
 
@@ -939,6 +941,21 @@
   ]).then(([v, d]) => {
     volData = v;
     dnaData = d;
+    // 數據截至：波幅表＝逐格 last_date 最大值；Pair DNA＝as_of_date（generated_at 只入 tooltip）
+    let volAsOf = "";
+    Object.values((v.data) || {}).forEach(function(sr){ Object.values((sr.cells) || {}).forEach(function(c){ var ld = (c && c.last_date) || ""; if (ld > volAsOf) volAsOf = ld; }); });
+    const dnaAsOf = (d && d.as_of_date) || "";
+    const el = $('data-as-of');
+    const tip = "波幅表 generated_at: " + (v.generated_at || "—") + " ｜ Pair DNA generated_at: " + ((d && d.generated_at) || "—");
+    if (!volAsOf && !dnaAsOf) {
+      el.textContent = "數據截至：N/A（兩個源都無數據截數日期）";
+      el.title = tip;
+    } else {
+      el.innerHTML = "數據截至：波幅表 " + (volAsOf || "N/A") + " ｜ Pair DNA " + (dnaAsOf || "N/A");
+      el.title = tip;
+    }
+    $('stamp-vol').textContent = volAsOf || 'N/A';
+    $('stamp-dna').textContent = dnaAsOf || 'N/A';
     const syms = Object.keys(v.data || {}).sort();
     $('sel-sym').innerHTML = syms.map(s => `<option value="${s}"${s === 'AUDCAD' ? ' selected' : ''}>${s}${s.startsWith('XAU') ? '（黃金）' : ''}</option>`).join('');
     $('inp-pipval').value = estimatePipValuePer001('AUDCAD');
