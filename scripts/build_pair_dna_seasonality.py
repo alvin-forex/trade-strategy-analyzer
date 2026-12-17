@@ -25,6 +25,7 @@ from engine.bar import Bar  # noqa: E402
 from engine.buckets import compute_buckets  # noqa: E402
 from engine.merge import build_waves, merge_pivots  # noqa: E402
 from engine.zigzag import zigzag  # noqa: E402
+from engine.responsive_fix import ensure_responsive  # noqa: E402
 
 SYMBOLS_33 = [
     "AUDCAD", "AUDCHF", "AUDJPY", "AUDNZD", "AUDUSD",
@@ -466,6 +467,8 @@ def compute_all_from_mt5():
 
 
 def build_html(payload: dict) -> str:
+    if not payload.get("as_of_date"):
+        raise ValueError("Payload 無 as_of_date——拒出頁")
     fx_reg = [v for v in payload["regime_30d"].values() if v["group"] == "FX"]
     n_red = sum(1 for v in fx_reg if v["light"] == "red")
     n_yel = sum(1 for v in fx_reg if v["light"] == "yellow")
@@ -499,6 +502,7 @@ body{{font-family:var(--font-main);background:var(--bg);color:var(--text);margin
 h1{{font-size:1.38rem;margin:0 0 6px;color:var(--primary)}}
 h2{{font-size:1.05rem;margin:0 0 10px;color:var(--accent)}}
 .sub{{color:var(--text2);font-size:0.84rem;margin:0 0 14px}}
+.asof{{margin:0 0 12px;font-family:var(--font-mono);font-size:0.86rem;font-weight:700;color:var(--accent)}}
 .cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:14px}}
 .card{{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}}
 .card .k{{font-size:0.75rem;color:var(--text2)}}
@@ -507,7 +511,8 @@ h2{{font-size:1.05rem;margin:0 0 10px;color:var(--accent)}}
 .bar{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}}
 .pill{{background:var(--bg);color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:0.78rem;cursor:pointer}}
 .pill.active{{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}}
-.sel{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.8rem}}
+.sel{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.8rem;max-width:100%}}
+.bar>*{{min-width:0;max-width:100%}}
 .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
 table.t{{border-collapse:collapse;width:100%;font-size:0.79rem}}
 table.t th,table.t td{{border:1px solid var(--border);padding:5px 7px;text-align:right;white-space:nowrap}}
@@ -538,6 +543,7 @@ table.t td:first-child{{text-align:left;font-weight:600}}
 </head>
 <body>
 <h1>🧬 貨幣特性與季節性雷達（Pair DNA &amp; Seasonality）</h1>
+<p class="asof" id="data-as-of">數據截至：{payload["as_of_date"]}</p>
 <p class="sub">以 2020–2026（7 年本機 <code>{payload['server']}</code> 唯讀數據）量化 33 隻商品嘅「震盪 vs 單邊特性」、12 個月季節節奏，並以「近 30 日體制紅綠燈」輔助 SMA／MKD 馬丁調檔</p>
 
 <div class="cards">
@@ -835,7 +841,7 @@ loadData().then(() => {{
 </body>
 </html>
 """
-    return html
+    return ensure_responsive(html)
 
 
 def main():

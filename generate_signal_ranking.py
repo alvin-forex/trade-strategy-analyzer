@@ -47,6 +47,20 @@ EA_OVERRIDES = {
 # Import EA mapping from single source of truth
 from config import EA_MAP, EA_NORMALIZE
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 EA_NORMALIZE = {
     'DragonWave': 'DW', 'Dragon Wave': 'DW',
     'Flash': 'Flash',
@@ -403,6 +417,7 @@ tr.top3{{background:rgba(255,215,0,0.03)}}
     html += '</tbody></table></div>'
     html += '<script>function toggleTheme(){var t=document.documentElement.getAttribute("data-theme");var n=t==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",n);localStorage.setItem("tsa-theme",n);var b=document.getElementById("theme-toggle");b.textContent=n==="dark"?"🌙":"☀️"}(function(){var s=localStorage.getItem("tsa-theme")||"dark";document.documentElement.setAttribute("data-theme",s);var b=document.getElementById("theme-toggle");if(b)b.textContent=s==="dark"?"🌙":"☀️"})();</script>'
     html += '</body></html>'
+    html = ensure_responsive(html)
     
     output_path = OUTPUT_DIR / 'signal_ranking_dde_v4.html'
     with open(output_path, 'w', encoding='utf-8') as f:

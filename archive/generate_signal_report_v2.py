@@ -11,6 +11,15 @@ import sys
 from datetime import datetime
 from collections import defaultdict
 
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:
+    def ensure_responsive(html, page_path=""):
+        return html
+
 # ─── Global Baselines ──────────────────────────────────────
 GLOBAL_TP_BASELINES = {
     'L1': 48.0, 'L2': 88.5, 'L3': 74.6, 'L4': 109.3,
@@ -1243,6 +1252,7 @@ window.addEventListener('resize',function(){{setTimeout(drawAllCharts,50)}});
 </body></html>'''
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    html = ensure_responsive(html)
     with open(output_path, 'w', encoding='utf-8') as f:
         f.write(html)
 

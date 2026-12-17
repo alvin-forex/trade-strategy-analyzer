@@ -9,6 +9,16 @@ from pathlib import Path
 from datetime import datetime
 from collections import defaultdict
 
+import sys
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:
+    def ensure_responsive(html, page_path=""):
+        return html
+
 # Output directory
 OUTPUT_DIR = Path("/home/alvin/.openclaw/workspace/trade_strategy_analyzer/output")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -2130,7 +2140,7 @@ document.addEventListener('DOMContentLoaded', function() {{
 </html>
 """
     
-    return html
+    return ensure_responsive(html)
 
 def main():
     import sys
