@@ -50,6 +50,20 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 HKT = timezone(timedelta(hours=8))
 
 # 與 portfolio_v2_analyzer.py:20 相同嘅非交易列關鍵字
@@ -671,7 +685,7 @@ def build_html(results: list, meta: dict) -> str:
     )
     parts.append('</div><script src="sidebar.js"></script>')
     parts.append('</body></html>')
-    return "\n".join(parts)
+    return ensure_responsive("\n".join(parts))
 
 
 # ──────────────────────────────────────────
@@ -843,7 +857,7 @@ def build_html_grid(results: list, meta: dict) -> str:
     parts.append(f'<div class="footer">🦀 丁蟹分析 | PRD 14.5.1 訊號級 Walk-Forward（Period N 訓練 → N+1 測試）｜Generated {esc(ts)}｜重跑：<code>{esc(rerun)}</code>｜本分析為新增內容，唔影響任何評分／排名</div>')
     parts.append('<script src="sidebar.js"></script>')
     parts.append('</body></html>')
-    return "".join(parts)
+    return ensure_responsive("".join(parts))
 
 
 # ──────────────────────────────────────────

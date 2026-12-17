@@ -12,7 +12,7 @@
     { type:'link', href:'zigzag/index.html', page:'zigzag', icon:'📐', label:'ZigZag 波段報告' },
     { type:'link', href:'portfolios/portfolio_master_report_v2.html', page:'portfolios', icon:'💼', label:'Portfolio 統一版' },
     { type:'sep' },
-    { type:'link', href:'reviews/', page:'reviews', icon:'📅', label:'覆盤報告' },
+    /* 2026-12-16 老闆指令：覆盤報告（reviews/）整個區塊刪除，日後重做 ⇒ 入口暫停 */
     { type:'link', href:'ccy_power/index.html', page:'ccy_power', icon:'⚡', label:'CCY Power' },
     { type:'sep' },
     { type:'section', icon:'📊', label:'外匯分析' },
@@ -173,7 +173,6 @@
     else if(dp==='crossma' && path.includes('/crossma/')) link.classList.add('active');
     else if(dp==='ccy_power' && (path.includes('/ccy_power/') || filename==='ccy_power')) link.classList.add('active');
     else if(dp==='portfolios' && path.includes('/admin/portfolios/')) link.classList.add('active');
-    else if(dp==='reviews' && path.includes('/admin/reviews/')) link.classList.add('active');
     else if(dp==='review_filter' && filename==='review_filter') link.classList.add('active');
     else if(dp==='forex_hub_4h' && (path.includes('/admin/forex_hub/') || path.includes('/admin/4h_reports/') || path.includes('/reports/'))) link.classList.add('active');
     else if(dp==='forex_hub_daily' && path.includes('/admin/forex_hub/') && window.location.hash==='#daily') link.classList.add('active');

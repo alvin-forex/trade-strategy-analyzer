@@ -18,6 +18,20 @@ from set_parser import get_set_configs_for_signal
 # Import EA configuration from centralized config
 from config import EA_MAP, get_ea_type as get_ea_tag
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 BASE_DIR: Path = Path(__file__).parent
 DOCS_DIR: Path = BASE_DIR / 'docs'
 REPORTS_DIR: Path = BASE_DIR / 'reports'
@@ -70,7 +84,7 @@ def generate_signal_page(signal_id: str, ea_tag: str, csv_filename: str) -> str:
     # Inline the engine JS (GitHub Pages friendly)
     html = html.replace('<script src="martin_v4_engine.js"></script>', f'<script>\n{engine_js}\n</script>')
 
-    return html
+    return ensure_responsive(html)
 
 
 def main() -> None:

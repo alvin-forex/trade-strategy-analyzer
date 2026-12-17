@@ -26,6 +26,20 @@ import os
 import re
 import sys
 from collections import defaultdict
+
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
 from datetime import datetime, timedelta, timezone
 
 HKT = timezone(timedelta(hours=8))
@@ -204,7 +218,7 @@ def build_html(headers: list, groups: list, source_name: str) -> str:
     page = page.replace("__HEADER_CELLS__", header_cells)
     page = page.replace("__BODY_ROWS__", "\n".join(rows))
     page = page.replace("__LEGEND_COLORS__", '<span style="color:var(--green)">●</span> 細 <span style="color:var(--yellow)">●</span> 中 <span style="color:var(--red)">●</span> 大')
-    return page
+    return ensure_responsive(page)
 
 
 def main(argv=None) -> int:

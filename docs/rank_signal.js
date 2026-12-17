@@ -27,8 +27,28 @@
     apply();
   }).catch(function (e) { TSA.fail(document.querySelector('.tw'), e); });
 
+  // 數據日期（2026-12-16 全站數據更新審查）：真值係評分批次日期 meta.data_date；
+  // as_of 只係頁面生成時間，唔再扮「數據截至」。舊 JSON 冇 data_date 就退回 as_of。
+  // data_date 距今日滯後 ≥ STALE_DAYS 日即標警告。
+  var STALE_DAYS = 2;
+
+  function lagDays(dd) {
+    var d = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dd));
+    if (!d) return null;
+    return Math.floor((Date.now() - new Date(+d[1], +d[2] - 1, +d[3]).getTime()) / 86400000);
+  }
+
+  function dataLabel(m) {
+    var dd = m.data_date || m.as_of || '—';
+    var lag = lagDays(dd);
+    var warn = (lag !== null && lag >= STALE_DAYS)
+      ? ' <span style="color:#f59e0b;font-weight:700">⚠️ 評分數據已滯後 ' + lag + ' 日</span>' : '';
+    return { dd: dd, warn: warn };
+  }
+
   function renderMeta(m) {
-    document.getElementById('asof').innerHTML = '<span class="dot"></span>數據截至 ' + m.as_of;
+    var dl = dataLabel(m);
+    document.getElementById('asof').innerHTML = '<span class="dot"></span>數據截至 ' + dl.dd + dl.warn;
     var red = m.red_signals || 0;
     document.getElementById('kpis').innerHTML = [
       kpi('Signal 總數', m.total, '已評分 ' + m.scored + ' · 紅卡 ' + red),
@@ -38,7 +58,7 @@
       kpi('總交易次數', TSA.n(m.total_trades), '跨 ' + m.pairs + ' 個商品'),
       kpi('總淨點數', TSA.n(m.total_pips), 'pips 累計')
     ].join('');
-    document.getElementById('fAsOf').textContent = m.as_of;
+    document.getElementById('fAsOf').textContent = dl.dd + (m.as_of ? '（頁面生成 ' + m.as_of + '）' : '');
     document.getElementById('fBatch').textContent = m.batch;
     document.getElementById('redN').textContent = '（' + red + '）';
   }

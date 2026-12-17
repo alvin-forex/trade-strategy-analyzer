@@ -7,6 +7,16 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import os, sys
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:
+    def ensure_responsive(html, page_path=""):
+        return html
+
 # Database path
 DB_PATH = "/home/alvin/.openclaw/workspace/trade_strategy_analyzer/data/analysis_history.db"
 
@@ -613,7 +623,7 @@ def generate_html_report(signal_id, all_level_results):
 </html>
 """
     
-    return html
+    return ensure_responsive(html)
 
 def main():
     print("🚀 Starting all-levels comparison analysis...")

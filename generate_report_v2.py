@@ -9,6 +9,8 @@ Usage:
 import argparse, csv, math, os, sys
 from datetime import datetime
 from collections import Counter, defaultdict
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from engine.responsive_fix import ensure_responsive
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1032,7 +1034,7 @@ def generate_html(signal_id, stats, strategy_name=None):
         '</body>',
         '</html>',
     ]
-    return NL.join(parts)
+    return ensure_responsive(NL.join(parts))
 
 def main():
     parser = argparse.ArgumentParser(description='Generate TSA v2 deep analysis report')

@@ -23,6 +23,20 @@ from typing import Dict, List, Any, Optional
 PROJECT_ROOT = Path(__file__).parent.parent
 DATA_DIR = PROJECT_ROOT / 'data' / 'history'
 OUTPUT_DIR = PROJECT_ROOT / 'docs' / 'portfolios'
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 
 # Portfolio 定義（老闆確認）
 PORTFOLIOS = {
@@ -508,7 +522,7 @@ def generate_portfolio_html(portfolio_id: str, portfolio: dict, signals_data: Di
     lines.append('</body>')
     lines.append('</html>')
     
-    return '\n'.join(lines)
+    return ensure_responsive('\n'.join(lines))
 
 
 def generate_portfolio(portfolio_id: str, portfolio: dict, signals_data: Dict[str, dict], 

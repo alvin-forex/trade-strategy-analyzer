@@ -11,6 +11,20 @@ from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 from pathlib import Path
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 # ── Constants ──────────────────────────────────────────────
 BALANCE_KEYWORDS = {"balance", "transfer", "credit"}
 NOTIONAL_CAPITAL = 10000.0
@@ -673,7 +687,7 @@ ul{margin-left:18px;margin-top:6px}li{margin:3px 0}
     h.append('</body>')
     h.append('</html>')
 
-    return '\n'.join(h)
+    return ensure_responsive('\n'.join(h))
 
 
 # ── Opportunity Score ──────────────────────────────────────

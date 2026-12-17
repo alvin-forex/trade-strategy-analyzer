@@ -13,6 +13,20 @@ from datetime import datetime
 from typing import List, Dict, Any
 import jinja2
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 # Try db_manager first, fall back to pickle
 try:
     from db_manager import load_scores
@@ -451,7 +465,7 @@ document.getElementById('rowCount').textContent='顯示 '+total+' / '+total;
 <script src="../sidebar.js"></script>
 </body></html>'''
 
-    return html
+    return ensure_responsive(html)
 
 
 def reencrypt_core_pages() -> None:

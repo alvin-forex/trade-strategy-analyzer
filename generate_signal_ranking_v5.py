@@ -51,6 +51,20 @@ EA_OVERRIDES: Dict[str, str] = {
 
 from config import EA_MAP, normalize_ea_name   # 站務②：完整名→家族tag 查色用
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 
 def get_ea_style(ea_tag: str) -> str:
     """Return inline CSS style for EA tag badge."""
@@ -392,7 +406,7 @@ document.querySelectorAll('table[id^="tbl"]').forEach(function(table) {{
 <script>(function(){{var d=document.getElementById('navDrawer'),b=document.getElementById('burgerBtn'),x=document.getElementById('navDrawerClose');if(!d||!b||!x)return;var bar=[].map.call(document.querySelectorAll('.nav>a'),function(a){{return a.getAttribute('href')}});var dr=[].map.call(document.querySelectorAll('.navdrawer nav>a'),function(a){{return a.getAttribute('href')}});if(JSON.stringify(bar)!==JSON.stringify(dr))console.error('[nav] bar/drawer 清單唔一致',bar,dr);function open(){{d.hidden=false;b.setAttribute('aria-expanded','true');x.focus()}}function close(){{d.hidden=true;b.setAttribute('aria-expanded','false');b.focus()}}b.addEventListener('click',open);x.addEventListener('click',close);d.addEventListener('click',function(e){{if(e.target===d)close()}});document.addEventListener('keydown',function(e){{if(e.key==='Escape'&&!d.hidden)close()}});}})();</script>
 </body></html>'''
 
-    return html
+    return ensure_responsive(html)
 
 
 def reencrypt_core_pages() -> None:

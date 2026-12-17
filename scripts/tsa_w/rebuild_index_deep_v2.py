@@ -21,6 +21,9 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 BASE = Path(__file__).resolve().parents[2]          # repo root
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
+from engine.responsive_fix import ensure_responsive  # noqa: E402
 REPORTS = BASE / 'docs' / 'reports'
 
 # P0 canonical（#23 簽核 token；W5-D 2026-11-05 remap）＋舊變數別名＋light 塊
@@ -308,7 +311,7 @@ def render_page(sid, src_path, gen_date):
         return None
     if '.main-nav' in raw and '.panel' in raw and 'tabs-layout' not in raw:
         html = render_page_v2panels(sid, raw, gen_date)
-        src_path.write_text(html, encoding='utf-8')
+        src_path.write_text(ensure_responsive(html), encoding='utf-8')
         print(f'✓ index_{sid}.html 重寫完成（TSA v2 5-panel 格式） {len(html)} bytes')
         return None  # 已寫檔，main 免再寫
     if 'tabs-layout' not in raw and 'id="tab-' not in raw:
@@ -497,7 +500,7 @@ def main():
         html = render_page(sid, src, gen_date)
         if html is None:
             continue
-        src.write_text(html, encoding='utf-8')
+        src.write_text(ensure_responsive(html), encoding='utf-8')
         print(f'✓ index_{sid}.html 重寫完成 {len(html)} bytes')
 
 
