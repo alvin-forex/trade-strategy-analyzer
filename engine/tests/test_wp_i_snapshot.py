@@ -45,10 +45,18 @@ class TestVolatilityGenerator(unittest.TestCase):
         cls.live = (ROOT / "docs/volatility_table/index.html").read_text(encoding="utf-8")
 
     def test_stamp_uses_max_cell_last_date(self):
+        # deliberately not pinned to a calendar date: the weekly refresh moves it
         asof = _max_last_date(self.report)
-        self.assertEqual(asof, "2026-12-04")
-        self.assertIn('id="data-as-of">數據截至：2026-12-04<', self.html)
-        self.assertNotIn("數據截至：" + (self.report.get("generated_at") or "XXXX")[:10] + "<", self.html)
+        self.assertRegex(asof, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertLessEqual(asof, (self.report.get("generated_at") or "")[:10])   # data is never newer than its run
+        self.assertIn('id="data-as-of">數據截至：' + asof + '<', self.html)
+
+    def test_stamp_ignores_generated_at_when_cells_have_last_date(self):
+        rep = json.loads(json.dumps(self.report))
+        rep["generated_at"] = "2099-01-01 00:00 UTC"
+        out = self.mod.build_html(rep)
+        self.assertIn('id="data-as-of">數據截至：' + _max_last_date(rep) + '<', out)
+        self.assertNotIn("數據截至：2099-01-01<", out)
 
     def test_generator_keeps_zwork_live_layout(self):
         for marker in ('class="secnav"', 'class="h1-tail"', '資料生成 ', 'class="kpis"'):
@@ -87,8 +95,11 @@ class TestPairDnaGenerator(unittest.TestCase):
         cls.live = (ROOT / "docs/pair_dna/index.html").read_text(encoding="utf-8")
 
     def test_stamp_uses_as_of_date(self):
-        self.assertEqual(self.payload["as_of_date"], "2026-12-04")
-        self.assertIn('id="data-as-of">數據截至：2026-12-04<', self.html)
+        # deliberately not pinned to a calendar date: the weekly refresh moves it
+        asof = self.payload["as_of_date"]
+        self.assertRegex(asof, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertLessEqual(asof, (self.payload.get("generated_at") or "")[:10])
+        self.assertIn('id="data-as-of">數據截至：' + asof + '<', self.html)
 
     def test_committed_page_equals_generator_output(self):
         self.assertEqual(self.html, self.live)
