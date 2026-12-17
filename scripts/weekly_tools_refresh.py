@@ -104,10 +104,10 @@ def _branch_exists(name: str) -> bool:
 
 def plan() -> dict:
     day = datetime.date.today().isoformat()
-    branch = f"local/weekly-tools-{day}"
+    branch = f"local/weekly-tools-{day.replace('-', '')}"
     n = 2
     while _branch_exists(branch):          # a re-run on the same day gets its own branch
-        branch = f"local/weekly-tools-{day}-{n}"
+        branch = f"local/weekly-tools-{day.replace('-', '')}-{n}"
         n += 1
     stamps = " / ".join(f"{name} {page_stamp(page)}" for name, _cmd, page in STEPS)
     return {
