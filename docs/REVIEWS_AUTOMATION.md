@@ -1,5 +1,10 @@
 # 按日期覆盤自動化 — 排程接線紀錄（PRD 15.6／待辦⑧）
 
+> ⚠️ **2026-12-16 暫停**：老闆指令「覆盤報告刪咗呢部分，日後重做」。
+> `docs/reviews/` 成個區塊同側邊欄入口已經移除；下面嘅排程接線步驟**唔好照做**，
+> 生成器（`scripts/run_scheduled_reviews.py`／`scripts/date_range_review.py`）留低做日後重做嘅底。
+> 重做前要先重新設計，再由 OC 開卡派工。
+
 > 日期：2026-11-15｜來源：覆盤自動化派工（PRD 待辦⑧）
 > 依據：`PRD.md` 15.6（自動化規劃）；機制參照 `tsa-ranking-daily`（05:30 ranking 重生成，commit `123ce7b1`）＋ L16 備份 cron（`docs/OPENCLAW_OPS_HANDOFF.md` 項 1）
 > 狀態：**倉庫側已落地**（wrapper＋保留策略＋實跑產出）；VPS crontab 兩行待營運 lane 接線（見下）

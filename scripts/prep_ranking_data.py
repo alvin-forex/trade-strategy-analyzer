@@ -6,6 +6,9 @@ prep_ranking_data.py — TSA 排名雙頁資料前處理器（派工 v2 §2.1–
 輸入：data/tsa.db（dde_scores / batch_runs，經 db_manager 同一 schema）
 輸出：docs/data/signal_ranking.json + docs/data/ccy_ranking.json（明文；加密由
       scripts/encrypt_ranking_json.mjs 另行處理，明文唔准入 git——.gitignore 已排）
+      meta.as_of＝生成時間；meta.data_date＝評分批次日期（前端「數據截至」嘅真值，
+      2026-12-16 全站數據更新審查後新增——之前用 as_of 扮數據日期，令 32 日冇更新嘅
+      排名頁面照顯示「數據截至今日」）
 
 規則（20261113_1150 派工v2 + 20261113_1815 驗收信§四修正）：
   §2.1 grain：signal_ranking＝150 signals（跨商品聚合）；ccy_ranking＝signal×symbol×方向（3370）
@@ -154,8 +157,34 @@ def load_batch(db_path: Path, batch: str | None) -> tuple[str, list]:
     return batch, rows
 
 
-def prep(rows_raw: list, batch: str) -> tuple[dict, dict, dict]:
-    """① profit 假 symbol／mix 剔除；② 按 (signal, symbol, type) triple 分組全行聚合（1815信§四）"""
+def batch_run_date(db_path: Path, batch: str) -> str | None:
+    """評分批次日期（batch_runs.run_date＝scorer 寫庫當日＝數據截止日）。
+    batch_runs 冇呢筆就退用 dde_scores.analysis_date；兩樣都冇回 None。"""
+    if not db_path.exists():
+        return None
+    conn = sqlite3.connect(str(db_path))
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT run_date FROM batch_runs WHERE batch_run_id=? AND strategy_version='v5'",
+                    (batch,))
+        row = cur.fetchone()
+        if row and row[0]:
+            return str(row[0])
+        cur.execute("SELECT MAX(analysis_date) FROM dde_scores WHERE batch_run_id=? AND strategy_version='v5'",
+                    (batch,))
+        row = cur.fetchone()
+        return str(row[0]) if row and row[0] else None
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+
+
+def prep(rows_raw: list, batch: str, data_date: str | None = None) -> tuple[dict, dict, dict]:
+    """① profit 假 symbol／mix 剔除；② 按 (signal, symbol, type) triple 分組全行聚合（1815信§四）
+
+    data_date：評分批次日期，寫入兩個 meta（前端「數據截至」嘅真值）；None＝DB 查唔到。
+    as_of 保留做「頁面生成時間」，唔再扮數據日期（2026-12-16 全站數據更新審查）。"""
     rows_raw = sorted(rows_raw, key=lambda r: r['id'])   # 穩定序：id 升序
     groups = defaultdict(list)
     dropped_profit = 0
@@ -269,7 +298,7 @@ def prep(rows_raw: list, batch: str) -> tuple[dict, dict, dict]:
             reason_counter[z] += 1
     as_of = datetime.now().strftime('%Y-%m-%d %H:%M')
     cmeta = {
-        'batch': batch, 'as_of': as_of,
+        'batch': batch, 'as_of': as_of, 'data_date': data_date,
         'combos': len(crows), 'scored': scored_n, 'red': red_n,
         'signals': len(srows), 'pairs': len({c['p'] for c in crows}),
         'buys': sum(1 for c in crows if c['d'] == 'B'), 'sells': sum(1 for c in crows if c['d'] == 'S'),
@@ -280,7 +309,7 @@ def prep(rows_raw: list, batch: str) -> tuple[dict, dict, dict]:
     }
     scored_ddes = [c['dde'] for c in crows if not c['rc']]
     smeta = {
-        'batch': batch, 'as_of': as_of, 'total': len(srows),
+        'batch': batch, 'as_of': as_of, 'data_date': data_date, 'total': len(srows),
         'scored': sum(1 for s in srows if s['red'] == 0),
         'avg_dde': round(sum(scored_ddes) / len(scored_ddes), 1) if scored_ddes else 0,
         'best': round(max(scored_ddes), 1) if scored_ddes else 0,
@@ -304,7 +333,8 @@ def main() -> None:
     args = ap.parse_args()
 
     batch, raw = load_batch(Path(args.db), args.batch)
-    sig_j, ccy_j, stat = prep(raw, batch)
+    data_date = batch_run_date(Path(args.db), batch)
+    sig_j, ccy_j, stat = prep(raw, batch, data_date)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'signal_ranking.json').write_text(
@@ -313,7 +343,8 @@ def main() -> None:
         json.dumps(ccy_j, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 
     m = ccy_j['meta']
-    print(f"✅ batch={batch}  combos={m['combos']}  scored={m['scored']}  red={m['red']}  "
+    print(f"✅ batch={batch}  data_date={data_date or '（DB 冇記錄）'}  "
+          f"combos={m['combos']}  scored={m['scored']}  red={m['red']}  "
           f"signals={m['signals']}  pairs={m['pairs']}  buys={m['buys']}  sells={m['sells']}  "
           f"trades={m['trades']}  pfINF={m['pf_fixed']}")
     print(f"   profit 假 symbol 剔除 {stat['dropped_profit']} 列；"
