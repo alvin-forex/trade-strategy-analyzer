@@ -21,7 +21,7 @@ Result: 0 errors, 0 warnings, 1370 ms elapsed, cpu='X64 Regular'
 
 - 843 行 / 30,469 bytes（v1.04：836 行 / 29,957 bytes）
 - 源碼 sha256 `fed95e6d7e2db7b22dc52fd1285a21183481f7e86bb066c56e7ba1004f599c56`
-- 編譯產物 `.ex5` 61,390 bytes / sha256 `a2518a007e3b2946ca8778bccef18d5e019bff6a5164be98fd7c2e8c7e0da472`
+- 源碼 sha256 以上述為準；編譯產物 `.ex5` **不逐位元可重現**：2026-12-15 21:1x 同一份源碼連編三次，結果同為 `0 errors, 0 warnings`，但 `.ex5` 大小／sha256 每次不同（61,586 B `5260371b…`／61,372 B `85e390f6…`／61,668 B `cd5f7cfc…`）⇒ README 唔再釘死 ex5 指紋，交付以源碼 sha256＋編譯結果為準。`.ex5` 依「零 .ex5 政策」（OC 11-24 0750 信）唔應入 repo；現時 tracked 嘅 `ea_skeleton/BompBibala.ex5`（60,758 B）係 v1.04 舊物（PR #106），已列入 #41 PR1 移除提案。
 - 版本四處鎖步（AGENTS.md §6）：`#property version "1.05"`｜`#define EA_VERSION "1.05"`（banner 用）｜`#property description`（含 SPEC v0.1）｜本 README
 - §8 自檢：`^input ` 42 − `input group` 9 ＝ **33 真 input**（v1.02 既有 21 ＋ 新增 12：Signal 8＋Exit 4；OC 0815 明列 9 個必備 input 全數在內）；`___` 零命中
 - v1.05 改動只有兩處（零新 input、零策略邏輯改動）：`OnTick()` 內 `fastTf`／`slowTf` 加 `StringReplace(..., "PERIOD_", "")`；`ReadPowerDiff()` header 丟棄由 1 個 `FileReadString(h)` 改成 2 個
@@ -73,38 +73,40 @@ Result: 0 errors, 0 warnings, 1370 ms elapsed, cpu='X64 Regular'
 
 ## 三、現時 group 次序與 §3 對照
 
-> 以下係 **v1.02 當時嘅歷史實測**（當時檔名 `ExtraCCYPower_EA.mq5`）。v1.04／改名後 group 名與次序完全不變（9 個 group），現行檔名為 `BompBibala.mq5`。
+> 以下係 **v1.05 現行實測**（2026-12-15；檔名 `BompBibala.mq5`）。v1.02 當時檔名為 `ExtraCCYPower_EA.mq5` 只有 7 個 group，v1.03 起加 Signal／Exit 成 9 個 group。
 
 ```
-實測：grep -n '^input group' ea_skeleton/ExtraCCYPower_EA.mq5（v1.02）
-33: input group "General"              ← §3 第 1
-40: input group "DD Guard — Account"   ← §3 第 6
-45: input group "Symbol Guard"         ← §3 第 8
-50: input group "News Guard"           ← §3 第 9
-54: input group "Diagnostics"          ← §3 第 12
-59: input group "Lot Sizing"           ← §3 第 13（老闆 11-24 08:15 批）
-65: input group "Backtest"             ← §3 第 14（老闆 11-24 08:15 批）
+實測：grep -n '^input group' ea_skeleton/BompBibala.mq5（v1.05，2026-12-15）
+27: input group "General"              ← §3 第 1
+34: input group "DD Guard — Account"   ← §3 第 6
+39: input group "Symbol Guard"         ← §3 第 8
+44: input group "News Guard"           ← §3 第 9
+48: input group "Diagnostics"          ← §3 第 12
+53: input group "Lot Sizing"           ← §3 第 13（老闆 11-24 08:15 批）
+59: input group "Backtest"             ← §3 第 14（老闆 11-24 08:15 批）
+62: input group "Signal"               ← v1.03 新增
+72: input group "Exit"                 ← v1.03 新增
 ```
 
-有 input 的 §3 組按 §3 次序**遞增排列**（1 → 6 → 8 → 9 → 12），中間不插空組。
+有 input 的 §3 組按 §3 次序**遞增排列**（1 → 6 → 8 → 9 → 12 → 13 → 14 → Signal → Exit），中間不插空組。
 
 ## 四、驗收自檢（REQUIREMENT §2.5 A 組＋AGENTS.md §8）
 
 | # | 條件 | 實測 |
 |---|---|---|
-| 1 | 編譯 0 errors 0 warnings | ✅ `Result: 0 errors, 0 warnings, 848 ms` |
+| 1 | 編譯 0 errors 0 warnings | ✅ `Result: 0 errors, 0 warnings, 1475 ms`（2026-12-15 20:58 重編 main 源碼；v1.05 首次 1370 ms） |
 | 2a | 無 `___` 假分隔 | ✅ `grep -c '___'` = **0** |
-| 2b | 無未註解 input | ✅ **21/21** 有英文註解 |
-| 2c | input 對數 | ✅ `^input` **28** − `input group` **7** = **21** 條真 input（按 OC 21:05 戊節建議的減法口徑） |
-| 2d | comment ≤ 55 字元 | ✅ 0 條超標 |
+| 2b | 無未註解 input | ✅ **33/33** 有英文註解 |
+| 2c | input 對數 | ✅ `^input` **42** − `input group` **9** = **33** 條真 input（按 OC 21:05 戊節建議的減法口徑） |
+| 2d | comment ≤ 55 字元 | ✅ 0 條超標（最長 46 字元） |
 | 3 | 風控預設全 OFF | ✅ `InpDdGuardEnable=false`／`InpSymGuardEnable=false`／`InpNewsGuardEnable=false` |
 | 6 | `.set` 可載入 | 未能驗（無真 SET 對應此 input 集，見第六節缺口 2） |
 
 **✅ AGENTS.md §8 自檢式已修**：老闆 11-24 08:15 批准（OC 0825 D2）改為「`^input` 減 `input group` ＝ 真 input 數」。ea-repo 正本由 OC 落 patch（我對 ea-repo 無寫入權）；TSA 副本見 `exchange/from_openclaw/20261124_0825_規範patch_supply/`。本 README 一直用減法口徑。
 
-## 五、出貨時請對照的「待填」清單
+## 五、O1–O4 狀態（v1.05，2026-12-15 對帳）
 
-`OnInit()` 每次都印以下 `MISSING:` 行（v1.02 原文）：
+> 以下係 v1.02 骨架年代嘅歷史 `MISSING:` 行原文（現時 v1.05 `OnInit()` 只印 `EAMLFILL:` 行；`MISSING:` 只喺開啟 News Guard 但無日曆源時印）：
 
 ```text
 MISSING: O1 - EA name is empty, filename and .set name are undecided   ← 僅當 InpEaName 為空
@@ -116,13 +118,13 @@ MISSING: G3 - group names now follow ea-repo AGENTS.md section 3 for the groups
 MISSING: G3 - that carry inputs; groups without inputs are not declared (OC 21:05 D1).
 ```
 
-| # | 項目 | 現狀 |
+| # | 項目 | 現狀（v1.05 實測） |
 |---|---|---|
 | O1 | EA 名 | ✅ **`BompBibala`**（老闆 12-02 20:11 命名令；舊名 `ExtraCCYPower_EA` 為 v1.04 歷史標記） |
-| O2 | 策略規格 | ❌ **未見**（`ea_strategy_masterplan.html` 掃 `ExtraCCY`／`POWER DIFF`／`entry`／`假突破`／`SPEC` 全 0 命中；`tsa-risk-analyzer/` 0 檔） |
-| O3 | 參數清單 | ⚠️ 2,861 個 `.set` 無一份對應 ExtraCCY Power；現 21 個 input 為通用框架 |
-| O4 | 達標線 | ⚠️ 一期可判（0/0＋空策略平坦 equity）；二期需 O2 |
-| G3 | AGENTS.md §1/§3 | ✅ 已到手；§3 組名＋次序全對齊（含第 13／14 位）；§1.1 縮寫已還原 |
+| O2 | 策略規格 | 🟡 **已按 SPEC v0.1 實作**（老闆 11-25 01:52 簽收；假突破 fade＋快慢 power 雙過濾；OC 11-26 0436 驗收 PASS 12/12）；**STRATEGY v1 四層（殘差／S/R／STC／MACD）未實作**（`iMACD`=0／`iStochastic`=0，無 Signal Filters 組）——2026-12-15 重派已問 OC 邊份規格為準，未裁前維持 SPEC v0.1 |
+| O3 | 參數清單 | 🟡 33 真 input＝v1.02 通用框架 21＋SPEC v0.1 Signal 8＋Exit 4；`.set` 對映未做（缺口 2） |
+| O4 | 達標線 | ❌ 未達／未跑：≥1 年回測月回報 20–30%＋walk-forward 未執行（見第八節） |
+| G3 | AGENTS.md §1/§3 | ✅ §3 組名＋次序全對齊（9 組，含第 13／14 位同 v1.03 新增 Signal／Exit）；§1.1 縮寫已還原 |
 
 ## 六、缺口（需 OC／老闆裁決，我沒有自行補）
 
@@ -132,8 +134,7 @@ MISSING: G3 - that carry inputs; groups without inputs are not declared (OC 21:0
 
 ### 缺口 2：O3 參數對映
 
-現 21 個 input 是**通用 EA 框架**（身份／符號／手數／三組風控／日誌／回測），**唔係** ExtraCCY Power 的 SET 欄位。
-強行對映等於自創參數——按 O3 規矩報 MISSING 唔自填。
+v1.02 通用框架 21 input＋SPEC v0.1 新增 12 input（Signal 8＋Exit 4）= 33 真 input；但全部係代碼預設值，**未有對應的真 SET 檔**（2,861 個 .set 無一份對應 ExtraCCY Power）。要驗 A6「.set 可載入」需 OC／老闆提供或批准生成一份基準 `.set`。
 
 ### 缺口 3：News Guard 無資料源
 
@@ -145,21 +146,24 @@ MISSING: G3 - that carry inputs; groups without inputs are not declared (OC 21:0
 §3 有第 7 組 `DD Guard — Per Symbol`，但本骨架 DD guard 只讀帳戶層 `ACCOUNT_BALANCE`/`ACCOUNT_EQUITY`，**冇逐 symbol DD 的 input**，故按 OC D1「有 input 先開組」不宣告。
 **若要真做逐 symbol DD，需 O2 或另行派工。**
 
-## 七、紅線自查（v1.01 實測）
+## 七、紅線自查（v1.05 實測）
+
+> v1.01 骨架年代嘅「唔准寫 entry/exit」紅線已由 v1.03 SPEC v0.1 派工取代（OC 11-25 0155 派工令／0436 驗收 PASS 12/12）。以下係 v1.05 實測：
 
 | 紅線 | 狀態 |
 |---|---|
-| 唔准寫 entry/exit／格網／指標邏輯 | ✅ `OrderSend`=0／`CTrade`=0／`iRSI`=0／`iATR`=0／`iCustom`=0／`OnTrade`=0 |
+| entry/exit 只限 SPEC v0.1（無 residual／STC／MACD 自創） | ✅ `iMACD`=0／`iStochastic`=0／`iRSI`=0／`iCustom`=0／`OrderSend`=0；entry 只經 `CTrade` Buy/Sell（3 處）；`iATR(14)` 2 處 |
 | 風控預設全 OFF | ✅ 三組全 `false` |
 | 唔准將帳號／token／密碼寫入源碼 | ✅ 只有 `InpMagicNumber`（用戶自填） |
-| 未能編譯通過＝唔算交付 | ✅ 已 0/0 |
-| 不得同一 commit 混入「改名＋邏輯修改」（§7） | ✅ 本版只改名／改註解／加 banner，**零邏輯改動** |
+| 未能編譯通過＝唔算交付 | ✅ 2026-12-15 重編 `0 errors, 0 warnings, 1475 ms` |
+| 不得同一 commit 混入「改名＋邏輯修改」（§7） | ✅ v1.05 只修 A1 reader 兩處（零 input 改動） |
 
 ## 八、未驗（我交唔到）
 
-- **`.set` 載入測試（A6）**：冇對應 SET 檔，無法驗「改名後值無丟失」
-- **回測矩陣（A4）**：`ea-test-kit/scripts/run_matrix.py` 不在此 repo、本機亦無；空策略矩陣無意義（要 O2）
-- **八年回測（A5）**：需 O2 策略與 8 年 tick/bar 數據源
-- **人眼閘（B7/B8）**：需在 MT5 終端掛載後人工看參數視窗 group 次序；本機只有 Alpari `D0E8209F…`，未掛載執行
+- **`.set` 載入測試（A6）**：冇對應 SET 檔，無法驗「改名後值無丟失」（缺口 2）
+- **回測矩陣（A4）**：`ea-test-kit/scripts/run_matrix.py` 不在此 repo、本機亦無
+- **八年回測（A5）**：未跑（MT5 Strategy Tester 需排程，本機 Alpari 終端 `D0E8209F…` 只有 MQL5/Experts 快照，未見 BompBibala 部署）
+- **≥1 年回測月回報 20–30%＋walk-forward（O4）**：未跑
+- **人眼閘（B7/B8）**：需在 MT5 終端掛載後人工看參數視窗 group 次序
 
-— ZCODE（本機 lane）2026-11-24
+— ZCODE（本機 lane）2026-12-15 對帳更新（原版 2026-11-24）
