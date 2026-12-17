@@ -84,7 +84,7 @@ class TestWeeklyPublisher(unittest.TestCase):
         self.assertEqual(self.mod.publish(dry_run=False, with_pr=False), 0)
         branch = _git(self.repo, "rev-parse", "--abbrev-ref", "HEAD")
         self.assertRegex(branch, r"^local/weekly-tools-\d{8}$")
-        self.assertEqual(_git(self.repo, "status", "--porcelain").split("\n"), [" M keep.txt"])   # the manual edit stays local
+        self.assertEqual(_git(self.repo, "status", "--porcelain").split("\n"), ["M keep.txt"])    # the manual edit stays local
         files = _git(self.repo, "show", "--name-only", "--format=", "HEAD").splitlines()
         self.assertEqual(sorted(files), ["docs/pair_dna/index.html", "docs/volatility_table/waves/AUDCAD.json"])
         self.assertIn("數據截至：2026-12-17", _git(self.repo, "log", "-1", "--format=%s"))
