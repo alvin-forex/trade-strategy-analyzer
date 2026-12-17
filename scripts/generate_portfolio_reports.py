@@ -18,6 +18,20 @@ OUTPUT_DIR = WORK_DIR / "docs/portfolios"
 
 # Ensure output directory exists
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 
 # Portfolio configurations
 PORTFOLIOS = {
@@ -544,7 +558,7 @@ def generate_html_report(portfolio_id, config, signal_analyses, total_profit, to
         timestamp
     )
     
-    return html
+    return ensure_responsive(html)
 
 def main():
     """Main function"""

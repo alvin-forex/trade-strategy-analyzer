@@ -11,6 +11,9 @@ import csv, os, json, math
 from pathlib import Path
 from collections import defaultdict
 from datetime import datetime
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+from engine.responsive_fix import ensure_responsive
 
 SAMPLES_DIR = Path(__file__).parent / 'samples'
 OUTPUT_DIR = Path(__file__).parent / 'docs' / 'ccy'  # P5 11-04：admin/ccy 停寫（閘外路徑）→ root docs/ccy/（落點已保險：BLOCKED_PAGES 攔 admin/ccy）
@@ -745,7 +748,7 @@ function drawScatter(){
 </script>
 </body></html>'''
     
-    return html
+    return ensure_responsive(html)
 
 
 def main():

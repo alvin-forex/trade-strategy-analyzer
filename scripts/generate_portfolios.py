@@ -13,6 +13,20 @@ import glob
 from datetime import datetime
 from pathlib import Path
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 # ─── Paths ──────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
 HISTORY_DIR = BASE_DIR / "data" / "history"
@@ -442,7 +456,7 @@ def generate_portfolio_html(pid, config, signals):
 
     html_parts.append(f'</div></body></html>')
 
-    return "\n".join(html_parts)
+    return ensure_responsive("\n".join(html_parts))
 
 
 # ─── Portfolio Configurations ───────────────────────────────────────────────

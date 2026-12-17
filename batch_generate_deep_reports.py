@@ -25,6 +25,20 @@ DOWNLOADS_DIR = BASE_DIR / 'downloads'
 REPORTS_DIR = BASE_DIR / 'docs' / 'reports'
 SERVER_URL = 'http://localhost:8765/index.html'
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 def get_all_csvs():
     """Get all signal CSVs mapped by signal ID."""
     csvs = {}
@@ -110,7 +124,7 @@ def generate_one(page, sid, csv_path, set_files):
     }""", sid)
     
     with open(output_path, 'w', encoding='utf-8') as f:
-        f.write(report_html)
+        f.write(ensure_responsive(report_html))
     
     return output_path.stat().st_size
 

@@ -4,7 +4,7 @@
 橫向真溢出**。卡 #39 (c) 技術要求寫「響應式：375px 單欄、無橫向滾動」，
 而全站從來冇做過。
 
-本模組把已驗證的 5 條 CSS 規則注入每頁 `<head>` 內，用**單一 `<style>` 標籤**
+本模組把已驗證的 7 條 CSS 規則注入每頁 `<head>` 內，用**單一 `<style>` 標籤**
 加 `id="tsa-rt"` 做冪等標記。
 
 ## 為何係注入而唔係改 generator
@@ -15,7 +15,7 @@ generator（`rebuild_index_deep_v2.py`、`generate_report_v2.py`、
 改 generator 要逐個改模板字串而且會影響之後所有新頁；注入可以**即時見效**
 且零正文改動，generator 側另單處理。
 
-## 5 條規則（每條都對應實測到的一種溢出，唔可以隨意合併）
+## 7 條規則（每條都對應實測到的一種溢出，唔可以隨意合併）
 
 | 規則 | 修邊個 | 實測 |
 |---|---|---|
@@ -77,7 +77,15 @@ _HEAD_CLOSE = re.compile(r"</head\s*>", re.I)
 _ENCRYPTED = ("staticrypt", "stati-crypt")
 
 #: 已確認唔應該改嘅頁（沿用 sidebar 的同一份白名單）
-KNOWN_REFUSED = {"docs/admin/tasks_board.html"}
+KNOWN_REFUSED = {
+    "docs/admin/tasks_board.html",
+    # 2026-11-25 AC 手寫報告碎片：無 <html>/<head>，本身係 `<div>` 片段。
+    # 唔係本卡範圍（改 AC 內容），分類為 no-head 並列為已知例外。
+    "docs/admin/bt/ac_bt_report_20261125.html",
+}
+#: 結構性唔可能／唔應該注入的拒絕類別（StatiCrypt 密文殼）；
+#: 其餘 REFUSED 仍會令 `--check` 紅燈，除非在 KNOWN_REFUSED 白名單。
+EXEMPT_CATEGORIES = {"encrypted"}
 
 
 def is_encrypted(html: str) -> bool:
@@ -99,7 +107,7 @@ def _existing_blocks(html: str) -> List[str]:
 
 
 def inject_responsive_css(html: str, page_path: str = "") -> Tuple[str, Dict]:
-    """把 5 條響應式規則注入 `</head>` 前。
+    """把 7 條響應式規則注入 `</head>` 前。
 
     report 鍵：status / changed / reason
     status: ALREADY | INSERTED | UPGRADED | REFUSED
@@ -109,10 +117,10 @@ def inject_responsive_css(html: str, page_path: str = "") -> Tuple[str, Dict]:
       2. StatiCrypt 加密頁（密文殼，插 style 會令解密流程失效）
       3. 無 `</head>`（插唔到 head，插落 body 會變成無效／位置錯）
     """
-    report: Dict = {"status": "ALREADY", "changed": False, "reason": ""}
+    report: Dict = {"status": "ALREADY", "changed": False, "reason": "", "category": ""}
 
     if not html.strip():
-        report.update(status="REFUSED", reason="空檔")
+        report.update(status="REFUSED", category="empty", reason="空檔")
         return html, report
 
     if has_fix(html):
@@ -128,12 +136,14 @@ def inject_responsive_css(html: str, page_path: str = "") -> Tuple[str, Dict]:
         return out, report
 
     if is_encrypted(html):
-        report.update(status="REFUSED", reason="StatiCrypt 加密頁，唔可以插 style")
+        report.update(status="REFUSED", category="encrypted",
+                      reason="StatiCrypt 加密頁，唔可以插 style")
         return html, report
 
     m = _HEAD_CLOSE.search(html)
     if m is None:
-        report.update(status="REFUSED", reason="頁面無 </head>，拒絕插入")
+        report.update(status="REFUSED", category="no-head",
+                      reason="頁面無 </head>，拒絕插入")
         return html, report
 
     line_start = html.rfind("\n", 0, m.start()) + 1
@@ -147,8 +157,18 @@ def inject_responsive_css(html: str, page_path: str = "") -> Tuple[str, Dict]:
         # `...內容</head>` 同一行 → 直接插，唔加換行（維持 1 行 diff）
         out = html[:m.start()] + _STYLE_TAG + html[m.start():]
 
-    report.update(status="INSERTED", changed=True, reason="已插入 5 條響應式規則")
+    report.update(status="INSERTED", changed=True, reason="已插入 7 條響應式規則")
     return out, report
+
+
+def ensure_responsive(html: str, page_path: str = "") -> str:
+    """Generator 用 helper：注入（或升級）響應式規則後原樣返回 HTML。
+
+    對已含當前版本／密文頁／無 `</head>` 的輸入，行為同 `inject_responsive_css`
+    一致（ALREADY 原樣；REFUSED 原樣），所以 generator 可安心在 return/write 前呼叫。
+    """
+    out, _report = inject_responsive_css(html, page_path)
+    return out
 
 
 def target_pages(overflow_pages: List[str], docs_root: str = "docs") -> List[str]:
@@ -212,13 +232,24 @@ def main(argv=None) -> int:                       # pragma: no cover — CLI
             refused += 1
         if rep["status"] != "ALREADY":
             rows.append({"page": path.replace("\\", "/"), "status": rep["status"],
-                         "reason": rep["reason"]})
+                         "category": rep.get("category", ""), "reason": rep["reason"]})
 
+    # REFUSED 分類輸出（OC 11-30 回批觀察③：唔好將結構性例外混入 unexplained）：
+    #   exempt        = 密文殼等結構上唔應該注入（category 在 EXEMPT_CATEGORIES）
+    #   known_refused = 白名單頁（KNOWN_REFUSED）
+    #   其餘 REFUSED  = unexplained → 紅燈
+    exempt = [r["page"] for r in rows
+              if r["status"] == "REFUSED" and r.get("category") in EXEMPT_CATEGORIES]
+    known_refused = [r["page"] for r in rows
+                     if r["status"] == "REFUSED"
+                     and r["page"] not in exempt
+                     and any(r["page"].endswith(k) for k in KNOWN_REFUSED)]
     unexplained = [r["page"] for r in rows
                    if r["status"] == "REFUSED"
-                   and not any(r["page"].endswith(k) for k in KNOWN_REFUSED)]
+                   and r["page"] not in exempt and r["page"] not in known_refused]
     payload = {"dir": args.dir, "applied": inserted, "refused": refused,
-               "rows": rows, "unexplained": unexplained}
+               "rows": rows, "exempt": exempt, "known_refused": known_refused,
+               "unexplained": unexplained}
     text = json.dumps(payload, ensure_ascii=False, indent=1)
     sys.stdout.write(text.encode("utf-8", "replace").decode("utf-8", "replace") + "\n")
     return 0 if not unexplained else 1

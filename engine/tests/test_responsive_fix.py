@@ -148,6 +148,58 @@ class TestTargetPages(unittest.TestCase):
         self.assertEqual(target_pages([], "docs"), [])
 
 
+class TestCliRefusedClassification(unittest.TestCase):
+    """OC 11-30 回批觀察③：`--check` 要將 REFUSED 分類（exempt / known / unexplained），
+    唔好將結構性例外（StatiCrypt 密文、無 </head> 碎片）混入 unexplained 噪音。"""
+
+    def _run(self, pages):
+        import contextlib, io, json, tempfile, shutil
+        from engine import responsive_fix as rf
+        tmp = tempfile.mkdtemp(prefix="rtfix_")
+        try:
+            docs_dir = os.path.join(tmp, "docs")
+            for rel, text in pages.items():
+                full = os.path.join(docs_dir, rel)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write(text)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = rf.main(["--check", "--dir", docs_dir])
+            return rc, json.loads(buf.getvalue())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_encrypted_known_nohead_classified_separately(self):
+        enc = '<html><head><script src="staticrypt/x.js"></script></head><body></body></html>'
+        rc, d = self._run({
+            "ok.html": PAGE,
+            "enc.html": enc,
+            "admin/tasks_board.html": enc,
+            "nohead.html": "<div>x</div>",
+        })
+        self.assertEqual(rc, 1, "nohead.html 唔在白名單 → 仍要紅燈")
+        self.assertEqual(sorted(os.path.basename(x) for x in d["exempt"]),
+                         ["enc.html", "tasks_board.html"])
+        self.assertEqual(d["known_refused"], [])
+        self.assertEqual([os.path.basename(x) for x in d["unexplained"]], ["nohead.html"])
+        self.assertEqual(d["applied"], 0)
+
+    def test_only_structural_exemptions_exit_zero(self):
+        enc = '<html><head><script src="staticrypt/x.js"></script></head><body></body></html>'
+        from engine.responsive_fix import ensure_responsive
+        rc, d = self._run({
+            "ok.html": ensure_responsive(PAGE),
+            "enc.html": enc,
+            "admin/bt/ac_bt_report_20261125.html": "<div>x</div>",
+        })
+        self.assertEqual(rc, 0)
+        self.assertEqual(d["unexplained"], [])
+        self.assertEqual([os.path.basename(x) for x in d["exempt"]], ["enc.html"])
+        self.assertEqual([os.path.basename(x) for x in d["known_refused"]],
+                         ["ac_bt_report_20261125.html"])
+
+
 class TestRealRepoIdempotent(unittest.TestCase):
     """對真 docs/ 掃描：冪等，且 INSERTED 後第二次必須 ALREADY。"""
 

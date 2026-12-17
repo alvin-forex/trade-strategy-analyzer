@@ -19,6 +19,20 @@ for d in [OUTPUT_DIR, DOCS_DIR, REPORTS_DIR]:  # P5 11-04：admin 停寫
 
 from config import EA_MAP
 
+import os as _os, sys as _sys
+_rt_root = _os.path.dirname(_os.path.abspath(__file__))
+for _ in range(3):
+    if _os.path.isdir(_os.path.join(_rt_root, 'engine')):
+        break
+    _rt_root = _os.path.dirname(_rt_root)
+if _rt_root not in _sys.path:
+    _sys.path.insert(0, _rt_root)
+try:
+    from engine.responsive_fix import ensure_responsive
+except Exception:  # pragma: no cover - generator run outside repo
+    def ensure_responsive(html, page_path=''):
+        return html
+
 EA_COLORS = {
     'DW': ('#4a148c', '#ce93d8'), 'SMA': ('#1b5e20', '#a5d6a7'),
     'MKD': ('#e65100', '#ffcc80'), 'Flash': ('#0d47a1', '#90caf9'),
@@ -460,7 +474,7 @@ document.addEventListener('DOMContentLoaded',function(){{
 </tr></thead><tbody>{signal_rows}</tbody></table></div></div>
 
 </body></html>'''
-    return html
+    return ensure_responsive(html)
 
 
 def main():
