@@ -388,6 +388,9 @@ PARAM_GROUPS: Dict[str, Tuple[str, ...]] = {
         "UseCorrelation", "Corr*", "UseCCY", "effPow*", "dirCtrl*", "UseAISignal",
         "AIsrc", "MaxSymbol", "MaxCcy*", "teleStart*", "teleDist*", "VirtualOrder",
         "SignalEntry", "EntryApplied",
+        # AGY stage-2 calibration (2026-12-18): Corr* is a prefix rule and missed these
+        "MaxCorr", "MinCorr", "macd_shift", "effEntryMA_*", "CheckTF", "CheckStart", "CheckLevels",
+        "CheckDist", "BiasPips", "Str*", "UsingCM",
     ),
     "grid_lot_params": (
         "Lots", "EntryLot", "lotSize", "LotMul", "lotExp", "PipStep*", "pipstep*",
@@ -395,6 +398,7 @@ PARAM_GROUPS: Dict[str, Tuple[str, ...]] = {
         "coreTF*", "preOrderCount", "preOrderLot", "BU", "BD", "SU", "SD",
         "MaxBuyCount", "MaxSellCount", "MaxTrades", "UseHedge", "HedgeGap*", "HedgeLot*",
         "MaxHedge*", "AllowOffsideOrder", "AllowOppositeOrder", "risk",
+        "lot", "Lot", "AutoLot", "PercOfBalance",
     ),
     "exit_risk_params": (
         "StopLoss", "TakeProfit", "S_StopLoss", "S_TakeProfit", "tpDist*", "slDist*",
@@ -403,11 +407,15 @@ PARAM_GROUPS: Dict[str, Tuple[str, ...]] = {
         "TradeCloseOnlyOnDD", "TradeModeResetOnDD", "StopTrading", "ShutDownMode",
         "Exi*", "CloseByMADirection", "SignalClose", "SplitLot*", "HedgeTP*", "HedgeSL*",
         "HedgeBE*", "HedgeTrail*",
+        # lower-case exit STC keys were missed by Exi* (the match is case-sensitive on purpose)
+        "UseExitStc", "exiStc*", "Dollar*", "DynamicTP", "DynTP_*", "MA_TopReturn*", "slInLevel",
+        "Stoploss", "Trail*", "BEStart", "BEStop", "UseBreakEven", "UseLifetimeExit", "Lifetime*",
     ),
     "session_filter_params": (
         "TradingSession*", "NoTradeDays*", "UseCooldown*", "Cooldown*", "TradeCountDown",
         "TradeMaxCount", "*News*", "MaxSpread", "ExitMaxSpread", "MaxSlippage",
         "EnterFreq*", "HftMode", "TradeType", "Trading_Mode", "Enter_Mode",
+        "*IndentBefore", "*IndentAfter", "UseSession*", "UseTrading*", "CloseFriEnd", "TimeStd",
     ),
 }
 PARAM_GROUP_ORDER = ("entry_params", "grid_lot_params", "exit_risk_params", "session_filter_params")
@@ -421,6 +429,8 @@ def _rule_hit(rule: str, key: str) -> bool:
         return bool(_LOT_S_LADDER_RE.match(key))
     if rule.startswith("*") and rule.endswith("*") and len(rule) > 2:
         return rule[1:-1] in key
+    if rule.startswith("*"):
+        return key.endswith(rule[1:])
     if rule.endswith("*"):
         return key.startswith(rule[:-1])
     return key == rule

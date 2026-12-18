@@ -446,7 +446,10 @@ def load_trade_rows(conn: sqlite3.Connection, run_id: str) -> List[TradeRow]:
 
 
 def load_baskets(conn: sqlite3.Connection, run_id: str) -> List[Basket]:
-    rows = schema.fetch_dicts(conn, "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY basket_id", (run_id,))
+    rows = schema.fetch_dicts(
+        conn,
+        "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY open_time, LENGTH(basket_id), basket_id",
+        (run_id,))
     out = []
     for r in rows:
         b = Basket(**{c: r[c] for c in _BASKET_FIELDS})
@@ -694,18 +697,24 @@ def export(args: argparse.Namespace) -> int:
         if args.runs:
             wanted = set(args.runs)
             selected = [r for r in runs if r["run_id"] in wanted]
+        elif args.filter:
+            # (b) someone named a batch: that batch's full trade detail, whatever its verdict
+            selected = [r for r in runs if r["batch_id"] == args.filter and int(r["n_trades"] or 0) > 0]
         else:
-            # AGY correction 6: non-retired runs with trades, optionally one batch
-            selected = [r for r in runs if r["verdict"] != "RETIRED" and int(r["n_trades"] or 0) > 0]
-            if args.filter:
-                selected = [r for r in selected if r["batch_id"] == args.filter]
+            # (a) boss ruling 2026-12-18: Pages carries the watchlist's trade detail only;
+            # every other batch stays in the local SQLite until it is asked for with --filter
+            selected = [r for r in runs if str(r["verdict"]).startswith("WATCHLIST")
+                        and int(r["n_trades"] or 0) > 0]
         payloads = []
         projected = 0
         n_parts = 0
         for r in selected:
             rid = str(r["run_id"])
             trades = schema.fetch_dicts(conn, "SELECT * FROM bt_trades WHERE run_id=? ORDER BY order_no", (rid,))
-            baskets = schema.fetch_dicts(conn, "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY basket_id", (rid,))
+            baskets = schema.fetch_dicts(
+                conn,
+                "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY open_time, LENGTH(basket_id), basket_id",
+                (rid,))
             head = {"run": {c: r.get(c) for c in _RUN_COLS}, "baskets": _compact(_BASKET_COLS, baskets)}
             blocks = _split_rows(_TRADE_COLS, trades, MAX_FILE_BYTES - len(_dump(head)) - 400)
             files = []
@@ -782,7 +791,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=os.path.join("docs", "data", "bt_registry"))
     p.add_argument("--ref", default=DEFAULT_REF)
     p.add_argument("--source-dir", default="")
-    p.add_argument("--filter", default="")
+    p.add_argument("--filter", default="", help="batch_id: export that batch's full trade detail")
     p.add_argument("--runs", nargs="*", default=[])
     p.add_argument("--no-runs", action="store_true", help="index + batches + sets only")
     p.add_argument("--max-total-mb", type=float, default=25.0, help="0 disables the size guard")

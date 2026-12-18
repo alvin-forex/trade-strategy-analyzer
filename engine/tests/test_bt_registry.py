@@ -358,6 +358,24 @@ class TestTaskInfoAndSets(unittest.TestCase):
         self.assertEqual(param_group("HedgeTP"), "exit_risk_params")
         self.assertEqual(param_group("UseNewsFilter"), "session_filter_params")
         self.assertEqual(param_group("someThingElse"), "other_params")
+        # AGY stage-2 calibration (2026-12-18): keys the first table missed
+        for key, group in (
+            ("MaxCorr", "entry_params"), ("MinCorr", "entry_params"), ("macd_shift", "entry_params"),
+            ("effEntryMA_Period", "entry_params"), ("CheckTF", "entry_params"), ("BiasPips", "entry_params"),
+            ("lot", "grid_lot_params"), ("Lot", "grid_lot_params"), ("AutoLot", "grid_lot_params"),
+            ("PercOfBalance", "grid_lot_params"),
+            ("UseExitStc", "exit_risk_params"), ("exiStcK", "exit_risk_params"), ("DollarLoss", "exit_risk_params"),
+            ("DynamicTP", "exit_risk_params"), ("DynTP_Start", "exit_risk_params"), ("Stoploss", "exit_risk_params"),
+            ("TrailStep", "exit_risk_params"), ("BEStart", "exit_risk_params"), ("UseLifetimeExit", "exit_risk_params"),
+            ("LifetimeMin", "exit_risk_params"),
+            ("NFPIndentBefore", "session_filter_params"), ("HighIndentAfter", "session_filter_params"),
+            ("UseSessionFilter", "session_filter_params"), ("CloseFriEnd", "session_filter_params"),
+            ("TimeStd", "session_filter_params"),
+            # identity / display keys stay unclassified on purpose
+            ("EA_NAME", "other_params"), ("ShowPanel", "other_params"), ("magic_number_B", "other_params"),
+            ("comment_S", "other_params"), ("XPoint", "other_params"),
+        ):
+            self.assertEqual(param_group(key), group, key)
 
     def test_archetype_priority(self):
         self.assertEqual(detect_archetype({"UseHedge": "1", "LotMul": "2", "PipStep": "30"}), "hedge_recovery")
@@ -588,6 +606,8 @@ class TestPath(unittest.TestCase):
         self.assertEqual((row.symbol, row.direction, row.net_pips, row.max_pips, row.max_loss_pips),
                          ("EURUSD", "buy", 10.0, 15.0, 10.0))
         self.assertEqual((row.max_profit, row.max_loss), (15.0, 10.0))
+        # THA slices by date range, so the adapter hands over real datetimes (server wall time)
+        self.assertEqual((row.open_time, row.close_time), (datetime(2024, 1, 2, 10, 1), datetime(2024, 1, 2, 10, 10)))
 
     def test_history_source_reads_headers_not_names(self):
         with tempfile.TemporaryDirectory() as d:
@@ -660,6 +680,8 @@ class TestCliEndToEnd(unittest.TestCase):
         self.assertTrue(all(x["mfe_mae_source"] == "M1" and x["basket_mae_money"] is not None for x in baskets))
 
         out = os.path.join(d, "out")
+        detail_path = os.path.join(out, "runs", "B1_EURUSD_M5_EA_X_A_1.json")
+        # (a) by default an ITERATE run is not on the watchlist: summary only, no run detail
         self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--source-dir", src]), 0)
         with open(os.path.join(out, "index.json"), encoding="utf-8") as fh:
             index = json.load(fh)
@@ -667,10 +689,29 @@ class TestCliEndToEnd(unittest.TestCase):
         self.assertEqual(index["campaigns"]["cols"][0], "campaign_id")
         self.assertEqual(len(index["campaigns"]["rows"]), 1)
         self.assertEqual(index["batches"][0]["batch_id"], "B1")
-        with open(os.path.join(out, "runs", "B1_EURUSD_M5_EA_X_A_1.json"), encoding="utf-8") as fh:
+        self.assertFalse(os.path.exists(detail_path))
+        # (b) a named batch gets its full trade detail whatever the verdict
+        self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--source-dir", src, "--filter", "B1"]), 0)
+        with open(detail_path, encoding="utf-8") as fh:
             detail = json.load(fh)
         self.assertEqual(detail["trades"]["cols"][0], "order_no")
         self.assertEqual(len(detail["trades"]["rows"]), 3)            # nothing inlined in HTML: fetch() only
+        os.remove(detail_path)
+        # (a) watchlist runs are the ones that live on Pages by default
+        conn.execute("UPDATE bt_runs SET verdict='WATCHLIST_P1' WHERE run_id='B1_EURUSD_M5_EA_X_A_1'")
+        conn.commit()
+        self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--source-dir", src]), 0)
+        self.assertTrue(os.path.exists(detail_path))
+        # baskets are read in time order, not ":1, :10, :2" string order (AGY stage-2 note)
+        conn.executemany(
+            "INSERT OR REPLACE INTO bt_baskets(basket_id, run_id, symbol, direction, basket_algo, open_time, close_time, "
+            "n_orders, max_layer, total_lots, net_profit, break_even_price, forced_close) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [("X:1", "X", "EURUSD", "buy", "same_direction", "2024-01-02T10:00", "2024-01-02T11:00", 1, 1, 0.1, 1.0, 1.1, 0),
+             ("X:10", "X", "EURUSD", "buy", "same_direction", "2024-01-01T09:00", "2024-01-01T10:00", 1, 1, 0.1, 1.0, 1.1, 0),
+             ("X:2", "X", "EURUSD", "buy", "same_direction", "2024-01-02T10:00", "2024-01-02T12:00", 1, 1, 0.1, 1.0, 1.1, 0),
+             ("X:3", "X", "EURUSD", "buy", "same_direction", "2024-01-02T10:00", "2024-01-02T12:00", 1, 1, 0.1, 1.0, 1.1, 0)])
+        conn.commit()
+        self.assertEqual([b.basket_id for b in cli.load_baskets(conn, "X")], ["X:10", "X:1", "X:2", "X:3"])
         with open(os.path.join(out, "sets", index["sets"][0]["sha12"] + ".set"), encoding="utf-8") as fh:
             set_text = fh.read()
         self.assertEqual(set_text, "EA_NAME=EA X v1.00\nLots=0.01\nLotMul=1.5\nPipStep=20\n")   # lossless

@@ -67,7 +67,7 @@ python -m engine.bt_registry.cli export --out docs/data/bt_registry     # 靜態
 
 - `index.json`：meta＋campaigns＋sets 索引＋batches 清單；`batches/{batch}.json`：該批次全部 run 摘要。全部係 `{"cols": […], "rows": [[…]]}` 緊湊格式。
 - `sets/{sha12}.set`：原版 `.set` 原文（一鍵下載重跑）。
-- `runs/{run_id}.json`：逐筆＋逐籃明細，預設只出「非淘汰且有交易」或 `--filter` 指定批次。單檔硬閘 ≤500 KB：一個 run 裝唔落（例如 3,348 筆交易）就拆做 `runs/{run_id}.t1.json`、`.t2.json`… 逐筆部分，主檔用 `trades_parts` 列出。`--max-total-mb`（預設 25）超出即中止——按預設規則全量實測係 **2,128 個 run、254.68 MB**，所以首個 PR 只匯出索引＋9 個驗收樣本（4.72 MB），全量明細留喺本機 SQLite 按需要求。
+- `runs/{run_id}.json`：逐筆＋逐籃明細。**匯出口徑（老闆 2026-12-18 裁定 (a)+(b)）**：預設只出觀察名單（`verdict` 係 `WATCHLIST_P0`／`WATCHLIST_P1`）嘅明細；有人點名邊個批次，`--filter <batch>` 先出該批全量；`--runs` 指定個別 run（驗收樣本就係咁出）。單檔硬閘 ≤500 KB：一個 run 裝唔落（例如 3,348 筆交易）就拆做 `runs/{run_id}.t1.json`、`.t2.json`… 逐筆部分，主檔用 `trades_parts` 列出。`--max-total-mb`（預設 25）超出即中止——如果將全部非淘汰 run 都匯出，實測係 **2,128 個 run、254.68 MB**，所以一律留喺本機 SQLite 按需要求，唔落 git。
 - run 層嘅 `path_precision` 係該 run **最粗**嗰一級（一筆 M1 唔可以令成個 run 標成 M1）；`path_mix` 記各級筆數。
 - **PAGES-GATE**：`SetFilePath`／`CPUName`／`OS`／`CPUCores`／`RAM` 由頭到尾冇入庫；匯出前每個檔都掃一次本機路徑同 CPU 字樣，命中即拒寫。
 
