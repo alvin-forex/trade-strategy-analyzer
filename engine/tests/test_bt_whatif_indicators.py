@@ -28,7 +28,8 @@ from engine.bt_registry import chart_slicer as C
 from engine.bt_registry import cross_ea_indicators as X
 from engine.bt_registry import whatif_simulator as W
 from engine.martingale.setfile import parse_set_text
-from engine.bt_registry.mt4_htm_parser import Basket, TradeRow, bt_pip_size
+from engine.bt_registry import cli, schema
+from engine.bt_registry.mt4_htm_parser import Basket, TradeRow, bt_pip_size, iso_minutes
 from engine.bt_registry.path_mfe_mae import Series
 
 DAY = 1440
@@ -397,3 +398,137 @@ class TestChartSlicer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+class TestStageTwoRework(unittest.TestCase):
+    """The four defects AGY found at stage two (2026-12-18 19:25), each pinned by its reproduction."""
+
+    def _board(self, filters, baskets, trades, snaps, **kw):
+        return W.filter_board(baskets, trades, snaps, filters, group_key="g", deposit=5000.0, **kw)
+
+    def test_directional_filters_read_the_order_s_own_side(self):
+        # a Sell basket in a strong downtrend: adx_sell_ok is what counts, not adx_buy_ok
+        sell = trade(1, "sell", 0.1, T0, T0 + 50, 1.1, 1.1, 5.0, 1, "s:1")
+        b = Basket("s:1", "r", "EURUSD", "sell", "same_direction", W._fmt(T0), W._fmt(T0 + 50), 1, 1, 0.1, 5.0, 1.1, 0)
+        snaps = {"r:1": {"adx_sell_ok": True, "adx_buy_ok": False, "stc_k": 85.0}}
+        rows = self._board({"adx_directional": W.FILTERS["adx_directional"]}, [b], [sell], snaps)
+        self.assertEqual((rows[0]["n_total"], rows[0]["n_kept"]), (1, 1))
+        # the same snapshot for a Buy is dropped
+        buy = trade(2, "buy", 0.1, T0, T0 + 50, 1.1, 1.1, 5.0, 1, "b:1")
+        bb = Basket("b:1", "r", "EURUSD", "buy", "same_direction", W._fmt(T0), W._fmt(T0 + 50), 1, 1, 0.1, 5.0, 1.1, 0)
+        rows = self._board({"adx_directional": W.FILTERS["adx_directional"]}, [bb], [buy],
+                           {"r:2": {"adx_sell_ok": True, "adx_buy_ok": False, "stc_k": 85.0}})
+        self.assertEqual((rows[0]["n_total"], rows[0]["n_kept"]), (1, 0))
+
+    def test_stc_filters_are_symmetric_for_sells(self):
+        snap = {"stc_k": 85.0, "stc_high": 80.0, "stc_low": 20.0}
+        self.assertEqual(W._side_columns(snap, 1), {**W._side_columns(snap, 1), "stc_not_extreme": False, "stc_extreme_reversal": False})
+        self.assertFalse(W._side_columns(snap, 1)["stc_not_extreme"])         # a Buy does not chase an overbought %K
+        self.assertTrue(W._side_columns(snap, -1)["stc_not_extreme"])         # a Sell at 85 is fine
+        self.assertTrue(W._side_columns(snap, -1)["stc_extreme_reversal"])    # and it is in the overbought reversal zone
+        low = {"stc_k": 15.0}
+        self.assertTrue(W._side_columns(low, 1)["stc_extreme_reversal"])
+        self.assertFalse(W._side_columns(low, -1)["stc_not_extreme"])
+
+    def test_bb_beyond_follows_the_bands(self):
+        below = {"bb_dist_upper_pips": 120.0, "bb_dist_lower_pips": -8.0}      # price under the lower band
+        above = {"bb_dist_upper_pips": -6.0, "bb_dist_lower_pips": 110.0}      # price over the upper band
+        self.assertTrue(W._side_columns(below, 1)["bb_beyond_ok"])            # a Buy adds below the lower band
+        self.assertFalse(W._side_columns(above, 1)["bb_beyond_ok"])
+        self.assertTrue(W._side_columns(above, -1)["bb_beyond_ok"])           # a Sell adds above the upper band
+        self.assertFalse(W._side_columns(below, -1)["bb_beyond_ok"])
+        self.assertFalse(W._side_columns(below, 1)["bb_inside_ok"])
+
+    def test_l2_stc_reset_has_a_denominator(self):
+        members = [trade(1, "buy", 0.02, T0, T0 + 90, 1.1000, 1.1, 1.0, 1, "r:1"),
+                   trade(2, "buy", 0.03, T0 + 30, T0 + 90, 1.0990, 1.1, 0.5, 2, "r:1"),
+                   trade(3, "buy", 0.05, T0 + 60, T0 + 90, 1.0980, 1.1, -2.0, 3, "r:1")]
+        b = Basket("r:1", "r", "EURUSD", "buy", "same_direction", W._fmt(T0), W._fmt(T0 + 90), 3, 3, 0.1, -0.5, 1.0992, 0)
+        snaps = {"r:1": {"stc_k": 60.0, "stc_add_k": 60.0, "stc_reset_high": 50.0, "stc_reset_low": 50.0},
+                 "r:2": {"stc_add_k": 40.0, "stc_reset_high": 50.0, "stc_reset_low": 50.0},      # reset: %K back below 50
+                 "r:3": {"stc_add_k": 70.0, "stc_reset_high": 50.0, "stc_reset_low": 50.0}}      # not reset yet
+        rows = self._board({"l2_stc_reset": W.FILTERS["l2_stc_reset"]}, [b], members, snaps)
+        self.assertEqual((rows[0]["n_total"], rows[0]["n_kept"]), (1, 1))
+        self.assertAlmostEqual(rows[0]["net_after"], 1.5)                      # the add at 70 is dropped, the one at 40 stays
+        self.assertIsNone(W._side_columns({"stc_add_k": None}, 1)["stc_reset_ok"])
+
+    def test_hedge_targets_are_points_per_net_lot(self):
+        # Flash Pro 5.0 p.50: 1.1 net lots, +$55.14 -> 50.12 points >= 50 -> take profit
+        self.assertAlmostEqual(W.hedge_target(50, 3, 0.01, 1.1, 100.0), 55.0, places=6)
+        self.assertGreaterEqual(55.14, W.hedge_target(50, 3, 0.01, 1.1, 100.0))
+        # p.54: 0.3 net lots, -$45.12 -> 150.4 points against a 150-point stop
+        self.assertAlmostEqual(W.hedge_target(150, 2, 0.01, 0.3, 100.0), 45.0, places=6)
+        self.assertGreaterEqual(45.12, W.hedge_target(150, 2, 0.01, 0.3, 100.0))
+        # a per-level list: the figure for the current level, the last one past the end
+        self.assertEqual([W.per_level("200,150,100,50", lv) for lv in (0, 1, 2, 3, 9)], [200.0, 150.0, 100.0, 50.0, 50.0])
+        self.assertEqual(W.per_level(60, 5), 60.0)
+        self.assertIsNone(W.hedge_target(50, 0, 0.01, 0.0, 100.0))            # flat book: no target
+
+    def test_hedge_closes_on_a_points_target(self):
+        first = trade(1, "buy", 0.1, T0, T0 + 200, 2000.00, 2000.00, 0.0)
+        ohlc = [(2000.0, 2000.5, 1999.5, 2000.0)] * 3
+        ohlc += [(1999.4, 1999.6, 1999.0, 1999.2)]                           # 10 dollars down: one sell 0.2 at 1999.2
+        ohlc += [(1998.4, 1998.6, 1998.0, 1998.1)] * 3                       # keeps falling
+        bars = series(5, T0, ohlc)
+        res = W.hedge(first, bars, gap_price=0.8, gap_mul=1.0, lot_mul=2.0, max_hedge=9,
+                      unit_value=lambda t: 100.0, deposit=5000.0, end_min=T0 + 200, tp_points=1, point=0.01)
+        # one dollar per point per lot: the 0.1 net lot needs $0.10; the book is well past that -> tp
+        self.assertEqual(res["exit"], "tp")
+        self.assertEqual(res["n_hedges"], 1)
+        money = W.hedge(first, bars, gap_price=0.8, gap_mul=1.0, lot_mul=2.0, max_hedge=9,
+                        unit_value=lambda t: 100.0, deposit=5000.0, end_min=T0 + 200, tp_money=1.0, sl_money=10 ** 9)
+        self.assertEqual(money["exit"], "tp")                                 # the explicit money override still works
+
+    def test_hedge_variant_only_for_hedge_sets(self):
+        trades = [trade(1, "buy", 0.1, T0, T0 + 50, 2000.00, 2000.10, 2.0)]
+        self.assertIsNone(W.hedge_variant(trades, None, {"UseHedge": "0"}, CONST_UV, 5000.0, 0.01))
+        row = W.hedge_variant(trades, None, {"UseHedge": "1", "GapPoint": "500", "HedgeTakeprofit": "50"}, CONST_UV, 5000.0, 0.01)
+        self.assertEqual(row["variant"], "hedge")
+        self.assertEqual(row["rule"], [500.0, "50", None])
+
+    def test_cooldown_is_tracked_inside_each_run(self):
+        # two independent backtests ten minutes apart: neither one's close blocks the other
+        a = trade(1, "buy", 0.1, T0, T0 + 30, 1.1, 1.1, 3.0, 1, "a:1")
+        b_ = trade(1, "sell", 0.1, T0 + 40, T0 + 80, 1.1, 1.1, -1.0, 1, "b:1")
+        a.run_id, b_.run_id = "A", "B"
+        ba = Basket("a:1", "A", "EURUSD", "buy", "same_direction", W._fmt(T0), W._fmt(T0 + 30), 1, 1, 0.1, 3.0, 1.1, 0)
+        bb = Basket("b:1", "B", "EURUSD", "sell", "same_direction", W._fmt(T0 + 40), W._fmt(T0 + 80), 1, 1, 0.1, -1.0, 1.1, 0)
+        rows = self._board({"cd": {"scope": "COOLDOWN", "minutes": 60}}, [ba, bb], [a, b_], {})
+        self.assertEqual((rows[0]["n_total"], rows[0]["n_kept"]), (2, 2))
+        # inside one run the second basket really is blocked
+        c = trade(2, "buy", 0.1, T0 + 40, T0 + 80, 1.1, 1.1, 1.0, 1, "a:2")
+        c.run_id = "A"
+        bc = Basket("a:2", "A", "EURUSD", "buy", "same_direction", W._fmt(T0 + 40), W._fmt(T0 + 80), 1, 1, 0.1, 1.0, 1.1, 0)
+        rows = self._board({"cd": {"scope": "COOLDOWN", "minutes": 60}}, [ba, bc], [a, c], {})
+        self.assertEqual((rows[0]["n_total"], rows[0]["n_kept"]), (2, 1))
+
+    def test_exposure_counts_a_position_on_every_day_it_is_open(self):
+        conn = schema.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.execute("INSERT INTO bt_runs(run_id, symbol, batch_id, n_trades) VALUES('r','EURUSD','B',1)")
+        conn.execute("INSERT INTO bt_trades(trade_id, run_id, order_no, direction, lots, open_time, close_time, open_price, "
+                     "close_price, net_profit, basket_id, basket_seq) VALUES('r:1','r',1,'buy',0.1,'2026-01-06T10:00',"
+                     "'2026-01-09T10:00',1.1,1.1,1.0,'r:1',1)")
+        book = cli.ExposureBook(conn, "B")
+        jan7 = iso_minutes("2026-01-07T12:00")
+        self.assertEqual(book.at(jan7), {"EUR": 1, "USD": 1})               # was {} before the fix
+        self.assertEqual(book.at(iso_minutes("2026-01-10T12:00")), {})
+
+    def test_every_chunk_file_stays_under_the_gate(self):
+        bars = series(5, T0, ramp(400))
+        members = [trade(1, "buy", 0.02, T0 + 100 * 5, T0 + 130 * 5, 1.1, 1.1, 2.0, 1, "r:1")]
+        b = Basket("r:1", "r", "EURUSD", "buy", "same_direction", W._fmt(T0 + 100 * 5), W._fmt(T0 + 130 * 5), 1, 1, 0.02, 2.0, 1.1, 0)
+        params = X.indicator_params({"entryBB_period": "20"}, "SMA v3.00")
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        run = {"run_id": "r" * 60, "symbol": "EURUSD", "tf": "M5", "ea_name": "EA" * 20, "set_sha256": "x" * 64, "verdict": "WATCHLIST_P0"}
+        for gate in (60000, 32792, 20000):
+            manifest, _written = C.slice_run(run, members, [b] * 30, bars, params, d, max_bytes=gate)
+            files = [os.path.join(d, f) for f in os.listdir(d)]
+            self.assertTrue(files)
+            for f in files:
+                self.assertLessEqual(os.path.getsize(f), gate)              # the envelope is part of the budget
+            self.assertTrue(all(m["status"] == "ok" for m in manifest))
+            for f in files:
+                os.remove(f)

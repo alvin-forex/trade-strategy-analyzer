@@ -33,8 +33,6 @@ from .mt4_htm_parser import (
     TESTPERIOD_CODE_TF,
     Basket,
     TradeRow,
-    Basket,
-    TradeRow,
     assign_baskets,
     assign_lot_layers,
     bt_pip_size,
@@ -881,7 +879,8 @@ class ExposureBook:
                 "SELECT t.open_time, t.close_time, r.symbol, t.direction FROM bt_trades t JOIN bt_runs r ON r.run_id=t.run_id "
                 "WHERE r.batch_id=?", (batch_id,)):
             om, cm = iso_minutes(o), iso_minutes(c)
-            self.by_day[om // 1440].append((om, cm, sym[:3], sym[3:6]))
+            for day in range(om // 1440, cm // 1440 + 1):          # a basket can stay open across midnight
+                self.by_day[day].append((om, cm, sym[:3], sym[3:6]))
 
     def at(self, minute: int) -> Dict[str, int]:
         count: Dict[str, int] = {}
@@ -895,6 +894,7 @@ class ExposureBook:
 _IND_COLS = (
     "trade_id", "run_id", "basket_id", "basket_seq", "add_type", "snap_min", "chart_tf", "avail_json", "raw_json",
     "stc_k", "stc_d", "stc_hist", "stc_k_hi", "stc_k_lo", "stc_add_k", "stc_add_d",
+    "stc_high", "stc_low", "stc_reset_high", "stc_reset_low",
     "bb_basis", "bb_upper", "bb_lower", "bb_dist_upper_pips", "bb_dist_lower_pips", "bb_pos", "dw_above", "dw_below",
     "adx", "plus_di", "minus_di", "di_diff", "regime", "adx_buy_ok", "adx_sell_ok",
     "macd", "macd_signal", "macd_hist", "macd_diff_inc",
@@ -981,7 +981,8 @@ def whatif(args: argparse.Namespace) -> int:
         params_text, _fam = _run_params(conn, r)
         uv = float(r["unit_value_per_lot"]) if r.get("unit_value_per_lot") is not None else None
         unit_value = (lambda t, _v=uv: _v) if uv is not None else (lambda t: None)
-        rows = W.standard_variants(trades, series, float(r["pip_size"]), unit_value, float(r["deposit"] or 5000.0), params_text)
+        rows = W.standard_variants(trades, series, float(r["pip_size"]), unit_value, float(r["deposit"] or 5000.0), params_text,
+                                   point=float(r["point_size"] or 0.0))
         payload = []
         for m in rows:
             rule = m.get("rule") or [m.get(k) for k in ("pct", "restart_mode", "pre_order_count", "wait_pips", "max_seq", "sl_cap_pips") if k in m]
@@ -1038,8 +1039,9 @@ def board(args: argparse.Namespace) -> int:
     _log(f"board: {len(groups)} group(s), {n_rows} rows")
     for row in rows[:12]:
         _log(f"  {row['scope']:8} {row['filter_id']:20} kept {row['n_kept']}/{row['n_total']} "
-             f"poison-kept {row['poison_kept']}/{row['poison_total']} good-keep {row['good_keep_pct']}% "
-             f"PF {row['pf_after']} DD {row['max_dd_after_pct']}% {row['consistency']}")
+             f"dropped-orders {row['n_orders_dropped']} poison-kept {row['poison_kept']}/{row['poison_total']} "
+             f"good-keep {row['good_keep_pct']}% PF {row['pf_base']}->{row['pf_after']} "
+             f"net {row['net_base']}->{row['net_after']} DD {row['max_dd_after_pct']}% {row['consistency']}")
     return 0
 
 

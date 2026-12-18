@@ -427,6 +427,8 @@ class IndicatorParams:
     brk: Dict[str, object] = field(default_factory=dict)
     news: Dict[str, object] = field(default_factory=dict)
     core_tf: List[str] = field(default_factory=list)
+    #: S10 Pro "STC Reset Cooldown": after a Buy closes no Buy until %K <= low, after a Sell no Sell until %K >= high
+    stc_reset: Dict[str, float] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 
 
@@ -458,6 +460,10 @@ def indicator_params(params: Dict[str, str], ea_family: str = "") -> IndicatorPa
     p = params
     out = IndicatorParams(ea_family=ea_family)
     out.stc, out.stc_entry = _stc_block(p, ("effStc",), ("entryStc",))
+    out.stc_reset = {
+        "high": _num(p, "ExiStcResetHigh", "exiStcResetHigh", default=_num(p, "effStcH", "effStc_high", default=80.0)),
+        "low": _num(p, "ExiStcResetLow", "exiStcResetLow", default=_num(p, "effStcL", "effStc_low", default=20.0)),
+    }
 
     dw_periods = [int(v) for v in (_num(p, f"MaPeriod{ch}") for ch in "ABCDEFGHIJKLMNO") if v]
     if dw_periods:
@@ -596,6 +602,12 @@ def snapshot(symbol: str, t_min: int, params: IndicatorParams, bars_by_tf: Dict[
         out.update({f"{tag}_k": round(k_val, 4), f"{tag}_d": round(d_val, 4), f"{tag}_hist": round(k_val - d_val, 4),
                     f"{tag}_k_hi": round(k_hi, 4), f"{tag}_k_lo": round(k_lo, 4),
                     f"{tag}_ret_dist": round(abs(k_val - d_val), 4), f"{tag}_tf": tf})
+        if tag == "stc":
+            out.update({"stc_high": block.get("high") if block.get("high") is not None else 80.0,
+                        "stc_low": block.get("low") if block.get("low") is not None else 20.0})
+        else:
+            out.update({"stc_reset_high": params.stc_reset.get("high", 50.0),
+                        "stc_reset_low": params.stc_reset.get("low", 50.0)})
         avail[tag] = "OK"
 
     # --- Bollinger / Dragon Wave bands

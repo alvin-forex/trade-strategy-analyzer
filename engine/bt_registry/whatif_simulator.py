@@ -351,15 +351,46 @@ def lot_charge(trades: Sequence[TradeRow], k: int, l_pre: float, unit_value: Uni
 # --------------------------------------------------------------------------- #
 # Flash Pro ping-pong hedge
 # --------------------------------------------------------------------------- #
-def hedge(first: TradeRow, series, gap_price: float, gap_mul: float, lot_mul: float, max_hedge: int, tp_money: float,
-          sl_money: float, unit_value: UnitValue, deposit: float, end_min: Optional[int] = None) -> Dict[str, object]:
+def per_level(value, lvl: int) -> Optional[float]:
+    """``"200,150,100,50"`` (or one number) -> the figure for hedge level ``lvl``; past the end, the last one."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        parts = [float(x) for x in value.split(",") if x.strip() != ""]
+        if not parts:
+            return None
+        return parts[min(lvl, len(parts) - 1)]
+    return float(value)
+
+
+def hedge_target(points, lvl: int, point: float, net_lots: float, uv: float) -> Optional[float]:
+    """Money at which a hedge target expressed in **points per 1.0 net lot** is reached.
+
+    Flash Pro 5.0 p.49-55: ``#6 Buy 0.1 + #7 Sell 0.2 + #8 Buy 0.4 + #9 Sell 0.8 + #10 Buy 1.6``
+    is ``1.1`` net lots; ``+$55.14`` is ``55.14 / 1.1 = $50.12`` per net lot, and with
+    one point worth one dollar per lot that clears a 50-point target. Same for
+    the stop: ``Buy 0.1 + Sell 0.2 + Buy 0.4`` is ``0.3`` lots and ``-$45.12`` is
+    ``150.4`` points against a 150-point stop.
+    """
+    p = per_level(points, lvl)
+    if p is None or net_lots <= 0 or uv <= 0:
+        return None
+    return p * point * net_lots * uv
+
+
+def hedge(first: TradeRow, series, gap_price: float, gap_mul: float, lot_mul: float, max_hedge: int,
+          unit_value: UnitValue, deposit: float, end_min: Optional[int] = None, *,
+          tp_money: Optional[float] = None, sl_money: Optional[float] = None,
+          tp_points=None, sl_points=None, point: Optional[float] = None) -> Dict[str, object]:
     """Replay one basket's first order under the Flash Pro hedge rule.
 
     Every adverse move of ``gap_price * gap_mul ** level`` opens an opposite
     order of ``lot * lot_mul`` (alternating, up to ``max_hedge``); everything is
-    closed when the floating P&L reaches ``tp_money`` or ``-sl_money``, and at
+    closed when the floating P&L reaches the take-profit or stop level, and at
     the latest when the original basket closed. ``gap_price`` is in price units
-    (``GapPoint`` is points in the ``.set``).
+    (``GapPoint`` is points in the ``.set``). Targets are ``tp_points`` /
+    ``sl_points``: **points per 1.0 net lot**, a single figure or a comma list
+    per level; ``tp_money`` / ``sl_money`` are explicit money overrides.
     """
     uv = unit_value(first) or 0.0
     positions: List[Tuple[int, float, float]] = [(_dir(first), first.lots, first.open_price)]
@@ -385,10 +416,17 @@ def hedge(first: TradeRow, series, gap_price: float, gap_mul: float, lot_mul: fl
                 last_px = trig
             floating = sum(dd * (series.close[i] - px) * lot * uv for dd, lot, px in positions)
             worst = min(worst, floating)
-            if floating >= tp_money:
+            net_lots = abs(sum(dd * lot for dd, lot, _px in positions))
+            tp_t = hedge_target(tp_points, lvl, point, net_lots, uv) if point else None
+            sl_t = hedge_target(sl_points, lvl, point, net_lots, uv) if point else None
+            if tp_money is not None:
+                tp_t = tp_money
+            if sl_money is not None:
+                sl_t = sl_money
+            if tp_t is not None and floating >= tp_t:
                 exit_ = (m_open + series.period, series.close[i], "tp")
                 break
-            if floating <= -sl_money:
+            if sl_t is not None and floating <= -sl_t:
                 exit_ = (m_open + series.period, series.close[i], "sl")
                 break
     if exit_ is None:
@@ -585,7 +623,7 @@ def col(trades: Sequence[TradeRow], series, rule: Tuple, sl_cap_pips: float, pip
 #: scope -> which orders a filter judges: ``L1`` first orders, ``L2`` averaging / pyramid adds.
 FILTERS: Dict[str, Dict[str, object]] = {
     "adx_strong": {"scope": "L1", "column": "adx", "op": "gt", "value": 20.0, "landing": "[升級 Pro 5.0 開關]"},
-    "adx_directional": {"scope": "L1", "column": "adx_buy_ok", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
+    "adx_directional": {"scope": "L1", "column": "adx_direction_ok", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
     "macd_rising": {"scope": "L1", "column": "macd_diff_inc", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
     "macd_falling": {"scope": "L1", "column": "macd_diff_inc", "op": "false", "landing": "[升級 Pro 5.0 開關]"},
     "vlt_rising": {"scope": "L1", "column": "vlt_rising", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
@@ -594,8 +632,8 @@ FILTERS: Dict[str, Dict[str, object]] = {
     "bb_inside": {"scope": "L1", "column": "bb_inside_ok", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
     "tunnel_aligned": {"scope": "L1", "column": "tunnel_aligned", "op": "true", "landing": "[3.0 .set 直改]"},
     "crossma_aligned": {"scope": "L1", "column": "crossma_aligned", "op": "true", "landing": "[3.0 .set 直改]"},
-    "stc_not_overbought": {"scope": "L1", "column": "stc_k", "op": "lt", "value": 80.0, "landing": "[3.0 .set 直改]"},
-    "stc_oversold": {"scope": "L1", "column": "stc_k", "op": "lt", "value": 20.0, "landing": "[3.0 .set 直改]"},
+    "stc_not_overbought": {"scope": "L1", "column": "stc_not_extreme", "op": "true", "landing": "[3.0 .set 直改]"},
+    "stc_oversold": {"scope": "L1", "column": "stc_extreme_reversal", "op": "true", "landing": "[3.0 .set 直改]"},
     "no_high_news": {"scope": "L1", "column": "news_high", "op": "eq", "value": 0, "landing": "[3.0 .set 直改]"},
     "l2_direction_ok": {"scope": "L2", "column": "adx_direction_ok", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
     "l2_bb_beyond": {"scope": "L2", "column": "bb_beyond_ok", "op": "true", "landing": "[升級 Pro 5.0 開關]"},
@@ -631,9 +669,23 @@ def _side_columns(snap: Dict[str, object], direction: int) -> Dict[str, object]:
         inside = beyond = None
     else:
         inside = du > 0 and dl > 0
-        beyond = (-du > 0) if direction > 0 else (-dl > 0)      # "beyond the band": a Buy below the lower band
+        # MKD Pro's "beyond the band" reading: a Buy adds below the lower band, a Sell above the upper
+        beyond = (-dl > 0) if direction > 0 else (-du > 0)
+    k = snap.get("stc_k")
+    hi = snap.get("stc_high") if snap.get("stc_high") is not None else 80.0
+    lo = snap.get("stc_low") if snap.get("stc_low") is not None else 20.0
+    if k is None:
+        not_extreme = reversal = None
+    else:
+        not_extreme = (k < hi) if direction > 0 else (k > lo)       # a Buy does not chase overbought, a Sell not oversold
+        reversal = (k < lo) if direction > 0 else (k > hi)           # a Buy in the oversold zone, a Sell in the overbought
+    ka = snap.get("stc_add_k")
+    r_hi = snap.get("stc_reset_high") if snap.get("stc_reset_high") is not None else 50.0
+    r_lo = snap.get("stc_reset_low") if snap.get("stc_reset_low") is not None else 50.0
+    reset_ok = None if ka is None else ((ka < r_lo) if direction > 0 else (ka > r_hi))
     return {"adx_direction_ok": adx_ok, "tunnel_aligned": tunnel, "crossma_aligned": cross,
-            "bb_inside_ok": inside, "bb_beyond_ok": beyond}
+            "bb_inside_ok": inside, "bb_beyond_ok": beyond,
+            "stc_not_extreme": not_extreme, "stc_extreme_reversal": reversal, "stc_reset_ok": reset_ok}
 
 
 def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str, Dict[str, object]],
@@ -651,7 +703,8 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
     rows: List[Dict[str, object]] = []
     close_order = sorted(baskets, key=lambda b: b.open_time)
 
-    def board_rows(fid: str, f: Dict[str, object], kept_nets: Dict[str, float], seen_nets: Dict[str, float]) -> Dict[str, object]:
+    def board_rows(fid: str, f: Dict[str, object], kept_nets: Dict[str, float], seen_nets: Dict[str, float],
+                   dropped: int = 0) -> Dict[str, object]:
         """Totals are over the baskets the filter could decide; the rest are counted separately."""
         kept = set(kept_nets)
         n_total = len(seen_nets)
@@ -690,8 +743,10 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
             consistency = "grey"
         else:
             consistency = "consistent" if ((pf_is or 0) >= 1.0) == ((pf_oos or 0) >= 1.0) else "divergent"
-        n_p = len(poison & kept) 
+        n_p = len(poison & kept)
         return {"scope": f["scope"], "filter_id": fid, "group_key": group_key, "n_total": n_total, "n_kept": n_kept,
+                "pf_base": _pf(list(seen_nets.values())), "net_base": round(sum(seen_nets.values()), 2),
+                "n_orders_dropped": dropped,
                 "n_no_snapshot": n_nosnap,
                 "poison_total": len(poison), "poison_kept": n_p,
                 "poison_intercept_pct": round(100.0 * (len(poison) - n_p) / len(poison), 2) if poison else None,
@@ -706,14 +761,16 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
         scope = f.get("scope", "L1")
         kept_nets: Dict[str, float] = {}
         seen_nets: Dict[str, float] = {}
+        dropped = 0
         if scope == "COOLDOWN":
-            prev_close = None
-            for b in close_order:
+            prev_close_by_run: Dict[str, int] = {}           # one backtest's close never blocks another run
+            for b in sorted(baskets, key=lambda x: (x.open_time, x.basket_id)):
                 seen_nets[b.basket_id] = b.net_profit
+                prev_close = prev_close_by_run.get(b.run_id)
                 if prev_close is not None and iso_minutes(b.open_time) - prev_close < int(f.get("minutes", cooldown_minutes)):
                     continue
                 kept_nets[b.basket_id] = b.net_profit
-                prev_close = iso_minutes(b.close_time)
+                prev_close_by_run[b.run_id] = iso_minutes(b.close_time)
         elif scope == "L1":
             for b in baskets:
                 m = members.get(b.basket_id) or []
@@ -727,6 +784,8 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
                 seen_nets[b.basket_id] = b.net_profit
                 if ok:
                     kept_nets[b.basket_id] = b.net_profit
+                else:
+                    dropped += len(m)
         else:  # L2: keep the first order, drop the adds that fail
             for b in baskets:
                 m = members.get(b.basket_id) or []
@@ -745,19 +804,43 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
                         net += t.net_profit
                     elif ok:
                         net += t.net_profit
+                    else:
+                        dropped += 1
                 if missing:
                     continue                      # one add without a snapshot: the basket cannot be judged
                 seen_nets[b.basket_id] = sum(t.net_profit for t in m)
                 kept_nets[b.basket_id] = net
-        rows.append(board_rows(fid, f, kept_nets, seen_nets))
+        rows.append(board_rows(fid, f, kept_nets, seen_nets, dropped))
     return rows
 
 
 # --------------------------------------------------------------------------- #
 # The standard variant list for one run
 # --------------------------------------------------------------------------- #
+def hedge_variant(trades: Sequence[TradeRow], series, params: Dict[str, str], unit_value: UnitValue, deposit: float,
+                  point: float) -> Optional[Dict[str, object]]:
+    """Replay every basket's first order under the set's own hedge settings (``UseHedge`` / ``GapPoint``)."""
+    gap_points = float(params.get("GapPoint", 0) or 0)
+    if str(params.get("UseHedge", "0")).strip() not in ("1", "1.0", "true", "True") and gap_points <= 0:
+        return None
+    rows = []
+    for members in _by_basket(trades).values():
+        end_min = max(iso_minutes(t.close_time) for t in members)
+        rows.append(hedge(members[0], series, gap_price=gap_points * point,
+                          gap_mul=float(params.get("GapMul", 1.0) or 1.0), lot_mul=float(params.get("LotMul", 2.0) or 2.0),
+                          max_hedge=int(float(params.get("MaxHedge", 9) or 9)), unit_value=unit_value, deposit=deposit,
+                          end_min=end_min, tp_points=params.get("HedgeTakeprofit"), sl_points=params.get("HedgeStoploss"),
+                          point=point or None))
+    if not rows:
+        return None
+    return {"variant": "hedge", "rule": [gap_points, params.get("HedgeTakeprofit"), params.get("HedgeStoploss")],
+            "n_trades": len(rows), "net": round(sum(r["net"] for r in rows), 2),
+            "n_hedges": sum(r["n_hedges"] for r in rows),
+            "max_dd_pct": round(max((r["max_dd_pct"] or 0.0) for r in rows), 4)}
+
+
 def standard_variants(trades: Sequence[TradeRow], series, pip: float, unit_value: UnitValue, deposit: float,
-                      params: Optional[Dict[str, str]] = None) -> List[Dict[str, object]]:
+                      params: Optional[Dict[str, str]] = None, point: float = 0.0) -> List[Dict[str, object]]:
     """Every defence what-if that the spec asks to see side by side, for one run."""
     params = params or {}
     out: List[Dict[str, object]] = []
@@ -780,4 +863,7 @@ def standard_variants(trades: Sequence[TradeRow], series, pip: float, unit_value
         out.append(col(trades, series, ("pips", w), 30.0, pip, unit_value, deposit))
     for layer in (3, 4):
         out.append(col(trades, series, ("layer", layer), 30.0, pip, unit_value, deposit))
+    hedged = hedge_variant(trades, series, params, unit_value, deposit, point)
+    if hedged is not None:
+        out.append(hedged)
     return out

@@ -126,8 +126,14 @@ def slice_run(run: Dict[str, object], trades: Sequence[TradeRow], baskets: Seque
     by_id: Dict[str, List[TradeRow]] = {}
     for t in sorted(trades, key=lambda x: (x.open_time, x.order_no)):
         by_id.setdefault(t.basket_id or f"solo:{t.order_no}", []).append(t)
+    # the chunk budget starts from the real UTF-8 size of the empty envelope, so a
+    # chunk that is nearly full still lands under the gate once the wrapper is added
+    run_head = {k: run.get(k) for k in ("run_id", "symbol", "tf", "ea_name", "set_sha256", "verdict")}
+    envelope = {"run": run_head, "source_tf": series.period, "path_precision": f"TF_{series.period}m", "baskets": []}
+    # the envelope already contains "[]", i.e. both brackets; every item then adds its own bytes plus a comma
+    env_bytes = len(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     chunks: List[List[Dict[str, object]]] = [[]]
-    sizes = [2]
+    sizes = [env_bytes]
     manifest: List[Dict[str, object]] = []
     for b in sorted(baskets, key=lambda x: (x.open_time, len(x.basket_id), x.basket_id)):
         sl = slice_basket(b, by_id.get(b.basket_id, []), series, params, pre=pre, post=post)
@@ -137,11 +143,17 @@ def slice_run(run: Dict[str, object], trades: Sequence[TradeRow], baskets: Seque
         raw = json.dumps(sl, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(raw) + sizes[-1] > max_bytes and chunks[-1]:
             chunks.append([])
-            sizes.append(2)
+            sizes.append(env_bytes)
         if len(raw) + sizes[-1] > max_bytes and not chunks[-1]:
-            sl = slice_basket(b, by_id.get(b.basket_id, []), series, params, pre=pre, post=0)
-            raw = json.dumps(sl, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            if len(raw) + 2 > max_bytes:
+            # a slice that cannot fit on its own is trimmed, never written over the gate:
+            # first the bars after the close, then the lead-in by halves (down to ten bars)
+            p_pre, p_post = pre, post
+            while len(raw) + sizes[-1] > max_bytes and p_pre > 10:
+                p_post = 0
+                p_pre = max(10, p_pre // 2)
+                sl = slice_basket(b, by_id.get(b.basket_id, []), series, params, pre=p_pre, post=p_post)
+                raw = json.dumps(sl, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if len(raw) + sizes[-1] > max_bytes:
                 manifest.append({"run_id": run["run_id"], "basket_id": b.basket_id, "chunk": None, "status": "skipped_too_large"})
                 continue
         chunks[-1].append(sl)
@@ -152,9 +164,8 @@ def slice_run(run: Dict[str, object], trades: Sequence[TradeRow], baskets: Seque
     for n, items in enumerate(chunks, 1):
         if not items:
             continue
-        data = json.dumps({"run": {k: run.get(k) for k in ("run_id", "symbol", "tf", "ea_name", "set_sha256", "verdict")},
-                           "source_tf": series.period, "path_precision": f"TF_{series.period}m", "baskets": items},
-                          ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        data = json.dumps({**envelope, "baskets": items}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        assert len(data) <= max_bytes, f"chunk {n} is {len(data)} bytes, gate is {max_bytes}"   # never ship over the gate
         with open(os.path.join(out_dir, f"baskets_{n}.json"), "wb") as fh:
             fh.write(data)
         total += len(data)

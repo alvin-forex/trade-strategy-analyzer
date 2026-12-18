@@ -95,14 +95,14 @@ python -m engine.bt_registry.cli slices      --history-dir … --run <run_id>
 - `basket_sl`：`("pips", x)`／`("atr", k)`／`("hl_pct", n, pct)`（動態跟隨波幅），對住籃子嘅移動打和價；觸價就全平，未開嘅腳唔會再開。
 - `account_sl`：股權低過峰值 `pct`% 就全平，然後四種 `RestartMode`：1 即刻／2 等下一個伺服器 `HH:MM`／3 冷卻 `cooldown_minutes`（`PeriodRestart*` 嘅單位係分鐘）／4 永久停。觸發後峰值由止損後嘅股權重新起計。
 - `lot_charge`（SMA Pro p.65–68）：籃內頭 `preOrderCount` 張單手數壓到 `preOrderLot`，扣起嘅差額喺第 `K+1` 張一次過釋放——`[0.02,0.03,0.05,0.07,0.10]`、K=2、0.01 → `[0.01,0.01,0.08,0.07,0.10]`。
-- `hedge`（Flash Pro 乒乓）：每逆勢 `GapPoint×GapMul^level` 開一張反向倍大單（上限 `MaxHedge`），淨浮盈到 `HedgeTakeprofit`／`HedgeStoploss` 全平。`GapPoint` 係 points，呼叫者要先轉做價格單位先傳入。
+- `hedge`（Flash Pro 乒乓）：每逆勢 `GapPoint×GapMul^level` 開一張反向倍大單（上限 `MaxHedge`）。止盈止蝕係**每 1.0 淨敞口手數嘅 points**（手冊 p.49–55：1.1 淨手數浮盈 $55.14＝50.12 points≥50 即全平；0.3 淨手數浮虧 $45.12＝150.4 points 觸 150 止蝕），目標金額＝`points × point × |淨手數| × unit_value`；`tp_points`／`sl_points` 可以係單值或者逐層清單（`"200,150,100,50"`，超出取末項）；`tp_money`／`sl_money` 係明確金額覆寫。`.set` 有 `UseHedge=1` 或 `GapPoint>0` 時 `standard_variants` 會多一行原生 `hedge` 對照（`hedge_variant`）。`GapPoint` 係 points，先乘 `point` 先傳入。
 - `teleport`：訊號後逆勢行 `teleStart` 先掛 stop 單（固定 pips 或 N 根 H-L %），成交嗰下先算入場；退回 `Cancel%` 或超過 `Lifetime` 就取消。
 - `cop`（跟勝）／`col`（跟虧）：**觸發率、勝率嘅分母係該層全部交易**（10 張單 3 張觸發＝0.30，永遠唔會變 1.00）。同一根 K 線入面止損先於止盈、入場嗰根唔評估出場——保守假設。
-- `filter_board`：毒籃＝該組最差 20% 淨利嘅籃；好籃＝淨利＞0。L1 濾網掉走首單唔過嘅籃；L2 濾網掉走唔過嘅加倉再重計籃淨利（近似：抽走一張加倉會改打和價，只有真回測先講得準）。`n<30` 標 `grey`。
+- `filter_board`：毒籃＝該組最差 20% 淨利嘅籃；好籃＝淨利＞0。L1 濾網掉走首單唔過嘅籃；L2 濾網掉走唔過嘅加倉再重計籃淨利（近似：抽走一張加倉會改打和價，只有真回測先講得準）。`n<30` 標 `grey`。冇快照（冇歷史）嘅籃出分母。**方向欄位由 `_side_columns()` 按買賣對稱生成**：`adx_direction_ok`（Buy 睇 `adx_buy_ok`、Sell 睇 `adx_sell_ok`）、`stc_not_extreme`（Buy `%K<高`、Sell `%K>低`）、`stc_extreme_reversal`（Buy `%K<低`、Sell `%K>高`）、`bb_beyond_ok`（Buy 跌穿下軌、Sell 升穿上軌）、`stc_reset_ok`（S10 Pro：Buy 加倉要 `stc_add_k<ExiStcResetLow`、Sell 要 `>ExiStcResetHigh`）。`COOLDOWN` 逐 run 計（一個回測嘅平倉唔會攔另一個回測嘅開倉）；回撤逐 run 計再平均。
 - **資料前提**：模擬要用測試週期嘅 K 線；本機只有 D1 全覆蓋、H4 由 2025-08、H1 由 2026-06/07、M1 由 2026-11-17，所以 M5 回測嘅全量真值要等 BT 補 `VantageMarkets-Demo` hst。`whatif` 每行記 `bars_cover`（full／partial／none）。
 
 ### K 線切片（`chart_slicer.py`）
-每籃 L1 開倉前 60 根到平倉後 20 根，連主圖疊加（保力加上中下帶／DW 前三組帶、CrossMA 或 Vegas、EMA50／EMA200）、副圖（STC K/D、RSI、MACD、ADX/DI、ATR）、開平倉標記、動態打和價虛線。一個 `baskets_{n}.json` ≤500 KB，太大先剪 `post` 窗口，仲大就跳過並喺 manifest 標 `skipped_too_large`。
+每籃 L1 開倉前 60 根到平倉後 20 根，連主圖疊加（保力加上中下帶／DW 前三組帶、CrossMA 或 Vegas、EMA50／EMA200）、副圖（STC K/D、RSI、MACD、ADX/DI、ATR）、開平倉標記、動態打和價虛線。一個 `baskets_{n}.json` ≤500 KB——**預算由外層 envelope 嘅實際 UTF-8 位元組起計**，裝唔落嘅切片先剪 `post`、再將 `pre` 逐半剪到最少 10 根，寫入時有斷言保證每個檔 ≤ 閘；剪到最少都仲大就喺 manifest 標 `skipped_too_large`。
 
 ## 已知限制（唔估、只標）
 
