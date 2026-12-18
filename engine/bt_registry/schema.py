@@ -171,7 +171,7 @@ DDL = (
         stc_k REAL, stc_d REAL, stc_hist REAL, stc_k_hi REAL, stc_k_lo REAL, stc_add_k REAL, stc_add_d REAL,
         bb_basis REAL, bb_upper REAL, bb_lower REAL, bb_dist_upper_pips REAL, bb_dist_lower_pips REAL, bb_pos REAL,
         dw_above INTEGER, dw_below INTEGER,
-        adx REAL, plus_di REAL, minus_di REAL, di_diff REAL, regime TEXT,
+        adx REAL, plus_di REAL, minus_di REAL, di_diff REAL, regime TEXT, adx_buy_ok INTEGER, adx_sell_ok INTEGER,
         macd REAL, macd_signal REAL, macd_hist REAL, macd_diff_inc INTEGER, macd_cross_up INTEGER, macd_cross_down INTEGER,
         atr_points REAL, atr_points_prev REAL, hl_avg_points REAL, hl_avg_points_prev REAL, vlt_rising INTEGER, vlt_ok INTEGER,
         crossma_fast REAL, crossma_slow REAL, crossma_dir TEXT,
@@ -195,7 +195,7 @@ DDL = (
         poison_total INTEGER, poison_kept INTEGER, poison_intercept_pct REAL,
         good_total INTEGER, good_kept INTEGER, good_keep_pct REAL,
         pf_after REAL, net_after REAL, max_dd_after_pct REAL,
-        is_n INTEGER, is_pf REAL, oos_n INTEGER, oos_pf REAL, is_total INTEGER,
+        is_n INTEGER, is_pf REAL, oos_n INTEGER, oos_pf REAL, is_total INTEGER, max_dd_worst_pct REAL, n_runs INTEGER,
         consistency TEXT, landing_path TEXT,
         PRIMARY KEY(scope, filter_id, group_key))""",
     """CREATE TABLE IF NOT EXISTS bt_chart_manifest(

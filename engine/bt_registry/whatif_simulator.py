@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import datetime as _dt
 from bisect import bisect_left
-from collections import deque
+from collections import defaultdict, deque
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from ccy_backtest.indicators import atr_wilder
@@ -662,16 +662,24 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
         cut = nets_all[max(0, int(len(nets_all) * poison_pct / 100.0) - 1)] if nets_all else 0.0
         poison = {k for k, v in seen_nets.items() if v <= cut}
         good = {k for k, v in seen_nets.items() if v > 0}
-        cum = deposit
-        peak = deposit
-        max_dd = 0.0
+        # every run has its own deposit, so drawdown is measured inside each run and
+        # then averaged -- summing the nets of independent runs is not an equity line
+        per_run = defaultdict(list)
         for b in close_order:
-            if b.basket_id not in kept:
-                continue
-            cum += kept_nets[b.basket_id]
-            peak = max(peak, cum)
-            if peak > 0:
-                max_dd = max(max_dd, (peak - cum) / peak * 100.0)
+            if b.basket_id in kept:
+                per_run[b.run_id].append(b)
+        dds = []
+        for run_baskets in per_run.values():
+            cum = peak = float(deposit)
+            dd = 0.0
+            for b in run_baskets:
+                cum += kept_nets[b.basket_id]
+                peak = max(peak, cum)
+                if peak > 0:
+                    dd = max(dd, (peak - cum) / peak * 100.0)
+            dds.append(dd)
+        max_dd = sum(dds) / len(dds) if dds else 0.0
+        worst_dd = max(dds) if dds else 0.0
         is_nets, oos_nets = [], []
         for b in baskets:
             if b.basket_id in kept:
@@ -689,7 +697,8 @@ def filter_board(baskets: Sequence, trades: Sequence[TradeRow], snaps: Dict[str,
                 "poison_intercept_pct": round(100.0 * (len(poison) - n_p) / len(poison), 2) if poison else None,
                 "good_total": len(good), "good_kept": len(good & kept),
                 "good_keep_pct": round(100.0 * len(good & kept) / len(good), 2) if good else None,
-                "pf_after": _pf(kept_list), "net_after": round(sum(kept_list), 2), "max_dd_after_pct": round(max_dd, 4),
+                "pf_after": _pf(kept_list), "net_after": round(sum(kept_list), 2),
+                "max_dd_after_pct": round(max_dd, 4), "max_dd_worst_pct": round(worst_dd, 4), "n_runs": len(dds),
                 "is_n": len(is_nets), "is_pf": pf_is, "oos_n": len(oos_nets), "oos_pf": pf_oos, "is_total": is_all,
                 "consistency": consistency, "landing_path": f.get("landing", "")}
 

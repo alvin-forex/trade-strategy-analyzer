@@ -352,6 +352,11 @@ class TestWhatIf(unittest.TestCase):
         self.assertEqual(row["poison_intercept_pct"], 100.0)
         self.assertEqual(row["good_keep_pct"], 100.0)
         self.assertEqual(row["consistency"], "grey")                      # far fewer than 30 baskets a side
+        self.assertLessEqual(row["max_dd_after_pct"], 100.0)               # a drawdown is a percentage of a peak
+        # keeping everything: 5010 -> 4960 on a 5000 deposit is a 0.998 % drawdown, measured inside the run
+        rows2 = W.filter_board([b1, b2, b3, b4], trades, snaps,
+                               {"all": {"scope": "L1", "column": "adx", "op": "gt", "value": 0.0}}, group_key="g", deposit=5000.0)
+        self.assertAlmostEqual(rows2[0]["max_dd_worst_pct"], 0.998, places=2)
 
     def test_standard_variants_runs_clean_without_bars(self):
         trades = [trade(1, "buy", 0.02, T0, T0 + 30, 1.1, 1.1, 1.5), trade(2, "buy", 0.03, T0 + 10, T0 + 30, 1.099, 1.1, 1.0, 2)]
