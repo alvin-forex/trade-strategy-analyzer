@@ -20,6 +20,7 @@ cent would invert the sign.
 from __future__ import annotations
 
 from bisect import bisect_right
+from datetime import datetime
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -342,8 +343,11 @@ def to_ingest_trades(trades: Sequence[TradeRow], symbol: str) -> List[IngestTrad
     """Adapter to the existing THA / martin_v4 :class:`Trade` (33-column shape)."""
     out = []
     for t in trades:
+        # wall-clock datetimes (server time, no tz) so THA can slice by date range
+        o = datetime.strptime(t.open_time, "%Y-%m-%dT%H:%M")
+        c = datetime.strptime(t.close_time, "%Y-%m-%dT%H:%M")
         out.append(IngestTrade(
-            symbol=symbol, direction=t.direction, lots=t.lots, open_time=None, close_time=None,
+            symbol=symbol, direction=t.direction, lots=t.lots, open_time=o, close_time=c,
             open_price=t.open_price, net_pips=t.net_pips or 0.0, net_profit=t.net_profit,
             max_profit=t.mfe_money or 0.0, max_pips=t.mfe_pips or 0.0,
             max_loss=t.mae_money or 0.0, max_loss_pips=t.mae_pips or 0.0,
