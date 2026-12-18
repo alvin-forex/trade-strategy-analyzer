@@ -82,6 +82,20 @@
 - 兩代結構：舊代（2026-05 批次）h2 節＋`*-card` div；新代（2026-06 起）h3 節＋`.news-section`/`.events-section`/`.pairs-section` div＋`group-<CCY>` 錨點。轉換僅動結構層（wrapper 行），正文 byte 級零變。
 - 驗收（照 §3）：逐頁 diff 正文零變＋headless console 零 error＋tsa_qa_check PASS＋錨點 id 無重複。
 
+### 2.6 範本 E「BT 研發註冊庫與防禦／濾網診斷」——`docs/bt/*.html`（#163 WP-BT3；2026-12-18 BT3-DESIGN-01 OC 代登記）
+
+| 順序 | 固定 id | 節名（WP-BT3 四層架構映射） | 必載 |
+|---|---|---|---|
+| 1 | `sec-lineage` | 第二層：策略初心 `Campaign`＋`.set` 血統樹（父子四組 Diff 對照＋標準化 `.set` 下載／複製） | 血統樹＋Diff 表 |
+| 2 | `sec-defense` | 第三層：防禦 What-If 對照（Base／Basket SL／Account SL×RestartMode／Lot-Charge／Flash Pro Hedge／CoP／CoL；誠實標 `bars_cover`＋`path_precision`） | What-If 對照表 |
+| 3 | `sec-indicators` | 第三層：跨 EA 濾網排行榜（`pf_base→pf_after`／`net_base→net_after`、IS vs OOS 一致性徽章、落地路徑標籤） | 排行榜 |
+| 4 | `sec-chart` | 第四層：圖表巡檢掛點（WP-BT4 K 線巡檢器 URL state 契約 `?run=<run_id>&basket=<basket_id>`） | 預留掛點 |
+| 5 | `sec-raw` | 第四層：原始籃子／交易明細 | raw 表 |
+
+- 第一層（全局總覽＋sticky 篩選＋8 張 KPI 卡，原始 vs 剔除極端值並排）唔設固定錨點：頁首即達。
+- 來源：ZCODE-20261218-BT3-DESIGN-01（WP-BT3 階段一設計預審稿已貼 #163，等 `AGY_VERIFY_DESIGN` 簽核先開工——本節僅錨點登記，零 code 改動）。
+- 驗收（新頁）：照 §3；`grep -o 'id="sec-[a-z-]*"' <頁> | sort -u | wc -l` ≥ 5。
+
 ## 3. 合規驗收包（任何報告頁交付前必跑）
 
 ```
