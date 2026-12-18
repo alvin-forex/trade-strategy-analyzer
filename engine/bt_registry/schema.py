@@ -20,7 +20,7 @@ import re
 import sqlite3
 from typing import Dict, Iterable, List, Sequence
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)",
@@ -157,15 +157,64 @@ DDL = (
         add_type TEXT,
         split_tag TEXT,
         mfe_mae_source TEXT)""",
+    # ---- WP-BT2 (schema v2): additive only ----
+    """CREATE TABLE IF NOT EXISTS bt_trade_indicators(
+        trade_id TEXT PRIMARY KEY,
+        run_id TEXT,
+        basket_id TEXT,
+        basket_seq INTEGER,
+        add_type TEXT,
+        snap_min INTEGER,
+        chart_tf INTEGER,
+        avail_json TEXT,
+        raw_json TEXT,
+        stc_k REAL, stc_d REAL, stc_hist REAL, stc_k_hi REAL, stc_k_lo REAL, stc_add_k REAL, stc_add_d REAL,
+        bb_basis REAL, bb_upper REAL, bb_lower REAL, bb_dist_upper_pips REAL, bb_dist_lower_pips REAL, bb_pos REAL,
+        dw_above INTEGER, dw_below INTEGER,
+        adx REAL, plus_di REAL, minus_di REAL, di_diff REAL, regime TEXT,
+        macd REAL, macd_signal REAL, macd_hist REAL, macd_diff_inc INTEGER, macd_cross_up INTEGER, macd_cross_down INTEGER,
+        atr_points REAL, atr_points_prev REAL, hl_avg_points REAL, hl_avg_points_prev REAL, vlt_rising INTEGER, vlt_ok INTEGER,
+        crossma_fast REAL, crossma_slow REAL, crossma_dir TEXT,
+        sma12 REAL, sma34 REAL, sma144 REAL, sma169 REAL, tunnel_bull INTEGER, tunnel_bear INTEGER,
+        rsi REAL, nbar_hl_pips REAL, breakout_up_dist_pips REAL, breakout_dn_dist_pips REAL,
+        news_high INTEGER, news_mid INTEGER, news_low INTEGER,
+        ccy_base REAL, ccy_quote REAL, ccy_diff REAL, corr REAL, maxccy_count INTEGER, maxccy_currency TEXT)""",
+    """CREATE TABLE IF NOT EXISTS bt_whatif_runs(
+        run_id TEXT NOT NULL,
+        variant TEXT NOT NULL,
+        rule TEXT NOT NULL DEFAULT '',
+        params_json TEXT,
+        metrics_json TEXT,
+        PRIMARY KEY(run_id, variant, rule))""",
+    """CREATE TABLE IF NOT EXISTS bt_filter_board(
+        scope TEXT NOT NULL,
+        filter_id TEXT NOT NULL,
+        group_key TEXT NOT NULL,
+        split_tag TEXT NOT NULL DEFAULT 'FULL',
+        n_total INTEGER, n_kept INTEGER, n_no_snapshot INTEGER,
+        poison_total INTEGER, poison_kept INTEGER, poison_intercept_pct REAL,
+        good_total INTEGER, good_kept INTEGER, good_keep_pct REAL,
+        pf_after REAL, net_after REAL, max_dd_after_pct REAL,
+        is_n INTEGER, is_pf REAL, oos_n INTEGER, oos_pf REAL, is_total INTEGER,
+        consistency TEXT, landing_path TEXT,
+        PRIMARY KEY(scope, filter_id, group_key))""",
+    """CREATE TABLE IF NOT EXISTS bt_chart_manifest(
+        run_id TEXT NOT NULL,
+        basket_id TEXT NOT NULL,
+        chunk INTEGER, offset INTEGER, n_bars INTEGER, bytes INTEGER,
+        source_tf INTEGER, status TEXT,
+        PRIMARY KEY(run_id, basket_id))""",
     "CREATE INDEX IF NOT EXISTS ix_bt_trades_run ON bt_trades(run_id)",
     "CREATE INDEX IF NOT EXISTS ix_bt_baskets_run ON bt_baskets(run_id)",
     "CREATE INDEX IF NOT EXISTS ix_bt_runs_batch ON bt_runs(batch_id)",
     "CREATE INDEX IF NOT EXISTS ix_bt_runs_set ON bt_runs(set_sha256)",
     "CREATE INDEX IF NOT EXISTS ix_bt_runs_verdict ON bt_runs(verdict)",
+    "CREATE INDEX IF NOT EXISTS ix_bt_ind_run ON bt_trade_indicators(run_id)",
 )
 
 TABLE_COLUMNS: Dict[str, List[str]] = {}
-_COLDEF_RE = re.compile(r"^\s{8}([a-z_]+)\s+([A-Z]+(?:\s+NOT NULL)?)", re.M)
+# several columns may share a line; NOT NULL is dropped on an additive ALTER
+_COLDEF_RE = re.compile(r"(?m)(?:^\s{8}|,\s)([a-z_]+)\s+(REAL|INTEGER|TEXT)")
 
 
 def _add_missing_columns(conn: sqlite3.Connection) -> List[str]:
