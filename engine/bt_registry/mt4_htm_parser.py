@@ -204,13 +204,28 @@ def iso_minutes(iso: str) -> int:
     return days * 1440 + hh * 60 + mi
 
 
-def bt_pip_size(symbol: str, digits: int) -> float:
-    """1 pip = 10 points everywhere (the TSA volatility-table convention).
+_MAJOR_CURRENCIES = ("AUD", "CAD", "CHF", "EUR", "GBP", "JPY", "NZD", "USD")
 
-    Deliberately *not* ``engine.bar.pip_size``: that function returns one point
-    for a 2-digit symbol, which is 10x too small for gold.
+
+def bt_pip_size(symbol: str, digits: int) -> float:
+    """The EA vendor's official "Pip Adjust" rule (boss ruling 2026-12-18 09:07).
+
+    * 28 major FX pairs: 1 pip is the second-to-last quoted digit, whatever the
+      broker prints (EURUSD 0.0001, USDJPY 0.01).
+    * Gold, ``XAU`` without ``JPY``: always 0.01, 2 or 3 digits alike
+      (``Pip Adjust = 1``: a ``PipStep`` of 100 means the price ran 1.00).
+    * Anything else (indices, silver, ``XAUJPY``): the last quoted digit,
+      ``10 ** -digits``.
+
+    ``point`` (``10 ** -digits``) is the quote step; a displayed spread is a
+    price difference and must never be converted through this.
     """
-    return round(10.0 * (10.0 ** -digits), 10)
+    s = symbol.upper()
+    if s.startswith("XAU") and "JPY" not in s:
+        return 0.01
+    if len(s) == 6 and s.isalpha() and s[:3] in _MAJOR_CURRENCIES and s[3:] in _MAJOR_CURRENCIES:
+        return 0.01 if "JPY" in s else 0.0001
+    return round(10.0 ** -digits, 10)
 
 
 def default_digits(symbol: str) -> int:
@@ -391,6 +406,8 @@ PARAM_GROUPS: Dict[str, Tuple[str, ...]] = {
         # AGY stage-2 calibration (2026-12-18): Corr* is a prefix rule and missed these
         "MaxCorr", "MinCorr", "macd_shift", "effEntryMA_*", "CheckTF", "CheckStart", "CheckLevels",
         "CheckDist", "BiasPips", "Str*", "UsingCM",
+        # Pro 5.0 (AGY 2026-12-18 08:55): WorkingMode / MaxTradeCharts steer where orders may open
+        "WorkingMode", "MaxTradeCharts",
     ),
     "grid_lot_params": (
         "Lots", "EntryLot", "lotSize", "LotMul", "lotExp", "PipStep*", "pipstep*",
@@ -399,6 +416,8 @@ PARAM_GROUPS: Dict[str, Tuple[str, ...]] = {
         "MaxBuyCount", "MaxSellCount", "MaxTrades", "UseHedge", "HedgeGap*", "HedgeLot*",
         "MaxHedge*", "AllowOffsideOrder", "AllowOppositeOrder", "risk",
         "lot", "Lot", "AutoLot", "PercOfBalance",
+        # Flash Pro hedge: GapPoint is in points, GapMul widens each level
+        "GapPoint", "GapMul", "MaxHedge", "HedgeLot*", "HedgeTele*",
     ),
     "exit_risk_params": (
         "StopLoss", "TakeProfit", "S_StopLoss", "S_TakeProfit", "tpDist*", "slDist*",
@@ -410,6 +429,12 @@ PARAM_GROUPS: Dict[str, Tuple[str, ...]] = {
         # lower-case exit STC keys were missed by Exi* (the match is case-sensitive on purpose)
         "UseExitStc", "exiStc*", "Dollar*", "DynamicTP", "DynTP_*", "MA_TopReturn*", "slInLevel",
         "Stoploss", "Trail*", "BEStart", "BEStop", "UseBreakEven", "UseLifetimeExit", "Lifetime*",
+        # Pro 5.0 daily stops, restart modes, splits (all four manuals share these)
+        "CloseOppoHedge", "HedgeBe*", "HedgeSl*", "HedgeTp*", "HedgeTrail*",
+        "SplitProfitLots", "StartSplitPips", "SplitPerPips",
+        "DayPL_*", "DayTP*", "DaySL*", "DayPip*", "DailyProfit*", "DailyStopLoss*", "DailyTrail*",
+        "RestartMode*", "DailyRestart*", "PeriodRestart*", "SessStop*", "DayStop*", "S_Dollar*",
+        "CloseOnlyBelowEquity",
     ),
     "session_filter_params": (
         "TradingSession*", "NoTradeDays*", "UseCooldown*", "Cooldown*", "TradeCountDown",

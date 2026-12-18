@@ -27,7 +27,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..martingale import setfile as _setfile
 from . import schema
+from .cross_ea_indicators import closed_index
 from .mt4_htm_parser import (
+    TF_MINUTES,
     TESTPERIOD_CODE_TF,
     Basket,
     TradeRow,
@@ -41,6 +43,7 @@ from .mt4_htm_parser import (
     detect_archetype,
     drawdown_metrics,
     first_start,
+    iso_minutes,
     max_consec_losses,
     money_and_pct,
     normalize_set_text,
@@ -57,6 +60,7 @@ from .mt4_htm_parser import (
 from .path_mfe_mae import (
     UNAVAILABLE,
     HistorySource,
+    Series,
     UsdRates,
     compute_basket_mae,
     compute_run_path,
@@ -681,7 +685,8 @@ def export(args: argparse.Namespace) -> int:
             "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "source": "local-dir" if args.source_dir else args.ref,   # a local path is never published
             "n_runs": len(runs), "n_sets": len(sets), "n_campaigns": len(camps),
-            "pip_rule": "1 pip = 10 points (FX 5-digit 0.0001, JPY 3-digit 0.01, XAU 2-digit 0.1)",
+            "pip_rule": "EA Pip Adjust: FX 28 pairs 0.0001 (JPY 0.01); XAUUSD always 0.01 (2 or 3 digits); "
+                           "Others/Indices/XAG 10^-digits",
             "net_rule": "net_profit = Balance delta (profit + swap + commission); balance_residual = rounding leftover",
         },
         "campaigns": _compact(("campaign_id", "ea_family", "strategy_archetype", "intent_summary", "target_regime",
@@ -760,6 +765,318 @@ def _write(path: str, data: bytes) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# WP-BT2: indicator snapshots, what-if variants, filter board, chart slices
+# --------------------------------------------------------------------------- #
+def _select_runs(conn: sqlite3.Connection, args: argparse.Namespace, need_trades: bool = True) -> List[Dict[str, object]]:
+    where, params = [], []
+    if getattr(args, "run", ""):
+        where.append("run_id=?")
+        params.append(args.run)
+    if getattr(args, "filter", ""):
+        where.append("batch_id=?")
+        params.append(args.filter)
+    if getattr(args, "family", ""):
+        where.append("ea_name LIKE ?")
+        params.append(f"{args.family}%")
+    if need_trades:
+        where.append("n_trades > 0")
+    if not args.run and not args.filter and not args.family and not getattr(args, "all", False):
+        where.append("verdict LIKE 'WATCHLIST%'")      # the resident layer, same rule as export
+    sql = "SELECT * FROM bt_runs" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY run_id"
+    return schema.fetch_dicts(conn, sql, params)
+
+
+def _run_params(conn: sqlite3.Connection, run: Dict[str, object]) -> Tuple[Dict[str, str], str]:
+    row = schema.fetch_dicts(conn, "SELECT * FROM set_versions WHERE set_sha256=?", (run.get("set_sha256") or "",))
+    if not row:
+        return {}, str(run.get("ea_name") or "")
+    r = row[0]
+    params: Dict[str, str] = {}
+    for col in ("entry_params", "grid_lot_params", "exit_risk_params", "session_filter_params", "other_params"):
+        params.update(json.loads(r[col] or "{}"))
+    return params, str(r.get("ea_family") or run.get("ea_name") or "")
+
+
+def _bars_for(source: HistorySource, symbol: str, chart_tf: str, params: Dict[str, str]) -> Dict[int, Series]:
+    """Series for the chart timeframe plus every timeframe a ``*_TF`` parameter names."""
+    wanted = {TF_MINUTES.get(chart_tf)}
+    for key, raw in params.items():
+        if key.endswith(("_TF", "_Tf", "Tf", "Timeframes")) or key in ("effStcTf",):
+            try:
+                v = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if v in (1, 5, 15, 30, 60, 240, 1440, 10080):
+                wanted.add(int(v))
+    out: Dict[int, Series] = {}
+    for tf in wanted:
+        if tf is None:
+            continue
+        s = source.series(symbol, tf)
+        if s is not None:
+            out[tf] = s
+    return out
+
+
+class CrossBook:
+    """Cross-symbol figures on the same closed-bar clock."""
+
+    def __init__(self, source: HistorySource, symbols: Sequence[str], tf: int, period: int = 14, shift: int = 0):
+        from engine.count_power import power_at
+
+        self._power_at = power_at
+        self.tf, self.period, self.shift = tf, period, shift
+        self.series: Dict[str, Series] = {}
+        for s in symbols:
+            ser = source.series(s, tf)
+            if ser is not None:
+                self.series[s] = ser
+
+    def at(self, symbol: str, t_open: int, exposure: Dict[str, int]) -> Dict[str, object]:
+        idx: Dict[str, int] = {}
+        closes: Dict[str, Sequence[float]] = {}
+        for s, ser in self.series.items():
+            i = closed_index(ser, t_open, self.tf)
+            if i is not None:
+                idx[s] = i
+                closes[s] = ser.close
+        powers = self._power_at(closes, idx, list(idx)) if idx else {}
+        base, quote = symbol[:3], symbol[3:6]
+        corr = None
+        me = self.series.get(symbol)
+        i_me = idx.get(symbol)
+        if me is not None and i_me is not None and i_me + 1 > self.period + self.shift:
+            partner = next((s for s in sorted(self.series) if s[:3] == base and s != symbol), None)
+            i_p = idx.get(partner) if partner else None
+            if i_p is not None and i_p + 1 > self.period + self.shift:
+                a = me.close[i_me - self.shift - self.period + 1: i_me - self.shift + 1]
+                b = self.series[partner].close[i_p - self.period + 1: i_p + 1]
+                corr = _pearson(a, b)
+        top = max(exposure.items(), key=lambda kv: kv[1]) if exposure else None
+        return {"ccy_base": powers.get(base), "ccy_quote": powers.get(quote),
+                "ccy_diff": (round(powers[base] - powers[quote], 4)
+                             if powers.get(base) is not None and powers.get(quote) is not None else None),
+                "corr": corr, "maxccy_count": top[1] if top else 0, "maxccy_currency": top[0] if top else None}
+
+
+def _pearson(a: Sequence[float], b: Sequence[float]) -> Optional[float]:
+    n = len(a)
+    if n < 3 or n != len(b):
+        return None
+    ma, mb = sum(a) / n, sum(b) / n
+    cov = sum((x - ma) * (y - mb) for x, y in zip(a, b))
+    va = sum((x - ma) ** 2 for x in a)
+    vb = sum((y - mb) ** 2 for y in b)
+    return round(cov / (va ** 0.5 * vb ** 0.5), 4) if va > 0 and vb > 0 else None
+
+
+class ExposureBook:
+    """How many orders on each currency were open at a given minute, across the runs of one batch."""
+
+    def __init__(self, conn: sqlite3.Connection, batch_id: str):
+        self.by_day: Dict[int, List[Tuple[int, int, str, str]]] = defaultdict(list)
+        for o, c, sym, d in conn.execute(
+                "SELECT t.open_time, t.close_time, r.symbol, t.direction FROM bt_trades t JOIN bt_runs r ON r.run_id=t.run_id "
+                "WHERE r.batch_id=?", (batch_id,)):
+            om, cm = iso_minutes(o), iso_minutes(c)
+            for day in range(om // 1440, cm // 1440 + 1):          # a basket can stay open across midnight
+                self.by_day[day].append((om, cm, sym[:3], sym[3:6]))
+
+    def at(self, minute: int) -> Dict[str, int]:
+        count: Dict[str, int] = {}
+        for om, cm, b, q in self.by_day.get(minute // 1440, []):
+            if om <= minute < cm:
+                count[b] = count.get(b, 0) + 1
+                count[q] = count.get(q, 0) + 1
+        return count
+
+
+_IND_COLS = (
+    "trade_id", "run_id", "basket_id", "basket_seq", "add_type", "snap_min", "chart_tf", "avail_json", "raw_json",
+    "stc_k", "stc_d", "stc_hist", "stc_k_hi", "stc_k_lo", "stc_add_k", "stc_add_d",
+    "stc_high", "stc_low", "stc_reset_high", "stc_reset_low",
+    "bb_basis", "bb_upper", "bb_lower", "bb_dist_upper_pips", "bb_dist_lower_pips", "bb_pos", "dw_above", "dw_below",
+    "adx", "plus_di", "minus_di", "di_diff", "regime", "adx_buy_ok", "adx_sell_ok",
+    "macd", "macd_signal", "macd_hist", "macd_diff_inc",
+    "macd_cross_up", "macd_cross_down", "atr_points", "atr_points_prev", "hl_avg_points", "hl_avg_points_prev",
+    "vlt_rising", "vlt_ok", "crossma_fast", "crossma_slow", "crossma_dir", "sma12", "sma34", "sma144", "sma169",
+    "tunnel_bull", "tunnel_bear", "rsi", "nbar_hl_pips", "breakout_up_dist_pips", "breakout_dn_dist_pips",
+    "news_high", "news_mid", "news_low", "ccy_base", "ccy_quote", "ccy_diff", "corr", "maxccy_count", "maxccy_currency",
+)
+
+
+def indicators(args: argparse.Namespace) -> int:
+    from . import cross_ea_indicators as X
+
+    conn = schema.connect(args.db)
+    source = HistorySource(args.history_dir)
+    runs = _select_runs(conn, args)
+    news = X.load_news_events(os.path.join(args.news_file) if getattr(args, "news_file", "") else X.NEWS_FILE) \
+        if not getattr(args, "no_news", False) else []
+    symbols = sorted({r[0] for r in conn.execute("SELECT DISTINCT symbol FROM bt_runs") if r[0]})
+    exposures: Dict[str, ExposureBook] = {}
+    books: Dict[int, CrossBook] = {}
+    tally: Counter = Counter()
+    n_rows = 0
+    t0 = time.time()
+    for n, r in enumerate(runs, 1):
+        rid, symbol, tf = str(r["run_id"]), str(r["symbol"]), str(r["tf"] or "")
+        chart_tf = TF_MINUTES.get(tf)
+        if not chart_tf:
+            continue
+        params_text, family = _run_params(conn, r)
+        ip = X.indicator_params(params_text, family)
+        bars = _bars_for(source, symbol, tf, params_text)
+        trades = load_trade_rows(conn, rid)
+        cross_tf = ip.ccy["tf"] or chart_tf
+        book_key = (cross_tf, ip.ccy["period"], ip.ccy["corr_shift"])
+        if book_key not in books:
+            books[book_key] = CrossBook(source, symbols, cross_tf, ip.ccy["period"], ip.ccy["corr_shift"])
+        book = books[book_key]
+        batch = str(r["batch_id"])
+        if batch not in exposures:
+            exposures[batch] = ExposureBook(conn, batch)
+        exposure = exposures[batch]
+
+        def cross_fn(m: int, _r=r, _book=book, _exp=exposure) -> Dict[str, object]:
+            return _book.at(str(_r["symbol"]), X.chart_bar_open(m, chart_tf), _exp.at(m))
+
+        rows = X.compute_run(trades, bars, ip, symbol=symbol, chart_tf=chart_tf, pip=float(r["pip_size"]),
+                             point=float(r["point_size"]), cross_fn=cross_fn, news_events=news)
+        payload = []
+        for s in rows:
+            row = {c: s.get(c) for c in _IND_COLS}
+            row["avail_json"] = _j(s.get("avail_json", {}))
+            row["raw_json"] = _j({k: v for k, v in s.items() if k not in ("avail_json",)})
+            payload.append(row)
+            tally.update(f"{k}={v}" for k, v in s["avail_json"].items())
+        n_rows += schema.upsert(conn, "bt_trade_indicators", payload)
+        if n % 50 == 0:
+            conn.commit()
+            _log(f"  … {n}/{len(runs)} runs ({time.time() - t0:.0f}s)")
+    conn.commit()
+    conn.close()
+    _log(f"indicators: {len(runs)} runs, {n_rows} snapshots in {time.time() - t0:.1f}s | availability: {dict(tally)}")
+    return 0
+
+
+def whatif(args: argparse.Namespace) -> int:
+    from . import whatif_simulator as W
+
+    conn = schema.connect(args.db)
+    source = HistorySource(args.history_dir)
+    runs = _select_runs(conn, args)
+    n_rows = 0
+    t0 = time.time()
+    for r in runs:
+        rid, tf = str(r["run_id"]), str(r["tf"] or "")
+        chart_tf = TF_MINUTES.get(tf)
+        trades = load_trade_rows(conn, rid)
+        series = source.series(str(r["symbol"]), chart_tf) if chart_tf else None
+        if series is not None and len(series):
+            cover = "full" if (series.epochs[0] // 60 <= min(iso_minutes(t.open_time) for t in trades)
+                               and series.epochs[-1] // 60 + series.period >= max(iso_minutes(t.close_time) for t in trades)) else "partial"
+        else:
+            cover = "none"
+        params_text, _fam = _run_params(conn, r)
+        uv = float(r["unit_value_per_lot"]) if r.get("unit_value_per_lot") is not None else None
+        unit_value = (lambda t, _v=uv: _v) if uv is not None else (lambda t: None)
+        rows = W.standard_variants(trades, series, float(r["pip_size"]), unit_value, float(r["deposit"] or 5000.0), params_text,
+                                   point=float(r["point_size"] or 0.0))
+        payload = []
+        for m in rows:
+            rule = m.get("rule") or [m.get(k) for k in ("pct", "restart_mode", "pre_order_count", "wait_pips", "max_seq", "sl_cap_pips") if k in m]
+            m["bars_cover"] = cover
+            payload.append({"run_id": rid, "variant": str(m["variant"]), "rule": _j(rule),
+                            "params_json": _j({k: v for k, v in m.items() if k not in ("net", "pf", "expectancy", "max_dd_pct", "n_trades")}),
+                            "metrics_json": _j({k: m.get(k) for k in ("net", "pf", "expectancy", "max_dd_pct", "n_trades")})})
+        n_rows += schema.upsert(conn, "bt_whatif_runs", payload)
+    conn.commit()
+    conn.close()
+    _log(f"whatif: {len(runs)} runs, {n_rows} variant rows in {time.time() - t0:.1f}s")
+    return 0
+
+
+def board(args: argparse.Namespace) -> int:
+    from . import whatif_simulator as W
+
+    conn = schema.connect(args.db)
+    where, params = [], []
+    if args.family:
+        where.append("ea_name LIKE ?")
+        params.append(f"{args.family}%")
+    if args.filter:
+        where.append("batch_id=?")
+        params.append(args.filter)
+    sql = "SELECT * FROM bt_runs WHERE run_id IN (SELECT DISTINCT run_id FROM bt_trade_indicators)" + \
+          (" AND " + " AND ".join(where) if where else "")
+    runs = schema.fetch_dicts(conn, sql, params)
+    groups: Dict[str, List[Dict[str, object]]] = defaultdict(list)
+    for r in runs:
+        groups[str(r["batch_id"] if args.filter else (r["ea_name"] or ""))].append(r)
+    n_rows = 0
+    for key, grp in sorted(groups.items()):
+        trades: List[TradeRow] = []
+        baskets: List[Basket] = []
+        snaps: Dict[str, Dict[str, object]] = {}
+        for r in grp:
+            rid = str(r["run_id"])
+            for t in load_trade_rows(conn, rid):
+                trades.append(t)
+            baskets.extend(load_baskets(conn, rid))
+            for s in schema.fetch_dicts(conn, "SELECT * FROM bt_trade_indicators WHERE run_id=?", (rid,)):
+                snaps[str(s["trade_id"])] = {k: v for k, v in s.items() if k not in ("raw_json", "avail_json")}
+        filters = {k: v for k, v in W.FILTERS.items() if not args.scope or v["scope"] == args.scope}
+        if not args.scope:
+            filters["cooldown_60m"] = {"scope": "COOLDOWN", "minutes": 60, "landing": "[3.0 .set 直改]"}
+        rows = W.filter_board(baskets, trades, snaps, filters, group_key=key,
+                              deposit=float(grp[0]["deposit"] or 5000.0))
+        for row in rows:
+            row["split_tag"] = "FULL"
+        n_rows += schema.upsert(conn, "bt_filter_board", rows)
+    conn.commit()
+    conn.close()
+    _log(f"board: {len(groups)} group(s), {n_rows} rows")
+    for row in rows[:12]:
+        _log(f"  {row['scope']:8} {row['filter_id']:20} kept {row['n_kept']}/{row['n_total']} "
+             f"dropped-orders {row['n_orders_dropped']} poison-kept {row['poison_kept']}/{row['poison_total']} "
+             f"good-keep {row['good_keep_pct']}% PF {row['pf_base']}->{row['pf_after']} "
+             f"net {row['net_base']}->{row['net_after']} DD {row['max_dd_after_pct']}% {row['consistency']}")
+    return 0
+
+
+def slices(args: argparse.Namespace) -> int:
+    from . import chart_slicer as C
+    from . import cross_ea_indicators as X
+
+    conn = schema.connect(args.db)
+    source = HistorySource(args.history_dir)
+    runs = _select_runs(conn, args)
+    n_rows = 0
+    total = 0
+    for r in runs:
+        rid, tf = str(r["run_id"]), str(r["tf"] or "")
+        chart_tf = TF_MINUTES.get(tf)
+        series = source.series(str(r["symbol"]), chart_tf) if chart_tf else None
+        if series is None or not len(series):
+            _log(f"  !! {rid}: no {tf} bars, skipped")
+            continue
+        params_text, family = _run_params(conn, r)
+        ip = X.indicator_params(params_text, family)
+        manifest, written = C.slice_run(r, load_trade_rows(conn, rid), load_baskets(conn, rid), series, ip,
+                                        os.path.join(args.out, rid), pre=args.pre, post=args.post)
+        total += written
+        for m in manifest:
+            m["chunk"] = m.get("chunk")
+        n_rows += schema.upsert(conn, "bt_chart_manifest", manifest)
+        _log(f"  {rid}: {len(manifest)} baskets, {written / 1024:.0f} KB -> {os.path.join(args.out, rid)}")
+    conn.commit()
+    conn.close()
+    _log(f"slices: {len(runs)} runs, {n_rows} manifest rows, {total / 1e6:.2f} MB -> {args.out}")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="engine.bt_registry.cli", description="TSA BT registry (#163 WP-BT1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -786,6 +1103,43 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--samples", nargs="*", default=[])
     p.set_defaults(fn=verify)
 
+    p = sub.add_parser("indicators", help="WP-BT2: cross-EA indicator snapshots per order (closed bars only)")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--history-dir", required=True)
+    p.add_argument("--run", default="")
+    p.add_argument("--filter", default="")
+    p.add_argument("--family", default="")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--news-file", default="")
+    p.add_argument("--no-news", action="store_true")
+    p.set_defaults(fn=indicators)
+
+    p = sub.add_parser("whatif", help="WP-BT2: defence what-if variants per run")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--history-dir", required=True)
+    p.add_argument("--run", default="")
+    p.add_argument("--filter", default="")
+    p.add_argument("--family", default="")
+    p.add_argument("--all", action="store_true")
+    p.set_defaults(fn=whatif)
+
+    p = sub.add_parser("slices", help="WP-BT2: K-line chart slices for the inspector (WP-BT4)")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--history-dir", required=True)
+    p.add_argument("--run", default="")
+    p.add_argument("--filter", default="")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--out", default=os.path.join("docs", "data", "bt_charts"))
+    p.add_argument("--pre", type=int, default=60)
+    p.add_argument("--post", type=int, default=20)
+    p.set_defaults(fn=slices)
+
+    p = sub.add_parser("board", help="WP-BT2: filter effect leaderboard")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--family", default="")
+    p.add_argument("--filter", default="")
+    p.add_argument("--scope", default="", choices=["", "L1", "L2"])
+    p.set_defaults(fn=board)
     p = sub.add_parser("export", help="static JSON for docs/data/bt_registry")
     p.add_argument("--db", default=DEFAULT_DB)
     p.add_argument("--out", default=os.path.join("docs", "data", "bt_registry"))

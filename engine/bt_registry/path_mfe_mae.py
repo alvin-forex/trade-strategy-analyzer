@@ -41,7 +41,9 @@ LADDER = (1, "TF", 60, 1440)
 ALIGN_MIN_RATIO = 0.95
 BID_TOL_POINTS = 2
 #: Ask fills may sit above the bar high by the spread (AGY correction 3).
-ASK_UPPER_TOL_PIPS = {"XAU": 20.0, "FX": 8.0}
+#: In price the limits are FX 0.0008 and gold 2.00; gold's pip is 0.01 since the
+#: 2026-12-18 ruling, so its figure is 200 pips, not 20.
+ASK_UPPER_TOL_PIPS = {"XAU": 200.0, "FX": 8.0}
 CONTRACT_SIZE = {"FX": 100_000.0, "XAU": 100.0}   # base units / oz per 1 lot
 UNAVAILABLE = "UNAVAILABLE"
 ALIGN_FAIL = "PATH_ALIGNMENT_FAIL"

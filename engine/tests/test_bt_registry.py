@@ -239,11 +239,18 @@ class TestSummaryGrid(unittest.TestCase):
             dt = datetime.strptime(iso, "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
             self.assertEqual(iso_minutes(iso) * 60, calendar.timegm(dt.timetuple()), iso)
 
-    def test_pip_rule_is_ten_points_everywhere(self):
+    def test_pip_rule_is_the_vendor_pip_adjust(self):
+        # boss ruling 2026-12-18 09:07: the second-to-last digit for FX, always
+        # 0.01 for gold, the last digit for everything else
         self.assertEqual(bt_pip_size("EURUSD", 5), 0.0001)
+        self.assertEqual(bt_pip_size("EURUSD", 4), 0.0001)     # an old 4-digit feed is the same pip
         self.assertEqual(bt_pip_size("USDJPY", 3), 0.01)
-        self.assertEqual(bt_pip_size("XAUUSD", 2), 0.1)       # NOT engine.bar.pip_size (0.01)
-        self.assertEqual(bt_pip_size("XAUJPY", 0), 10.0)
+        self.assertEqual(bt_pip_size("XAUUSD", 2), 0.01)       # NOT 0.10, NOT engine.bar.pip_size rules
+        self.assertEqual(bt_pip_size("XAUUSD", 3), 0.01)       # 3-digit gold feed: still 0.01
+        self.assertEqual(bt_pip_size("XAUEUR", 2), 0.01)
+        self.assertEqual(bt_pip_size("XAUJPY", 0), 1.0)        # "others": the last digit
+        self.assertEqual(bt_pip_size("US30", 0), 1.0)
+        self.assertEqual(bt_pip_size("XAGUSD", 3), 0.001)
         self.assertEqual(default_digits("USDJPY"), 3)
         self.assertEqual(default_digits("XAUJPY"), 0)
         self.assertEqual(default_digits("XAUUSD"), 2)
