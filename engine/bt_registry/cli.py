@@ -49,6 +49,9 @@ from .mt4_htm_parser import (
     normalize_set_text,
     num,
     outlier_metrics,
+    PARAM_GROUP_ORDER,
+    PARAM_GROUPS,
+    param_group,
     pair_trades,
     parse_report,
     parse_taskinfo,
@@ -607,7 +610,15 @@ _RUN_COLS = ("run_id", "batch_id", "set_sha256", "ea_name", "symbol", "tf", "fro
              "win_pct", "long_trades", "short_trades", "net_ex_top3", "pf_ex_top3", "expectancy_ex_top3",
              "net_ex_best_month", "pf_ex_best_month", "top3_flag", "max_dd_duration_days", "max_consec_losses",
              "verdict", "retire_reason_tag", "unit_val_source", "mfe_mae_source", "path_precision", "path_mix", "alignment_ratio",
-             "modelling_quality")
+             "dd_unrecovered", "modelling_quality")
+#: WP-BT3: the defence variants and the filter leaderboard, in the shape the front end reads them
+_WHATIF_COLS = ("variant", "rule", "net", "pf", "expectancy", "max_dd_pct", "n_trades", "n_stops", "n_skipped", "n_triggered",
+                "n_wins", "trigger_rate", "win_rate", "overlay_net", "base_net", "base_max_dd_pct", "restart_mode", "restart_name",
+                "n_hedges", "exit", "worst_floating", "bars_cover", "path_precision")
+_BOARD_COLS = ("scope", "filter_id", "n_total", "n_kept", "n_no_snapshot", "n_orders_dropped", "poison_total", "poison_kept",
+               "poison_intercept_pct", "good_total", "good_kept", "good_keep_pct", "pf_base", "pf_after", "net_base", "net_after",
+               "max_dd_after_pct", "max_dd_worst_pct", "is_n", "is_pf", "is_total", "oos_n", "oos_pf", "consistency",
+               "landing_path")
 _TRADE_COLS = ("order_no", "direction", "lots", "open_time", "close_time", "open_price", "close_price", "sl_final",
                "tp_final", "n_modifies", "close_type", "forced_close", "profit_raw", "balance_residual", "net_profit",
                "net_pips", "mfe_pips", "mae_pips", "mfe_money", "mae_money", "basket_seq", "lot_layer", "add_type",
@@ -646,13 +657,64 @@ def _split_rows(cols: Sequence[str], rows: Sequence[Dict[str, object]], budget: 
     return blocks
 
 
+#: headroom kept for the JSON array brackets and commas of a batch file
+_BATCH_HEADROOM = 200
+
+
+def _select_detail_runs(runs: Sequence[Dict[str, object]], args: argparse.Namespace) -> List[Dict[str, object]]:
+    """Which runs get resident detail: ``--runs``, or a named batch, or the watchlist by default."""
+    if args.runs:
+        wanted = set(args.runs)
+        return [r for r in runs if r["run_id"] in wanted]
+    if args.filter:
+        # (b) someone named a batch: that batch's full trade detail, whatever its verdict
+        return [r for r in runs if r["batch_id"] == args.filter and int(r["n_trades"] or 0) > 0]
+    # (a) boss ruling 2026-12-18: Pages carries the watchlist's trade detail only;
+    # every other batch stays in the local SQLite until it is asked for with --filter
+    return [r for r in runs if str(r["verdict"]).startswith("WATCHLIST") and int(r["n_trades"] or 0) > 0]
+
+
+def _flat_whatif(rows: Sequence[Dict[str, object]]) -> List[Dict[str, object]]:
+    out = []
+    for r in rows:
+        d = {**json.loads(r["params_json"] or "{}"), **json.loads(r["metrics_json"] or "{}")}
+        d["rule"] = json.loads(r["rule"]) if r.get("rule") else []
+        out.append(d)
+    return out
+
+
 def export(args: argparse.Namespace) -> int:
+    """Static layer under ``docs/data/bt_registry/`` for the BT front end (WP-BT3).
+
+    ``index.json`` (summary, set index, batch list, leaderboard and what-if
+    indexes), ``batches/`` (every run, compact, split when a batch outgrows the
+    gate), ``sets/`` (the untouched ``.set`` plus its five parameter groups),
+    ``whatif/`` and ``board/`` (defence variants and the filter leaderboard),
+    ``runs/`` (trade detail for the resident runs only). Every file is under
+    ``MAX_FILE_BYTES`` and scanned for local-environment leaks before it is
+    written.
+    """
     conn = schema.connect(args.db)
     out = args.out
     runs = schema.fetch_dicts(conn, "SELECT * FROM bt_runs ORDER BY batch_id, run_id")
     sets = schema.fetch_dicts(conn, "SELECT * FROM set_versions ORDER BY ea_family, first_start, set_sha256")
     camps = schema.fetch_dicts(conn, "SELECT * FROM strategy_campaigns ORDER BY campaign_id")
     total = 0
+    n_files = 0
+
+    def put(name: str, obj: object) -> bytes:
+        """Serialise, scan, size-check and write one file; returns the payload."""
+        nonlocal total, n_files
+        data = _dump(obj)
+        _assert_public(data, name)
+        if len(data) > MAX_FILE_BYTES:
+            _log(f"  !! {name}: {len(data)} bytes exceeds the 500 KB gate, skipped")
+            return data
+        total += _write(os.path.join(out, name), data)
+        n_files += 1
+        return data
+
+    # ---- sets: the untouched .set plus its five parameter groups (one truth for the diff table) ----
     os.makedirs(os.path.join(out, "sets"), exist_ok=True)
     set_index = []
     for s in sets:
@@ -662,97 +724,119 @@ def export(args: argparse.Namespace) -> int:
         with open(os.path.join(out, "sets", f"{sha12}.set"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         total += len(text.encode("utf-8"))
+        n_files += 1
+        groups = {g: json.loads(s[g] or "{}") for g in
+                  ("entry_params", "grid_lot_params", "exit_risk_params", "session_filter_params", "other_params")}
+        diff = json.loads(s["param_diff_json"]) if s["param_diff_json"] else None
+        if diff:
+            for item in diff:
+                item["group"] = param_group(item["key"])
+        put(f"sets/{sha12}.json", {"sha12": sha12, "name": s["set_name"], "ea_family": s["ea_family"],
+                                    "ea_name": s["ea_name"], "groups": groups, "diff": diff})
         set_index.append({
             "sha12": sha12, "name": s["set_name"], "ea_family": s["ea_family"], "ea_name": s["ea_name"],
             "parent": str(s["parent_set_sha256"])[:12] if s["parent_set_sha256"] else None,
-            "archetype": s["strategy_archetype"], "first_start": s["first_start"],
-            "diff": json.loads(s["param_diff_json"]) if s["param_diff_json"] else None,
+            "archetype": s["strategy_archetype"], "first_start": s["first_start"], "groups_file": f"sets/{sha12}.json",
         })
+
+    # ---- batches: every run, compact; a batch that outgrows the gate is split into parts ----
     batches: Dict[str, List[Dict[str, object]]] = defaultdict(list)
     for r in runs:
         batches[str(r["batch_id"])].append(r)
     batch_rows = []
     for bid, rows in sorted(batches.items()):
-        fname = f"batches/{_slug(bid)}.json"
-        payload = _dump(_compact(_RUN_COLS, rows))
-        _assert_public(payload, fname)
-        total += _write(os.path.join(out, fname), payload)
-        batch_rows.append({"batch_id": bid, "file": fname, "n_runs": len(rows),
-                           "n_trades": sum(int(x["n_trades"] or 0) for x in rows)})
+        slug = _slug(bid)
+        blocks = _split_rows(_RUN_COLS, rows, MAX_FILE_BYTES - _BATCH_HEADROOM)
+        names = []
+        for i, block in enumerate(blocks, 1):
+            name = f"batches/{slug}.json" if i == 1 else f"batches/{slug}.p{i}.json"
+            put(name, block)
+            names.append(name)
+        batch_rows.append({"batch_id": bid, "file": names[0], "files": names, "n_runs": len(rows),
+                          "n_trades": sum(int(x["n_trades"] or 0) for x in rows)})
+
+    # ---- what-if variants for the resident runs, and the filter leaderboard per group ----
+    selected = [] if args.no_runs else _select_detail_runs(runs, args)
+    whatif_files = []
+    for r in selected:
+        rid = str(r["run_id"])
+        rows = schema.fetch_dicts(conn, "SELECT * FROM bt_whatif_runs WHERE run_id=? ORDER BY variant, rule", (rid,))
+        if rows:
+            put(f"whatif/{rid}.json", _compact(_WHATIF_COLS, _flat_whatif(rows)))
+            whatif_files.append(rid)
+    board_files = []
+    for (gk,) in conn.execute("SELECT DISTINCT group_key FROM bt_filter_board ORDER BY group_key"):
+        rows = schema.fetch_dicts(conn, "SELECT * FROM bt_filter_board WHERE group_key=? ORDER BY scope, filter_id", (gk,))
+        name = f"board/{_slug(str(gk))}.json"
+        put(name, _compact(_BOARD_COLS, rows))
+        board_files.append({"group_key": gk, "file": name, "n_rows": len(rows)})
+
+    # ---- index ----
     index = {
         "meta": {
-            "system": "TSA BT Registry", "schema_version": schema.SCHEMA_VERSION,
+            "system": "TSA BT Registry", "schema_version": schema.SCHEMA_VERSION, "sec_schema": 1,
             "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "source": "local-dir" if args.source_dir else args.ref,   # a local path is never published
             "n_runs": len(runs), "n_sets": len(sets), "n_campaigns": len(camps),
             "pip_rule": "EA Pip Adjust: FX 28 pairs 0.0001 (JPY 0.01); XAUUSD always 0.01 (2 or 3 digits); "
                            "Others/Indices/XAG 10^-digits",
             "net_rule": "net_profit = Balance delta (profit + swap + commission); balance_residual = rounding leftover",
+            # the parameter four-group table, so the front end never keeps a second copy of it
+            "param_groups": {g: list(PARAM_GROUPS[g]) for g in PARAM_GROUP_ORDER},
         },
         "campaigns": _compact(("campaign_id", "ea_family", "strategy_archetype", "intent_summary", "target_regime",
                                "entry_hypothesis", "risk_redline_dd_pct", "target_symbols", "baseline_set_sha256"), camps),
         "sets": set_index,
         "batches": batch_rows,
+        "whatif_runs": whatif_files,
+        "board_files": board_files,
     }
-    payload = _dump(index)
-    _assert_public(payload, "index.json")
-    total += _write(os.path.join(out, "index.json"), payload)
-    n_files = 0
-    if not args.no_runs:
-        if args.runs:
-            wanted = set(args.runs)
-            selected = [r for r in runs if r["run_id"] in wanted]
-        elif args.filter:
-            # (b) someone named a batch: that batch's full trade detail, whatever its verdict
-            selected = [r for r in runs if r["batch_id"] == args.filter and int(r["n_trades"] or 0) > 0]
+    put("index.json", index)
+
+    # ---- trade detail for the resident runs (chunked, parts listed in the head) ----
+    payloads = []
+    projected = 0
+    n_parts = 0
+    for r in selected:
+        rid = str(r["run_id"])
+        trades = schema.fetch_dicts(conn, "SELECT * FROM bt_trades WHERE run_id=? ORDER BY order_no", (rid,))
+        baskets = schema.fetch_dicts(
+            conn,
+            "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY open_time, LENGTH(basket_id), basket_id",
+            (rid,))
+        head = {"run": {c: r.get(c) for c in _RUN_COLS}, "baskets": _compact(_BASKET_COLS, baskets)}
+        blocks = _split_rows(_TRADE_COLS, trades, MAX_FILE_BYTES - len(_dump(head)) - 400)
+        files = []
+        if len(blocks) == 1:
+            # everything fits under the 500 KB gate: one self-contained file
+            files.append((f"runs/{rid}.json", {**head, "trades": blocks[0]}))
         else:
-            # (a) boss ruling 2026-12-18: Pages carries the watchlist's trade detail only;
-            # every other batch stays in the local SQLite until it is asked for with --filter
-            selected = [r for r in runs if str(r["verdict"]).startswith("WATCHLIST")
-                        and int(r["n_trades"] or 0) > 0]
-        payloads = []
-        projected = 0
-        n_parts = 0
-        for r in selected:
-            rid = str(r["run_id"])
-            trades = schema.fetch_dicts(conn, "SELECT * FROM bt_trades WHERE run_id=? ORDER BY order_no", (rid,))
-            baskets = schema.fetch_dicts(
-                conn,
-                "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY open_time, LENGTH(basket_id), basket_id",
-                (rid,))
-            head = {"run": {c: r.get(c) for c in _RUN_COLS}, "baskets": _compact(_BASKET_COLS, baskets)}
-            blocks = _split_rows(_TRADE_COLS, trades, MAX_FILE_BYTES - len(_dump(head)) - 400)
-            files = []
-            if len(blocks) == 1:
-                # everything fits under the 500 KB gate: one self-contained file
-                files.append((f"runs/{rid}.json", {**head, "trades": blocks[0]}))
-            else:
-                # a 3,000-trade run cannot fit: the head lists the parts, each part stays under the gate
-                files.append((f"runs/{rid}.json", {**head, "trades_cols": blocks[0]["cols"],
-                                                   "trades_parts": [f"runs/{rid}.t{i}.json" for i in range(1, len(blocks) + 1)]}))
-                for i, block in enumerate(blocks, 1):
-                    files.append((f"runs/{rid}.t{i}.json", block))
-                    n_parts += 1
-            for name, obj in files:
-                data = _dump(obj)
-                payloads.append((name, data))
-                projected += len(data)
-        mb = projected / 1e6
-        _log(f"run details selected: {len(selected)} runs ({n_parts} trade parts), projected {mb:.2f} MB")
-        if args.max_total_mb and projected > args.max_total_mb * 1e6:
-            _log(f"ABORT: projected {mb:.2f} MB exceeds --max-total-mb {args.max_total_mb}; narrow with "
-                 "--filter / --runs, raise the budget, or pass --no-runs")
-            conn.close()
-            return 2
-        for name, data in payloads:
-            if len(data) > MAX_FILE_BYTES:
-                _log(f"  !! {name}: {len(data)} bytes exceeds the 500 KB gate, skipped")
-                continue
-            _assert_public(data, name)
-            total += _write(os.path.join(out, name), data)
-            n_files += 1
-    _log(f"export -> {out}: index.json + {len(batch_rows)} batches + {len(set_index)} sets + {n_files} run details, "
-         f"{total / 1e6:.2f} MB")
+            # a 3,000-trade run cannot fit: the head lists the parts, each part stays under the gate
+            files.append((f"runs/{rid}.json", {**head, "trades_cols": blocks[0]["cols"],
+                                               "trades_parts": [f"runs/{rid}.t{i}.json" for i in range(1, len(blocks) + 1)]}))
+            for i, block in enumerate(blocks, 1):
+                files.append((f"runs/{rid}.t{i}.json", block))
+                n_parts += 1
+        for name, obj in files:
+            data = _dump(obj)
+            payloads.append((name, data))
+            projected += len(data)
+    mb = projected / 1e6
+    _log(f"resident runs: {len(selected)} ({n_parts} trade parts), projected {mb:.2f} MB")
+    if args.max_total_mb and projected > args.max_total_mb * 1e6:
+        _log(f"ABORT: projected {mb:.2f} MB exceeds --max-total-mb {args.max_total_mb}; narrow with "
+             "--filter / --runs, raise the budget, or pass --no-runs")
+        conn.close()
+        return 2
+    for name, data in payloads:
+        if len(data) > MAX_FILE_BYTES:
+            _log(f"  !! {name}: {len(data)} bytes exceeds the 500 KB gate, skipped")
+            continue
+        _assert_public(data, name)
+        total += _write(os.path.join(out, name), data)
+        n_files += 1
+    _log(f"export -> {out}: index.json + {len(batch_rows)} batches + {len(set_index)} sets + {len(whatif_files)} what-if "
+         f"+ {len(board_files)} boards + run details for {len(selected)} runs, {total / 1e6:.2f} MB")
     conn.close()
     return 0
 

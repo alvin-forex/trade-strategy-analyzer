@@ -853,3 +853,105 @@ class TestRealSamples(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+class TestExportContractBT3(unittest.TestCase):
+    """WP-BT3 static-layer contract: what the front end may rely on under ``docs/data/bt_registry/``."""
+
+    def _db_with_run(self, d, verdict="ITERATE"):
+        src = os.path.join(d, "raw")
+        os.makedirs(src, exist_ok=True)
+        ti = taskinfo(TaskID="B1_EURUSD_M5_EA_X_A_1")
+        name = src + "/B1_EURUSD_M5_EA_X_A_1"
+        with open(name + ".json", "w", encoding="utf-8") as fh:
+            json.dump(ti, fh)
+        with open(name + ".htm.gz", "wb") as fh:
+            fh.write(gzip.compress(report_html(SUMMARY_ROWS, DEALS).encode("utf-8")))
+        db = os.path.join(d, "reg.db")
+        self.assertEqual(cli.main(["ingest", "--db", db, "--source-dir", src]), 0)
+        conn = schema.connect(db)
+        self.addCleanup(conn.close)
+        if verdict:
+            conn.execute("UPDATE bt_runs SET verdict=? WHERE run_id='B1_EURUSD_M5_EA_X_A_1'", (verdict,))
+            conn.commit()
+        hist = os.path.join(d, "hist")
+        os.makedirs(hist, exist_ok=True)
+        t0 = iso_minutes("2024-01-02T09:00") * 60
+        ohlc = [(1.1, 1.1016, 1.0899, 1.1)] * (7 * 1440)
+        write_hst(os.path.join(hist, "EURUSD1.hst"), "EURUSD", 1, 5, [(t0 + i * 60, *b) for i, b in enumerate(ohlc)])
+        return db, hist
+
+    @staticmethod
+    def _load(out, rel):
+        with open(os.path.join(out, rel), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_index_sets_whatif_and_board_files(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        rid = "B1_EURUSD_M5_EA_X_A_1"
+        db, hist = self._db_with_run(d, verdict="WATCHLIST_P1")
+        self.assertEqual(cli.main(["indicators", "--db", db, "--history-dir", hist, "--filter", "B1", "--no-news"]), 0)
+        self.assertEqual(cli.main(["whatif", "--db", db, "--history-dir", hist, "--run", rid]), 0)
+        self.assertEqual(cli.main(["board", "--db", db, "--filter", "B1"]), 0)
+        out = os.path.join(d, "out")
+        self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--source-dir", os.path.join(d, "raw")]), 0)
+        index = self._load(out, "index.json")
+        meta = index["meta"]
+        self.assertEqual(meta["sec_schema"], 1)
+        self.assertEqual(sorted(meta["param_groups"]),
+                         ["entry_params", "exit_risk_params", "grid_lot_params", "session_filter_params"])
+        self.assertIn("MaxCorr", meta["param_groups"]["entry_params"])       # the calibrated table, not a front-end copy
+        self.assertEqual(index["whatif_runs"], [rid])
+        bf = index["board_files"]
+        self.assertEqual((len(bf), bf[0]["group_key"], bf[0]["file"]), (1, "B1", "board/b1.json"))
+        self.assertGreater(bf[0]["n_rows"], 0)
+        self.assertEqual(index["batches"][0]["files"], ["batches/b1.json"])
+        self.assertIn("dd_unrecovered", self._load(out, "batches/b1.json")["cols"])
+        sha12 = index["sets"][0]["sha12"]
+        self.assertEqual(index["sets"][0]["groups_file"], f"sets/{sha12}.json")
+        groups = self._load(out, f"sets/{sha12}.json")["groups"]
+        self.assertEqual(sorted(groups), ["entry_params", "exit_risk_params", "grid_lot_params", "other_params", "session_filter_params"])
+        self.assertEqual(groups["grid_lot_params"]["LotMul"], "1.5")
+        whatif = self._load(out, f"whatif/{rid}.json")
+        self.assertEqual(whatif["cols"][0], "variant")
+        vi = whatif["cols"].index("variant")
+        variants = {row[vi] for row in whatif["rows"]}
+        self.assertTrue({"base", "basket_sl", "account_sl", "cop", "col"} <= variants)
+        self.assertIn("bars_cover", whatif["cols"])
+        board = self._load(out, "board/b1.json")
+        self.assertIn("pf_base", board["cols"])
+        self.assertIn("n_orders_dropped", board["cols"])
+        si = board["cols"].index("scope")
+        self.assertTrue({"L1", "L2", "COOLDOWN"} <= {row[si] for row in board["rows"]})
+
+    def test_a_batch_that_outgrows_the_gate_is_split_into_parts(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        db, _hist = self._db_with_run(d, verdict=None)
+        conn = schema.connect(db)
+        self.addCleanup(conn.close)
+        base = schema.fetch_dicts(conn, "SELECT * FROM bt_runs WHERE run_id='B1_EURUSD_M5_EA_X_A_1'")[0]
+        for n in (2, 3):                                                   # two more runs in the same batch
+            row = dict(base)
+            row["run_id"] = f"B1_EURUSD_M5_EA_X_A_{n}"
+            cols = [k for k in row if k != "run_id"]
+            conn.execute(f"INSERT INTO bt_runs(run_id,{','.join(cols)}) VALUES({','.join('?' * (len(cols) + 1))})",
+                         [row["run_id"]] + [row[k] for k in cols])
+        conn.commit()
+        out = os.path.join(d, "out")
+        old = cli._BATCH_HEADROOM
+        cli._BATCH_HEADROOM = cli.MAX_FILE_BYTES - 420                       # a batch budget that fits one run per part
+        try:
+            self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--no-runs"]), 0)
+        finally:
+            cli._BATCH_HEADROOM = old
+        files = sorted(os.listdir(os.path.join(out, "batches")))
+        self.assertEqual(files, ["b1.json", "b1.p2.json", "b1.p3.json"])
+        for f in files:
+            self.assertLessEqual(os.path.getsize(os.path.join(out, "batches", f)), cli.MAX_FILE_BYTES)
+        index = self._load(out, "index.json")
+        self.assertEqual(index["batches"][0]["files"], [f"batches/{f}" for f in files])
+        self.assertEqual(index["batches"][0]["file"], "batches/b1.json")
+        self.assertEqual(index["batches"][0]["n_runs"], 3)
