@@ -897,7 +897,11 @@ class TestExportContractBT3(unittest.TestCase):
         self.assertEqual(cli.main(["whatif", "--db", db, "--history-dir", hist, "--run", rid]), 0)
         self.assertEqual(cli.main(["board", "--db", db, "--filter", "B1"]), 0)
         out = os.path.join(d, "out")
-        self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--source-dir", os.path.join(d, "raw")]), 0)
+        charts = os.path.join(d, "charts")
+        os.makedirs(os.path.join(charts, rid), exist_ok=True)
+        with open(os.path.join(charts, rid, "manifest.json"), "w", encoding="utf-8") as fh:
+            json.dump({"run_id": rid, "source_tf": 5, "chunks": 1, "n_baskets": 1, "baskets": {rid + ":1": 1}}, fh)
+        self.assertEqual(cli.main(["export", "--db", db, "--out", out, "--source-dir", os.path.join(d, "raw"), "--charts-dir", charts]), 0)
         index = self._load(out, "index.json")
         meta = index["meta"]
         self.assertEqual(meta["sec_schema"], 1)
@@ -931,7 +935,7 @@ class TestExportContractBT3(unittest.TestCase):
                 self.assertIsNotNone(row[whatif["cols"].index("wait_pips")])
             if row[vi] == "account_sl":
                 self.assertIsNotNone(row[whatif["cols"].index("pct")])
-        self.assertEqual(index["chart_runs"], [])
+        self.assertEqual(index["chart_runs"], [rid])
         detail = self._load(out, f"runs/{rid}.json")
         self.assertTrue({"stc_k", "adx", "atr_points", "ccy_diff"} <= set(detail["trades"]["cols"]))
         self.assertGreater(sum(1 for row in detail["trades"]["rows"] if row[detail["trades"]["cols"].index("stc_k")] is not None), 0)
