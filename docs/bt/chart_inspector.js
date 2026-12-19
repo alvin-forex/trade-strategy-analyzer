@@ -228,6 +228,33 @@
 
   // ---------- 公開介面（BT3 呼叫） ----------
   window.BT_CHART = {
+    onRun: function (run, selectedBasket) {                     // 標出有 K 線切片嘅籃；未揀籃就自動開第一個
+      return sliceFiles(run).then(function (idx) {
+        if (!idx.length) return;
+        var has = {};
+        idx.forEach(function (x) { has[x.basket_id] = 1; });
+        var firstWith = null;
+        document.querySelectorAll('#chart-body tr[data-basket]').forEach(function (tr) {
+          var bid = tr.getAttribute('data-basket');
+          if (has[bid]) {
+            tr.classList.add('has-chart');
+            var td0 = tr.querySelector('td');
+            if (td0 && !td0.querySelector('.badge.ok')) {
+              var sp = document.createElement('span');
+              sp.className = 'badge ok';
+              sp.style.marginLeft = '6px';
+              sp.textContent = '📊 有圖';
+              td0.appendChild(sp);
+            }
+            if (!firstWith) firstWith = bid;
+          }
+        });
+        if (!selectedBasket && firstWith) {
+          var tr0 = document.querySelector('#chart-body tr[data-basket="' + firstWith.replace(/"/g, '\\"') + '"]');
+          if (tr0) tr0.click();
+        }
+      }).catch(function () {});
+    },
     show: function (run, basket) {                              // 載入並畫一個籃
       state.run = run; state.basket = basket;
       var box = $('chart-inspector');

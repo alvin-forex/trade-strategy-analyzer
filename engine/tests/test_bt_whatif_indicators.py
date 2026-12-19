@@ -399,6 +399,22 @@ class TestChartSlicer(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+    def test_bars_for_loads_vlt_corr_atr_check_and_core_tfs(self):
+        # 2026-12-20 regression: VltTf / CorrTf / AtrTf (lowercase 'f') and CheckTF (no underscore)
+        # were missed by the old suffix check, leaving D1 ATR/Volatility empty even with D1 bars on disk
+        from engine.bt_registry import cli
+        src = _Fake({60: flat(3), 240: flat(3), 1440: flat(3), 30: flat(3)})
+        bars = cli._bars_for(src, "AUDJPY", "H1", {"VltTf": "1440", "CorrTf": "240", "AtrTf": "1440", "CheckTF": "30", "coreTF1": "3"})
+        self.assertEqual(sorted(bars.keys()), [30, 60, 240, 1440])
+
+    def test_news_flags_are_none_outside_the_news_files_date_span(self):
+        # a one-week news CSV must not label every day in 2024-2025 as "no news" (0)
+        ev = [(iso_minutes("2026-12-14T21:30"), "CAD", "CPI m/m", "HIGH")]
+        far = X.snapshot("AUDCAD", iso_minutes("2025-06-01T10:00"), X.indicator_params({}), {5: series(5, T0, ramp(40))}, chart_tf=5, pip=0.0001, point=0.00001, news_events=ev)
+        self.assertIsNone(far["news_high"])
+        self.assertEqual(far["avail_json"]["news"], UNAVAILABLE)
+        near = X.snapshot("AUDCAD", iso_minutes("2026-12-14T21:00"), X.indicator_params({}), {5: series(5, T0, ramp(40))}, chart_tf=5, pip=0.0001, point=0.00001, news_events=ev)
+        self.assertEqual(near["news_high"], 0)
 
 # --------------------------------------------------------------------------- #
 class TestStageTwoRework(unittest.TestCase):

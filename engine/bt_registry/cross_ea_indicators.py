@@ -32,7 +32,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from ccy_backtest.indicators import atr_wilder, rsi_wilder  # MT4 iATR / iRSI semantics
 
-from .mt4_htm_parser import iso_minutes
+from .mt4_htm_parser import TF_MINUTES, iso_minutes
 from .path_mfe_mae import Series, UNAVAILABLE
 
 MA_SMA, MA_EMA, MA_SMMA, MA_LWMA = 0, 1, 2, 3
@@ -789,8 +789,16 @@ def snapshot(symbol: str, t_min: int, params: IndicatorParams, bars_by_tf: Dict[
                     "brk_tf": tf})
         avail["brk"] = "OK"
     if news_events:
+        # Only call a day "no news" when the news file actually covers that day;
+        # outside the file's date span (e.g. 2024-2025 vs a one-week CSV) leave None.
+        ev_days = [ev_min // 1440 for ev_min, _c, _n, _l in news_events]
+        cov_lo, cov_hi = min(ev_days), max(ev_days)
+        in_cov = cov_lo <= (t_min // 1440) <= cov_hi
         flags = {}
         for level, pre in (("high", "High"), ("nfp", "NFP"), ("speaks", "Speaks"), ("mid", "Middle"), ("low", "Low")):
+            if not in_cov:
+                flags[f"news_{level}"] = None
+                continue
             before = params.news.get(pre + "IndentBefore") or 0
             after = params.news.get(pre + "IndentAfter") or 0
             want = {"high": "HIGH", "mid": "MID", "low": "LOW"}.get(level)
@@ -810,7 +818,7 @@ def snapshot(symbol: str, t_min: int, params: IndicatorParams, bars_by_tf: Dict[
                     flag = -1
             flags[f"news_{level}"] = flag
         out.update(flags)
-        avail["news"] = "OK"
+        avail["news"] = "OK" if in_cov else UNAVAILABLE
     else:
         avail["news"] = UNAVAILABLE
 

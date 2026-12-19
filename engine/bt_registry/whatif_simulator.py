@@ -168,26 +168,41 @@ def basket_sl(trades: Sequence[TradeRow], series, rule: Tuple, pip: float, unit_
     """
     out: List[TradeRow] = []
     stops = 0
+    # Precompute ATR / H-L series once for the whole run (never re-slice per bar: O(N) instead of O(N^2))
+    pre_dist: Optional[Sequence[Optional[float]]] = None
+    if series is not None and len(series):
+        if rule[0] == "pips":
+            pre_dist = [rule[1] * pip] * len(series)
+        elif rule[0] == "atr":
+            atr_s = atr_wilder(series.high, series.low, series.close, 14)
+            pre_dist = [None if v is None else rule[1] * v for v in atr_s]
+        elif rule[0] == "hl_pct":
+            hl_s = nbar_hl(series.high, series.low, rule[1])
+            pre_dist = [None if v is None else v * rule[2] / 100.0 for v in hl_s]
+        else:
+            raise ValueError(f"unknown distance rule {rule!r}")
+    open_mins = {id(t): iso_minutes(t.open_time) for t in trades}
+    close_mins = {id(t): iso_minutes(t.close_time) for t in trades}
     for bid, members in _by_basket(trades).items():
         first = members[0]
         d = _dir(first)
-        o0 = iso_minutes(first.open_time)
-        end_min = max(iso_minutes(t.close_time) for t in members)
+        o0 = open_mins[id(first)]
+        end_min = max(close_mins[id(t)] for t in members)
         stop = None
-        if series is not None and len(series):
+        if series is not None and len(series) and pre_dist is not None:
             legs: List[TradeRow] = []
             j = 0
             for i in range(_first_index(series, o0), len(series)):
                 m_open = series.epochs[i] // 60
                 if m_open > end_min:
                     break
-                while j < len(members) and iso_minutes(members[j].open_time) < m_open + series.period:
+                while j < len(members) and open_mins[id(members[j])] < m_open + series.period:
                     legs.append(members[j])
                     j += 1
-                legs = [t for t in legs if iso_minutes(t.close_time) > m_open]
+                legs = [t for t in legs if close_mins[id(t)] > m_open]
                 if not legs:
                     continue
-                dist = _distance(rule, series, i, pip)
+                dist = pre_dist[i - 1] if i >= 1 else None
                 if dist is None:
                     continue
                 den = sum(_dir(t) * t.lots for t in legs)

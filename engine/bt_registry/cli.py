@@ -27,9 +27,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..martingale import setfile as _setfile
 from . import schema
-from .cross_ea_indicators import closed_index
+from .cross_ea_indicators import CORETF_MAP, TF_MINUTES, closed_index, indicator_params
 from .mt4_htm_parser import (
-    TF_MINUTES,
     TESTPERIOD_CODE_TF,
     Basket,
     TradeRow,
@@ -622,7 +621,11 @@ _BOARD_COLS = ("scope", "filter_id", "n_total", "n_kept", "n_no_snapshot", "n_or
 _TRADE_COLS = ("order_no", "direction", "lots", "open_time", "close_time", "open_price", "close_price", "sl_final",
                "tp_final", "n_modifies", "close_type", "forced_close", "profit_raw", "balance_residual", "net_profit",
                "net_pips", "mfe_pips", "mae_pips", "mfe_money", "mae_money", "basket_seq", "lot_layer", "add_type",
-               "split_tag", "mfe_mae_source", "basket_id")
+               "split_tag", "mfe_mae_source", "basket_id",
+               "stc_k", "stc_d", "adx", "di_diff", "regime", "macd_diff_inc", "atr_points", "hl_avg_points",
+               "vlt_rising", "rsi", "bb_dist_upper_pips", "bb_dist_lower_pips", "bb_pos",
+               "crossma_dir", "tunnel_bull", "tunnel_bear", "nbar_hl_pips",
+               "ccy_base", "ccy_quote", "ccy_diff", "corr", "maxccy_count")
 _BASKET_COLS = ("basket_id", "direction", "basket_algo", "open_time", "close_time", "n_orders", "max_layer",
                 "total_lots", "net_profit", "break_even_price", "basket_mae_money", "basket_mae_pips", "forced_close",
                 "mfe_mae_source")
@@ -799,7 +802,15 @@ def export(args: argparse.Namespace) -> int:
     n_parts = 0
     for r in selected:
         rid = str(r["run_id"])
-        trades = schema.fetch_dicts(conn, "SELECT * FROM bt_trades WHERE run_id=? ORDER BY order_no", (rid,))
+        trades = schema.fetch_dicts(
+            conn,
+            "SELECT t.*, i.stc_k, i.stc_d, i.adx, i.di_diff, i.regime, i.macd_diff_inc, i.atr_points, "
+            "       i.hl_avg_points, i.vlt_rising, i.rsi, i.bb_dist_upper_pips, "
+            "       i.bb_dist_lower_pips, i.bb_pos, i.crossma_dir, i.tunnel_bull, i.tunnel_bear, "
+            "       i.nbar_hl_pips, i.ccy_base, i.ccy_quote, i.ccy_diff, i.corr, i.maxccy_count "
+            "FROM bt_trades t LEFT JOIN bt_trade_indicators i ON i.trade_id = t.trade_id "
+            "WHERE t.run_id=? ORDER BY t.order_no",
+            (rid,))
         baskets = schema.fetch_dicts(
             conn,
             "SELECT * FROM bt_baskets WHERE run_id=? ORDER BY open_time, LENGTH(basket_id), basket_id",
@@ -881,17 +892,43 @@ def _run_params(conn: sqlite3.Connection, run: Dict[str, object]) -> Tuple[Dict[
     return params, str(r.get("ea_family") or run.get("ea_name") or "")
 
 
-def _bars_for(source: HistorySource, symbol: str, chart_tf: str, params: Dict[str, str]) -> Dict[int, Series]:
-    """Series for the chart timeframe plus every timeframe a ``*_TF`` parameter names."""
+_VALID_TF_MIN = frozenset((1, 5, 15, 30, 60, 240, 1440, 10080, 43200))
+
+
+def _bars_for(source: HistorySource, symbol: str, chart_tf: str, params: Dict[str, str],
+              ip=None) -> Dict[int, Series]:
+    """Series for the chart timeframe plus every timeframe the indicators ask for.
+
+    Reads from ``IndicatorParams`` directly (catching ``VltTf`` / ``CorrTf`` /
+    ``AtrTf`` / ``CheckTF`` that the older suffix check missed) and also scans
+    any ``*tf`` parameter and ``coreTF*`` code so nothing is silently skipped.
+    """
     wanted = {TF_MINUTES.get(chart_tf)}
+    if ip is None:
+        ip = indicator_params(params)
+    blocks = [ip.stc, ip.stc_entry, ip.bb, ip.adx, ip.macd, ip.vlt, ip.vegas, ip.vegas.get("enter") or {},
+              ip.rsi, ip.ccy, ip.brk, ip.crossma.get("fast") or {}, ip.crossma.get("slow") or {}]
+    for b in blocks:
+        tf = b.get("tf") if isinstance(b, dict) else None
+        if tf in _VALID_TF_MIN:
+            wanted.add(int(tf))
     for key, raw in params.items():
-        if key.endswith(("_TF", "_Tf", "Tf", "Timeframes")) or key in ("effStcTf",):
+        kl = key.lower()
+        if kl.endswith("tf") or kl.endswith("timeframes"):
             try:
-                v = float(raw)
+                v = int(float(raw))
             except (TypeError, ValueError):
                 continue
-            if v in (1, 5, 15, 30, 60, 240, 1440, 10080):
-                wanted.add(int(v))
+            if v in _VALID_TF_MIN:
+                wanted.add(v)
+        elif kl.startswith("coretf"):
+            try:
+                code = int(float(raw))
+            except (TypeError, ValueError):
+                continue
+            nm = CORETF_MAP.get(code)
+            if nm and nm in TF_MINUTES:
+                wanted.add(TF_MINUTES[nm])
     out: Dict[int, Series] = {}
     for tf in wanted:
         if tf is None:
@@ -1010,7 +1047,7 @@ def indicators(args: argparse.Namespace) -> int:
             continue
         params_text, family = _run_params(conn, r)
         ip = X.indicator_params(params_text, family)
-        bars = _bars_for(source, symbol, tf, params_text)
+        bars = _bars_for(source, symbol, tf, params_text, ip)
         trades = load_trade_rows(conn, rid)
         cross_tf = ip.ccy["tf"] or chart_tf
         book_key = (cross_tf, ip.ccy["period"], ip.ccy["corr_shift"])

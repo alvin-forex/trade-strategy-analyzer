@@ -497,6 +497,7 @@
     box.querySelectorAll('tr[data-basket]').forEach(function (tr) {
       tr.addEventListener('click', function () { selectBasket(tr.getAttribute('data-basket'), false); });
     });
+    if (window.BT_CHART && window.BT_CHART.onRun) window.BT_CHART.onRun(rid, S.basket);
   }
   function selectBasket(bid, fromUrl) {
     S.basket = bid;
@@ -512,7 +513,15 @@
     ['order_no', '單號', 1], ['direction', '方向', 1], ['lots', '手數', 1], ['open_time', '開倉時間', 1], ['close_time', '平倉時間', 1],
     ['open_price', '開倉價', 1], ['close_price', '平倉價', 1], ['basket_seq', '籃內次序', 1], ['add_type', '加倉類型', 1], ['close_type', '平倉類型', 1],
     ['profit_raw', '報告 Profit', 1], ['balance_residual', '捨入殘差', 1], ['net_profit', '淨利', 1], ['net_pips', '淨 pips', 1],
-    ['mae_pips', '最大浮虧 pips', 1], ['mfe_pips', '最大浮盈 pips', 1], ['mfe_mae_source', '路徑', 1], ['split_tag', 'IS／OOS', 1]
+    ['mae_pips', '最大浮虧 pips', 1], ['mfe_pips', '最大浮盈 pips', 1], ['mfe_mae_source', '路徑', 1], ['split_tag', 'IS／OOS', 1],
+    ['stc_k', 'STC %K', 1], ['stc_d', 'STC %D', 1], ['adx', 'ADX', 1], ['di_diff', 'DI差', 1], ['regime', '市況', 1],
+    ['macd_diff_inc', 'MACD動能↑', 1], ['atr_points', 'ATR points', 1], ['hl_avg_points', 'H-L均值 pt', 1],
+    ['vlt_rising', '波幅升', 1], ['rsi', 'RSI', 1],
+    ['bb_dist_upper_pips', '距上軌 pips', 1], ['bb_dist_lower_pips', '距下軌 pips', 1], ['bb_pos', 'BB位置', 1],
+    ['crossma_dir', 'CrossMA', 1], ['tunnel_bull', 'Vegas多頭', 1], ['tunnel_bear', 'Vegas空頭', 1],
+    ['nbar_hl_pips', 'N-bar H-L', 1],
+    ['ccy_base', 'Base強弱', 1], ['ccy_quote', 'Quote強弱', 1], ['ccy_diff', '強弱差', 1],
+    ['corr', '相關係數', 1], ['maxccy_count', '同幣持倉', 1]
   ];
   var rawShown = RAW_PAGE;
   function rawRows() {
@@ -542,6 +551,11 @@
         var v = t[c[0]];
         if (c[0] === 'net_profit' || c[0] === 'profit_raw' || c[0] === 'balance_residual') return '<td class="num">' + num(v) + '</td>';
         if (c[0] === 'lots' || c[0] === 'open_price' || c[0] === 'close_price') return '<td class="num">' + (v === null || v === undefined ? '—' : String(v)) + '</td>';
+        if (c[0] === 'macd_diff_inc') return '<td>' + (v === 1 || v === true ? badge('↑', 'ok') : v === 0 || v === false ? badge('↓', 'bad') : '—') + '</td>';
+        if (c[0] === 'vlt_rising') return '<td>' + (v === 1 || v === true ? badge('升', 'warn') : v === 0 || v === false ? badge('跌', 'info') : '—') + '</td>';
+        if (c[0] === 'tunnel_bull' || c[0] === 'tunnel_bear') return '<td>' + (v === 1 || v === true ? badge('是', 'ok') : v === 0 || v === false ? '—' : '—') + '</td>';
+        if (c[0] === 'regime') return '<td>' + (v ? badge(v, v === 'strong_up' ? 'ok' : v === 'strong_down' ? 'bad' : '') : '—') + '</td>';
+        if (c[0] === 'stc_k' || c[0] === 'stc_d' || c[0] === 'rsi' || c[0] === 'adx' || c[0] === 'di_diff' || c[0] === 'atr_points' || c[0] === 'hl_avg_points' || c[0] === 'bb_dist_upper_pips' || c[0] === 'bb_dist_lower_pips' || c[0] === 'bb_pos' || c[0] === 'nbar_hl_pips' || c[0] === 'ccy_base' || c[0] === 'ccy_quote' || c[0] === 'ccy_diff' || c[0] === 'corr' || c[0] === 'maxccy_count') return '<td class="num">' + (v === null || v === undefined ? '—' : num(v, 1)) + '</td>';
         return '<td>' + esc(v === null || v === undefined ? '' : v) + '</td>';
       }).join('') + '</tr>';
     });

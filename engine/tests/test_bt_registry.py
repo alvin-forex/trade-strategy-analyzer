@@ -880,6 +880,7 @@ class TestExportContractBT3(unittest.TestCase):
         t0 = iso_minutes("2024-01-02T09:00") * 60
         ohlc = [(1.1, 1.1016, 1.0899, 1.1)] * (7 * 1440)
         write_hst(os.path.join(hist, "EURUSD1.hst"), "EURUSD", 1, 5, [(t0 + i * 60, *b) for i, b in enumerate(ohlc)])
+        write_hst(os.path.join(hist, "EURUSD5.hst"), "EURUSD", 5, 5, [(t0 - 1440 * 60 + i * 300, *b) for i, b in enumerate(ohlc[:600])])
         return db, hist
 
     @staticmethod
@@ -920,6 +921,9 @@ class TestExportContractBT3(unittest.TestCase):
         variants = {row[vi] for row in whatif["rows"]}
         self.assertTrue({"base", "basket_sl", "account_sl", "cop", "col"} <= variants)
         self.assertIn("bars_cover", whatif["cols"])
+        detail = self._load(out, f"runs/{rid}.json")
+        self.assertTrue({"stc_k", "adx", "atr_points", "ccy_diff"} <= set(detail["trades"]["cols"]))
+        self.assertGreater(sum(1 for row in detail["trades"]["rows"] if row[detail["trades"]["cols"].index("stc_k")] is not None), 0)
         board = self._load(out, "board/b1.json")
         self.assertIn("pf_base", board["cols"])
         self.assertIn("n_orders_dropped", board["cols"])
