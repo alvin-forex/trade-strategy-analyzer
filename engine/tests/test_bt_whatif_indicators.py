@@ -30,7 +30,7 @@ from engine.bt_registry import whatif_simulator as W
 from engine.martingale.setfile import parse_set_text
 from engine.bt_registry import cli, schema
 from engine.bt_registry.mt4_htm_parser import Basket, TradeRow, bt_pip_size, iso_minutes
-from engine.bt_registry.path_mfe_mae import Series
+from engine.bt_registry.path_mfe_mae import Series, UNAVAILABLE
 
 DAY = 1440
 T0 = 46 * 365 * DAY          # a wall-clock minute well inside 2016, arbitrary
@@ -394,10 +394,12 @@ class TestChartSlicer(unittest.TestCase):
                 chunk = json.load(fh)
             self.assertEqual(chunk["source_tf"], 5)
         self.assertGreater(written, 0)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        # manifest.json maps every sliced basket to its chunk so the browser never blind-probes 404s
+        chunk_files = [f for f in os.listdir(d) if f.startswith("baskets_") and f.endswith(".json")]
+        with open(os.path.join(d, "manifest.json"), encoding="utf-8") as fh:
+            mdoc = json.load(fh)
+        self.assertEqual(mdoc["chunks"], len(chunk_files))
+        self.assertEqual(mdoc["baskets"], {"r:1": len(chunk_files)})     # all 40 copies share id "r:1"
 
     def test_bars_for_loads_vlt_corr_atr_check_and_core_tfs(self):
         # 2026-12-20 regression: VltTf / CorrTf / AtrTf (lowercase 'f') and CheckTF (no underscore)

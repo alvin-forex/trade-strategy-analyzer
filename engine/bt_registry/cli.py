@@ -611,9 +611,10 @@ _RUN_COLS = ("run_id", "batch_id", "set_sha256", "ea_name", "symbol", "tf", "fro
              "verdict", "retire_reason_tag", "unit_val_source", "mfe_mae_source", "path_precision", "path_mix", "alignment_ratio",
              "dd_unrecovered", "modelling_quality")
 #: WP-BT3: the defence variants and the filter leaderboard, in the shape the front end reads them
-_WHATIF_COLS = ("variant", "rule", "net", "pf", "expectancy", "max_dd_pct", "n_trades", "n_stops", "n_skipped", "n_triggered",
-                "n_wins", "trigger_rate", "win_rate", "overlay_net", "base_net", "base_max_dd_pct", "restart_mode", "restart_name",
-                "n_hedges", "exit", "worst_floating", "bars_cover", "path_precision")
+_WHATIF_COLS = ("variant", "rule", "net", "pf", "expectancy", "max_dd_pct", "n_trades", "n_total", "n_stops", "n_skipped",
+                "n_triggered", "n_wins", "trigger_rate", "win_rate", "overlay_net", "base_net", "base_max_dd_pct",
+                "pct", "pre_order_count", "pre_order_lot", "wait_pips", "tp_pips", "sl_pips", "max_seq", "sl_cap_pips",
+                "n_copies", "restart_mode", "restart_name", "n_hedges", "exit", "worst_floating", "bars_cover", "path_precision")
 _BOARD_COLS = ("scope", "filter_id", "n_total", "n_kept", "n_no_snapshot", "n_orders_dropped", "poison_total", "poison_kept",
                "poison_intercept_pct", "good_total", "good_kept", "good_keep_pct", "pf_base", "pf_after", "net_base", "net_after",
                "max_dd_after_pct", "max_dd_worst_pct", "is_n", "is_pf", "is_total", "oos_n", "oos_pf", "consistency",
@@ -682,6 +683,8 @@ def _flat_whatif(rows: Sequence[Dict[str, object]]) -> List[Dict[str, object]]:
     for r in rows:
         d = {**json.loads(r["params_json"] or "{}"), **json.loads(r["metrics_json"] or "{}")}
         d["rule"] = json.loads(r["rule"]) if r.get("rule") else []
+        if d.get("n_trades") is None and d.get("n_total") is not None:
+            d["n_trades"] = d["n_total"]
         out.append(d)
     return out
 
@@ -774,6 +777,14 @@ def export(args: argparse.Namespace) -> int:
         put(name, _compact(_BOARD_COLS, rows))
         board_files.append({"group_key": gk, "file": name, "n_rows": len(rows)})
 
+    # ---- chart_runs: discover which runs have a slices manifest.json (zero blind 404 probes) ----
+    charts_dir = getattr(args, "charts_dir", os.path.join("docs", "data", "bt_charts"))
+    chart_runs: List[str] = []
+    if charts_dir and os.path.isdir(charts_dir):
+        for entry in sorted(os.listdir(charts_dir)):
+            if os.path.isfile(os.path.join(charts_dir, entry, "manifest.json")):
+                chart_runs.append(entry)
+
     # ---- index ----
     index = {
         "meta": {
@@ -793,6 +804,7 @@ def export(args: argparse.Namespace) -> int:
         "batches": batch_rows,
         "whatif_runs": whatif_files,
         "board_files": board_files,
+        "chart_runs": chart_runs,
     }
     put("index.json", index)
 
@@ -1184,8 +1196,14 @@ def slices(args: argparse.Namespace) -> int:
             continue
         params_text, family = _run_params(conn, r)
         ip = X.indicator_params(params_text, family)
+        run_out = os.path.join(args.out, rid)
+        if os.path.isdir(run_out):
+            for old_f in os.listdir(run_out):
+                if old_f.startswith("baskets_") and old_f.endswith(".json"):
+                    os.remove(os.path.join(run_out, old_f))
         manifest, written = C.slice_run(r, load_trade_rows(conn, rid), load_baskets(conn, rid), series, ip,
-                                        os.path.join(args.out, rid), pre=args.pre, post=args.post)
+                                        run_out, pre=args.pre, post=args.post,
+                                        max_baskets=getattr(args, "max_baskets", 0))
         total += written
         for m in manifest:
             m["chunk"] = m.get("chunk")
@@ -1253,6 +1271,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=os.path.join("docs", "data", "bt_charts"))
     p.add_argument("--pre", type=int, default=60)
     p.add_argument("--post", type=int, default=20)
+    p.add_argument("--max-baskets", type=int, default=0, help="0=all baskets; >0 picks representative poison/best/deep baskets")
     p.set_defaults(fn=slices)
 
     p = sub.add_parser("board", help="WP-BT2: filter effect leaderboard")
@@ -1270,6 +1289,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--runs", nargs="*", default=[])
     p.add_argument("--no-runs", action="store_true", help="index + batches + sets only")
     p.add_argument("--max-total-mb", type=float, default=25.0, help="0 disables the size guard")
+    p.add_argument("--charts-dir", default=os.path.join("docs", "data", "bt_charts"))
     p.set_defaults(fn=export)
     return ap
 

@@ -129,7 +129,6 @@
     }).catch(function (e) {
       setStatus('run-status', '載入回測摘要失敗：' + e.message + '（請確認 docs/data/bt_registry/ 已匯出）', true);
     });
-    loadBoard(boardScope);
   }
 
   function fillFilters() {
@@ -177,7 +176,7 @@
   }
 
   // ---------- 第 1 層：篩選＋KPI＋回測清單 ----------
-  function filtered() {
+  function matched(onlyWithTrades) {
     return D.runs.filter(function (r) {
       if (S.family && r.ea_name !== S.family) return false;
       if (S.symbol && r.symbol !== S.symbol) return false;
@@ -185,8 +184,13 @@
       if (S.batch && r.batch_id !== S.batch) return false;
       if (S.verdict === 'TOP3') { if (!Number(r.top3_flag)) return false; }
       else if (S.verdict && String(r.verdict || '').indexOf(S.verdict) !== 0) return false;
-      return Number(r.n_trades) > 0 || S.verdict === 'RETIRED';
+      return !onlyWithTrades || Number(r.n_trades) > 0 || S.verdict === 'RETIRED';
     });
+  }
+  function filtered() { return matched(true); }
+  function usd(v) {
+    if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
+    return Math.abs(Number(v)) >= 1000 ? num(v, 0) : num(v, 2);
   }
   function sum(rows, k) { return rows.reduce(function (a, r) { var v = Number(r[k]); return a + (isNaN(v) ? 0 : v); }, 0); }
   function median(rows, k) {
@@ -201,6 +205,7 @@
       (extra || '') + '</div>';
   }
   function renderKpis(rows) {
+    var allMatch = matched(false);
     var n = rows.length, trades = sum(rows, 'n_trades');
     var ddMax = Math.max.apply(null, [0].concat(rows.map(function (r) { return Number(r.max_dd_pct) || 0; })));
     var over = rows.filter(function (r) { return Number(r.max_dd_pct) > REDLINE; }).length;
@@ -211,7 +216,7 @@
     var flag = rows.filter(function (r) { return Number(r.top3_flag) === 1; }).length;
     var pfLow = rows.filter(function (r) { return Number(r.profit_factor) < 1; }).length;
     var html = '';
-    html += kpi('淨利（USD）', [['原始', num(sum(rows, 'net_profit'))], ['剔除 Top 3', num(sum(rows, 'net_ex_top3'))], ['剔除最佳月份', num(sum(rows, 'net_ex_best_month'))]]);
+    html += kpi('淨利（USD）', [['原始', usd(sum(rows, 'net_profit'))], ['剔除 Top 3', usd(sum(rows, 'net_ex_top3'))], ['剔除最佳月份', usd(sum(rows, 'net_ex_best_month'))]]);
     html += kpi('Profit Factor（中位數）', [['原始', num(median(rows, 'profit_factor'))], ['剔除 Top 3', num(median(rows, 'pf_ex_top3'))], ['剔除最佳月份', num(median(rows, 'pf_ex_best_month'))]],
       '<div style="margin-top:6px">' + badge(pfLow + ' 個 PF<1', pfLow ? 'bad' : 'ok') + (flag ? ' ' + badge(flag + ' 個靠極端行情', 'warn') : '') + '</div>');
     html += kpi('Expectancy（USD／筆）', [['原始', num(trades ? sum(rows, 'net_profit') / trades : NaN)], ['剔除 Top 3', num(median(rows, 'expectancy_ex_top3'))], ['—', '']]);
@@ -221,7 +226,10 @@
     html += kpi('勝率（按筆數加權）', [['原始', num(trades ? wsum / trades : NaN) + '%']]);
     html += kpi('交易／籃子', [['交易', int(trades)], ['籃子', int(sum(rows, 'n_baskets'))], ['回測', int(n)]]);
     html += kpi('最長水下（日）', [['組內最長', num(under, 1)], ['未修復', int(unrec)]], '', unrec > 0);
-    html += kpi('回測分佈', [['有交易', int(rows.filter(function (r) { return Number(r.n_trades) > 0; }).length)], ['零交易', int(rows.filter(function (r) { return Number(r.n_trades) === 0; }).length)], ['批次', int(Object.keys(rows.reduce(function (a, r) { a[r.batch_id] = 1; return a; }, {})).length)]]);
+    var withTr = allMatch.filter(function (r) { return Number(r.n_trades) > 0; }).length;
+    var zeroTr = allMatch.filter(function (r) { return Number(r.n_trades) === 0; }).length;
+    var batches = Object.keys(allMatch.reduce(function (a, r) { a[r.batch_id] = 1; return a; }, {})).length;
+    html += kpi('回測分佈', [['有交易', int(withTr)], ['零交易', int(zeroTr)], ['批次', int(batches)]]);
     $('kpis').innerHTML = html;
   }
 
@@ -252,6 +260,7 @@
         if (c[0] === 'run_id') return '<td class="sticky wrap">' + esc(v) + '</td>';
         if (c[0] === 'verdict') return '<td>' + verdictBadge(v) + '</td>';
         if (c[0] === 'top3_flag') return '<td>' + (Number(v) ? badge('⚠️', 'warn') : '') + '</td>';
+        if (c[0] === 'n_trades') return '<td class="num">' + int(v) + '</td>';
         if (c[0] === 'max_dd_pct') return '<td class="num">' + num(v) + '%' + (Number(v) > REDLINE ? ' ' + badge('超線', 'bad') : '') + '</td>';
         if (c[2] === 'num') return '<td class="num">' + num(v) + '</td>';
         return '<td>' + esc(v === null || v === undefined ? '' : v) + '</td>';
@@ -418,7 +427,8 @@
     var t = [];
     if (r.n_stops) t.push('止損 ' + r.n_stops + ' 次');
     if (r.n_skipped) t.push('跳過 ' + r.n_skipped + ' 張單');
-    if (r.variant === 'cop') t.push('觸發率 ' + num(100 * r.trigger_rate, 1) + '%、勝率 ' + num(100 * r.win_rate, 1) + '%（分母＝全部 ' + int(r.n_trades) + ' 張）');
+    var tot = (r.n_trades !== null && r.n_trades !== undefined) ? r.n_trades : r.n_total;
+    if (r.variant === 'cop') t.push('觸發率 ' + num(100 * r.trigger_rate, 1) + '%、勝率 ' + num(100 * r.win_rate, 1) + '%（分母＝全部 ' + int(tot) + ' 張）');
     if (r.variant === 'col') t.push('複製 ' + int(r.n_copies) + ' 張、額外淨利 ' + num(r.overlay_net) + '；原本淨利 ' + num(r.base_net));
     if (r.variant === 'hedge') t.push('對沖 ' + int(r.n_hedges) + ' 層、出場 ' + esc(r.exit || '—'));
     return t.join('；');
@@ -459,6 +469,7 @@
     loadBoard(boardScope);
   }
   function loadBoard(scope) {
+    if (!D.index) return;
     var box = $('board-body'), f = (D.index.board_files || []).filter(function (x) { return x.group_key === boardGroup; })[0];
     if (!f) { setStatus('board-body', '未有排行榜數據。'); return; }
     setStatus('board-body', '正在載入排行榜…');
@@ -488,7 +499,7 @@
     var d = D.runDetail[rid], box = $('chart-body');
     if (!d) { setStatus('chart-body', '這個回測冇常駐明細。'); return; }
     box.className = '';
-    var html = '<div class="tw wide"><table class="t"><thead><tr><th>籃</th><th>方向</th><th class="num">層數</th><th class="num">張</th><th>開倉</th><th>平倉</th><th class="num">淨利</th><th class="num">最大浮虧</th><th>路徑</th></tr></thead><tbody>';
+    var html = '<div class="tw wide chart-basket-list"><table class="t"><thead><tr><th>籃</th><th>方向</th><th class="num">層數</th><th class="num">張</th><th>開倉</th><th>平倉</th><th class="num">淨利</th><th class="num">最大浮虧</th><th>路徑</th></tr></thead><tbody>';
     d.baskets.forEach(function (b) {
       html += '<tr class="click' + (b.basket_id === S.basket ? ' sel' : '') + '" data-basket="' + esc(b.basket_id) + '"><td>' + esc(basketLabel(b)) + '</td><td>' + esc(b.direction) + '</td><td class="num">' + int(b.max_layer) + '</td><td class="num">' + int(b.n_orders) + '</td><td>' + esc(b.open_time) + '</td><td>' + esc(b.close_time) + '</td><td class="num">' + num(b.net_profit) + '</td><td class="num">' + num(b.basket_mae_money) + '</td><td>' + esc(b.mfe_mae_source || '') + '</td></tr>';
     });
@@ -624,6 +635,9 @@
   }
   window.addEventListener('tsa-theme-change', fireTheme);
   window.BT_ON_THEME_CHANGE = onThemeChange;     // WP-BT4 Canvas 重繪掛鈎
+  window.BT_GET_INDEX = function () { return D.index; };
+  window.BT_GET_RUN = function (rid) { return D.runsById[rid] || null; };
+  window.BT_SELECT_BASKET = selectBasket;
   window.BT_STATE = S;
 
   // ---------- 啟動 ----------

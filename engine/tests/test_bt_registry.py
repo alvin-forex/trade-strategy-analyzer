@@ -921,6 +921,17 @@ class TestExportContractBT3(unittest.TestCase):
         variants = {row[vi] for row in whatif["rows"]}
         self.assertTrue({"base", "basket_sl", "account_sl", "cop", "col"} <= variants)
         self.assertIn("bars_cover", whatif["cols"])
+        # AGY 2026-12-20 rework #6: no undefined rule params or empty CoP denominator in whatif/*.json
+        for col in ("pct", "pre_order_count", "pre_order_lot", "wait_pips", "tp_pips", "sl_pips", "max_seq",
+                    "sl_cap_pips", "n_copies", "n_total"):
+            self.assertIn(col, whatif["cols"], col)
+        for row in whatif["rows"]:
+            if row[vi] == "cop":
+                self.assertIsNotNone(row[whatif["cols"].index("n_trades")])
+                self.assertIsNotNone(row[whatif["cols"].index("wait_pips")])
+            if row[vi] == "account_sl":
+                self.assertIsNotNone(row[whatif["cols"].index("pct")])
+        self.assertEqual(index["chart_runs"], [])
         detail = self._load(out, f"runs/{rid}.json")
         self.assertTrue({"stc_k", "adx", "atr_points", "ccy_diff"} <= set(detail["trades"]["cols"]))
         self.assertGreater(sum(1 for row in detail["trades"]["rows"] if row[detail["trades"]["cols"].index("stc_k")] is not None), 0)

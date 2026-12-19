@@ -114,18 +114,47 @@ def _dir(t: TradeRow) -> int:
     return 1 if t.direction == "buy" else -1
 
 
+def _pick_representative(baskets: Sequence[Basket], by_id: Dict[str, List[TradeRow]], series: Series,
+                         limit: int) -> List[Basket]:
+    """Select up to ``limit`` baskets inside ``series``' bar span (worst MAE, best net, deepest layer)."""
+    avail = [b for b in baskets if b.basket_id in by_id
+             and series.index_at(iso_minutes(min(t.open_time for t in by_id[b.basket_id])) * 60) is not None]
+    if limit <= 0 or len(avail) <= limit:
+        return avail
+    picked: List[Basket] = []
+    seen = set()
+    per = max(1, (limit + 2) // 3)
+    groups = (
+        sorted(avail, key=lambda b: (-(b.basket_mae_money or 0.0), b.basket_id))[:per],
+        sorted(avail, key=lambda b: (-b.net_profit, b.basket_id))[:per],
+        sorted(avail, key=lambda b: (-b.n_orders, b.basket_id))[:per],
+        sorted(avail, key=lambda b: b.open_time),
+    )
+    for grp in groups:
+        for b in grp:
+            if b.basket_id not in seen:
+                seen.add(b.basket_id)
+                picked.append(b)
+                if len(picked) >= limit:
+                    return picked
+    return picked
+
+
 def slice_run(run: Dict[str, object], trades: Sequence[TradeRow], baskets: Sequence[Basket], series: Series,
               params: IndicatorParams, out_dir: str, *, pre: int = PRE_BARS, post: int = POST_BARS,
-              max_bytes: int = MAX_SLICE_BYTES) -> Tuple[List[Dict[str, object]], int]:
-    """Write ``baskets_{n}.json`` chunks for one run; return ``(manifest rows, bytes written)``.
+              max_bytes: int = MAX_SLICE_BYTES, max_baskets: int = 0) -> Tuple[List[Dict[str, object]], int]:
+    """Write ``baskets_{n}.json`` chunks plus ``manifest.json``; return ``(manifest rows, bytes written)``.
 
-    A slice that is too big on its own has its ``post`` window trimmed first;
-    if it still does not fit it is skipped and reported in the manifest.
+    A slice that is too big on its own has its ``post`` and ``pre`` windows
+    trimmed down to ten bars; if it still does not fit it is skipped and
+    reported in the manifest. ``manifest.json`` maps every sliced ``basket_id``
+    to its chunk number so the browser never probes missing chunks (zero 404s).
     """
     os.makedirs(out_dir, exist_ok=True)
     by_id: Dict[str, List[TradeRow]] = {}
     for t in sorted(trades, key=lambda x: (x.open_time, x.order_no)):
         by_id.setdefault(t.basket_id or f"solo:{t.order_no}", []).append(t)
+    chosen = _pick_representative(baskets, by_id, series, max_baskets) if max_baskets else baskets
     # the chunk budget starts from the real UTF-8 size of the empty envelope, so a
     # chunk that is nearly full still lands under the gate once the wrapper is added
     run_head = {k: run.get(k) for k in ("run_id", "symbol", "tf", "ea_name", "set_sha256", "verdict")}
@@ -135,7 +164,7 @@ def slice_run(run: Dict[str, object], trades: Sequence[TradeRow], baskets: Seque
     chunks: List[List[Dict[str, object]]] = [[]]
     sizes = [env_bytes]
     manifest: List[Dict[str, object]] = []
-    for b in sorted(baskets, key=lambda x: (x.open_time, len(x.basket_id), x.basket_id)):
+    for b in sorted(chosen, key=lambda x: (x.open_time, len(x.basket_id), x.basket_id)):
         sl = slice_basket(b, by_id.get(b.basket_id, []), series, params, pre=pre, post=post)
         if "error" in sl:
             manifest.append({"run_id": run["run_id"], "basket_id": b.basket_id, "chunk": None, "status": sl["error"]})
@@ -161,12 +190,26 @@ def slice_run(run: Dict[str, object], trades: Sequence[TradeRow], baskets: Seque
         manifest.append({"run_id": run["run_id"], "basket_id": b.basket_id, "chunk": len(chunks), "offset": len(chunks[-1]) - 1,
                          "n_bars": sl.get("n_bars"), "bytes": len(raw), "source_tf": series.period, "status": "ok"})
     total = 0
+    written_chunks = 0
+    basket_chunk: Dict[str, int] = {}
     for n, items in enumerate(chunks, 1):
         if not items:
             continue
+        written_chunks = n
         data = json.dumps({**envelope, "baskets": items}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         assert len(data) <= max_bytes, f"chunk {n} is {len(data)} bytes, gate is {max_bytes}"   # never ship over the gate
         with open(os.path.join(out_dir, f"baskets_{n}.json"), "wb") as fh:
             fh.write(data)
         total += len(data)
+        for sl in items:
+            if sl.get("basket_id"):
+                basket_chunk[str(sl["basket_id"])] = n
+    manifest_doc = {
+        "run_id": run["run_id"], "source_tf": series.period, "chunks": written_chunks,
+        "n_baskets": len(basket_chunk), "baskets": basket_chunk,
+    }
+    mdata = json.dumps(manifest_doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    with open(os.path.join(out_dir, "manifest.json"), "wb") as fh:
+        fh.write(mdata)
+    total += len(mdata)
     return manifest, total
