@@ -501,6 +501,7 @@
   function selectBasket(bid, fromUrl) {
     S.basket = bid;
     if (!fromUrl) writeState();
+    if (window.BT_CHART && S.run) window.BT_CHART.show(S.run, bid);
     var box = $('chart-body');
     box.querySelectorAll('tr[data-basket]').forEach(function (tr) { tr.classList.toggle('sel', tr.getAttribute('data-basket') === bid); });
     var n = $('basket-pick');
