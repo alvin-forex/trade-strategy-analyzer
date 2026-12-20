@@ -30,7 +30,7 @@ from engine.bt_registry import whatif_simulator as W
 from engine.martingale.setfile import parse_set_text
 from engine.bt_registry import cli, schema
 from engine.bt_registry.mt4_htm_parser import Basket, TradeRow, bt_pip_size, iso_minutes
-from engine.bt_registry.path_mfe_mae import Series
+from engine.bt_registry.path_mfe_mae import Series, UNAVAILABLE
 
 DAY = 1440
 T0 = 46 * 365 * DAY          # a wall-clock minute well inside 2016, arbitrary
@@ -394,11 +394,29 @@ class TestChartSlicer(unittest.TestCase):
                 chunk = json.load(fh)
             self.assertEqual(chunk["source_tf"], 5)
         self.assertGreater(written, 0)
+        # manifest.json maps every sliced basket to its chunk so the browser never blind-probes 404s
+        chunk_files = [f for f in os.listdir(d) if f.startswith("baskets_") and f.endswith(".json")]
+        with open(os.path.join(d, "manifest.json"), encoding="utf-8") as fh:
+            mdoc = json.load(fh)
+        self.assertEqual(mdoc["chunks"], len(chunk_files))
+        self.assertEqual(mdoc["baskets"], {"r:1": len(chunk_files)})     # all 40 copies share id "r:1"
 
+    def test_bars_for_loads_vlt_corr_atr_check_and_core_tfs(self):
+        # 2026-12-20 regression: VltTf / CorrTf / AtrTf (lowercase 'f') and CheckTF (no underscore)
+        # were missed by the old suffix check, leaving D1 ATR/Volatility empty even with D1 bars on disk
+        from engine.bt_registry import cli
+        src = _Fake({60: flat(3), 240: flat(3), 1440: flat(3), 30: flat(3)})
+        bars = cli._bars_for(src, "AUDJPY", "H1", {"VltTf": "1440", "CorrTf": "240", "AtrTf": "1440", "CheckTF": "30", "coreTF1": "3"})
+        self.assertEqual(sorted(bars.keys()), [30, 60, 240, 1440])
 
-if __name__ == "__main__":
-    unittest.main()
-
+    def test_news_flags_are_none_outside_the_news_files_date_span(self):
+        # a one-week news CSV must not label every day in 2024-2025 as "no news" (0)
+        ev = [(iso_minutes("2026-12-14T21:30"), "CAD", "CPI m/m", "HIGH")]
+        far = X.snapshot("AUDCAD", iso_minutes("2025-06-01T10:00"), X.indicator_params({}), {5: series(5, T0, ramp(40))}, chart_tf=5, pip=0.0001, point=0.00001, news_events=ev)
+        self.assertIsNone(far["news_high"])
+        self.assertEqual(far["avail_json"]["news"], UNAVAILABLE)
+        near = X.snapshot("AUDCAD", iso_minutes("2026-12-14T21:00"), X.indicator_params({}), {5: series(5, T0, ramp(40))}, chart_tf=5, pip=0.0001, point=0.00001, news_events=ev)
+        self.assertEqual(near["news_high"], 0)
 
 # --------------------------------------------------------------------------- #
 class TestStageTwoRework(unittest.TestCase):

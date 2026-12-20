@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BT 研發檔案庫：回測血統、.set 對照、防禦模擬、濾網排行榜 — TSA</title>
+<meta name="description" content="TSA BT 研發檔案庫：由策略初心、.set 參數血統、回測結果到裁決，並排原始與剔除極端值後嘅數字、防禦模擬對照同跨 EA 濾網排行榜。">
+<link rel="stylesheet" href="../sidebar.css">
+<link rel="stylesheet" href="../tsa_tokens.css">
+<link rel="stylesheet" href="bt_style.css?v=3">
+</head>
+<body>
+<a class="skip-link" href="#sec-main">跳到主要內容</a>
+<div class="page">
+
+  <header class="hero">
+    <p class="eyebrow">TSA · BT Registry</p>
+    <h1>BT 研發檔案庫<span class="h1-tail">回測血統、.set 參數對照、防禦模擬、跨 EA 濾網排行榜</span></h1>
+    <p class="lede">呢一頁把每一次 MT4 回測由「當初點解咁設計」到「最後裁決」串返起身：邊份 .set、改咗邊個參數、跑出乜嘢結果、仲有沒有空間用止損或者濾網改善。所有數字由回測報告原文解析而嚟，同報告表頭逐份對帳；頁面唔會嵌入任何交易明細，全部數據係你點選嗰陣先由靜態 JSON 載入。</p>
+    <p class="meta">
+      <span>數據截至 <b id="m-asof">載入中</b></span>
+      <span>回測 <b id="m-runs">–</b></span>
+      <span>.set 版本 <b id="m-sets">–</b></span>
+      <span>批次 <b id="m-batches">–</b></span>
+      <button id="copy-link" class="btn" type="button" title="複製目前視圖嘅直達網址（含回測、籃子同篩選）">🔗 複製視圖連結</button>
+    </p>
+  </header>
+
+  <section class="layer" id="sec-main" aria-label="總覽與篩選">
+    <div class="filters" id="filters" aria-label="快速篩選">
+      <label>家族 <select id="f-family"><option value="">全部</option></select></label>
+      <label>品種 <select id="f-symbol"><option value="">全部</option></select></label>
+      <label>週期 <select id="f-tf"><option value="">全部</option></select></label>
+      <label>批次 <select id="f-batch"><option value="">全部</option></select></label>
+      <div class="pills" id="f-verdict" role="group" aria-label="裁決狀態">
+        <button class="pill active" data-verdict="" type="button">全部</button>
+        <button class="pill" data-verdict="WATCHLIST" type="button">★ 觀察名單</button>
+        <button class="pill" data-verdict="ITERATE" type="button">🔄 待改</button>
+        <button class="pill" data-verdict="RETIRED" type="button">🛑 淘汰</button>
+        <button class="pill" data-verdict="TOP3" type="button">⚠️ 靠極端行情</button>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis" aria-live="polite"></div>
+    <p class="note">點讀呢八張卡：每張「原始」係回測報告原本嘅數；「剔除 Top 3」係抽走三筆最賺錢嘅交易之後；「剔除最佳月份」係抽走最賺錢嗰個月之後。三個數差得越遠，即係結果越依賴少數幸運交易。最大回撤一卡有 20% 紅線進度條，超線會成卡轉紅；「最長水下」指股權跌穿之前高位之後最耐要幾多日先返到，未返到會標「未修復」。</p>
+
+    <h3>回測清單（點任何一行載入詳細）</h3>
+    <div class="tw wide"><table class="t" id="run-table"><thead></thead><tbody></tbody></table></div>
+    <div id="run-status" class="status" role="status">正在載入回測摘要…</div>
+  </section>
+
+  <nav class="secnav" aria-label="章節">
+    <a href="#sec-lineage" data-sec="sec-lineage">🧬 初心與血統</a>
+    <a href="#sec-defense" data-sec="sec-defense">🛡️ 防禦模擬</a>
+    <a href="#sec-indicators" data-sec="sec-indicators">🔬 濾網排行榜</a>
+    <a href="#sec-chart" data-sec="sec-chart">📈 圖表覆盤</a>
+    <a href="#sec-raw" data-sec="sec-raw">🗃️ 原始明細</a>
+  </nav>
+
+  <section class="section" id="sec-lineage" aria-labelledby="h-lineage">
+    <h2 id="h-lineage">🧬 第 2 層：策略初心與 .set 血統</h2>
+    <p class="note">先揀上面其中一個回測。呢度會顯示該策略嘅初心卡（設計目的、目標市況、可接受回撤）、呢份 .set 喺血統樹嘅位置，同埋佢同上一版差咗邊啲參數——參數分做入口、網格手數、出場風控、時段過濾四組，只有改動嘅鍵會高亮。你可以直接下載原版 .set 重跑，或者複製標準化嘅參數文字。</p>
+    <div id="lineage-body" class="status">未揀回測。</div>
+  </section>
+
+  <section class="section" id="sec-defense" aria-labelledby="h-defense">
+    <h2 id="h-defense">🛡️ 第 3 層：防禦模擬對照</h2>
+    <p class="note">同一個回測，分別套用唔同防守規則再重演一次：籃子止損（固定點數、波幅倍數、或者近期 K 線平均高低百分比）、帳戶級止損配四種重啟方式、蓄力手數、Flash Pro 對沖、跟勝（CoP）同跟虧（CoL）。跟勝嘅觸發率同勝率以該層全部交易做分母，唔會只計觸發嗰幾筆。每行都標明當時用咗幾完整嘅 K 線（bars_cover）同行過幾粗嘅價格路徑（path_precision）；K 線覆蓋唔完整嘅結果只供參考。</p>
+    <div id="defense-body" class="status">未揀回測。</div>
+  </section>
+
+  <section class="section" id="sec-indicators" aria-labelledby="h-indicators">
+    <h2 id="h-indicators">🔬 第 3 層：跨 EA 濾網排行榜</h2>
+    <p class="note">排行榜回答一個問題：如果開單嗰刻加一個指標條件，會攔到幾多毒籃、又會誤殺幾多好籃。濾網分三個範圍：首單（L1）、加倉（L2）同冷卻重開（COOLDOWN）。毒籃指該組最差兩成嘅籃，好籃指有賺嘅籃；好單保留率有 60% 硬門檻。樣本內（2024–2025）同樣本外（2026）任何一邊少過 30 個籃，一致性會以灰階顯示，即係未夠數下結論。L2 濾網抽走加倉之後嘅籃淨利係離線近似，因為抽走一張加倉會改變成個籃嘅打和價，只有真正重跑回測先至準確。</p>
+    <div class="tabs" id="board-tabs" role="tablist" aria-label="濾網範圍">
+      <button class="pill active" data-scope="L1" type="button" role="tab">首單 L1</button>
+      <button class="pill" data-scope="L2" type="button" role="tab">加倉 L2</button>
+      <button class="pill" data-scope="COOLDOWN" type="button" role="tab">冷卻 COOLDOWN</button>
+      <label style="margin-left:auto">組別 <select id="board-group" aria-label="排行榜組別"></select></label>
+    </div>
+    <div id="board-body" class="status">正在載入排行榜…</div>
+  </section>
+
+  <section class="section" id="sec-chart" aria-labelledby="h-chart">
+    <h2 id="h-chart">📈 第 4 層：圖表覆盤視圖</h2>
+    <p class="note">揀一個回測之後，下面會列出該回測所有籃子（方向、層數、淨利、最大浮虧）。點一個籃，網址會記住回測同籃子編號；K 線覆盤器本身由 WP-BT4 接入呢個位置，接入後會直接用同一組網址參數開圖，無需改呢頁。</p>
+    <div id="chart-body" class="status">未揀回測。</div>
+  </section>
+
+  <section class="section" id="sec-raw" aria-labelledby="h-raw">
+    <h2 id="h-raw">🗃️ 原始籃子與逐筆交易明細</h2>
+    <p class="note">逐筆交易嘅原始記錄：開平倉時間同價格、手數、層數、加倉類型、報告 Profit 欄原值、淨利（以結餘差額計，已含隔夜息同手續費）、浮盈浮虧，<b>加埋開倉一刻嘅指標快照</b>（STC、ADX、MACD 動能、RSI、保力加距離、ATR、市況判斷）。可以用關鍵字過濾、點欄位標題排序，並且匯出成 CSV。指標值係「—」代表嗰一刻冇足夠歷史 K 線計唔到，唔係零。</p>
+    <div class="raw-tools">
+      <input id="raw-filter" type="search" placeholder="關鍵字過濾（方向、類型、時間…）" aria-label="關鍵字過濾">
+      <button id="raw-csv" class="btn" type="button">⬇ 匯出 CSV</button>
+      <span class="note" id="raw-count"></span>
+    </div>
+    <div id="raw-body" class="status">未揀回測。</div>
+  </section>
+
+  <footer class="foot">
+    <strong>資料來源與限制</strong>
+    <ul>
+      <li>數據來源：MT4 Strategy Tester 報告同任務描述檔，逐份解析；交易筆數同淨利與報告表頭逐份對帳後先入庫。</li>
+      <li>常駐公開層只有全部回測嘅摘要、.set 原文，以及觀察名單回測嘅逐筆明細；其餘批次嘅明細按需要先匯出。</li>
+      <li>浮盈浮虧、防禦模擬同指標快照全部以已收線嘅 K 線計算；本機 K 線覆蓋唔完整嘅回測會如實標示，唔會補數。</li>
+      <li>Pip 換算跟 EA 官方規則：外匯 1 pip＝小數倒數第二位；黃金一律 0.01；其他品種用報價最後一位小數。</li>
+    </ul>
+  </footer>
+</div>
+
+<script src="../sidebar.js"></script>
+<script src="../js/vendor/lightweight-charts.standalone.production.js"></script>
+<script src="bt_app.js?v=3"></script>
+<script src="chart_inspector.js?v=3"></script>
+</body>
+</html>
