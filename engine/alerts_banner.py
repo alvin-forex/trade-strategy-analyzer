@@ -45,16 +45,32 @@ parse，而且冇 schema 可驗。同 `docs/home/health.json` 一樣係既有先
 
 ⚠️ 本模組**唔寫檔**。寫檔由 CLI `--write` 做（見 `main()`），
 令測試可以完全唔碰檔案系統。
+
+## #153 方案 B（老闆 12-16 08:54 批；12-22 00:10 催辦）——橫幅收入 sidebar
+
+12-16 live 量度：舊款 body 頂橫幅高 701–743px，佔首屏 78–102%，正文一粒都睇唔到；來源行
+喺公開頁露出內部字眼（「卡 #136」「AE for_bt/…set」）；冇更新日期；冇 `expires`。改法：
+
+* `docs/alerts_banner.js` 唔再喺 body 頂插橫幅，改喺 sidebar 加 🔔（未讀 badge），點開先展開
+  提示清單（popover）；手機（≤768px，sidebar 收埋）另有一粒固定喺右上角嘅 🔔。
+* 新欄 `expires`（ISO 日期，可選）：冇寫就當 `updated + 14 日`；過期唔顯示。
+* 新欄 `source_label`（可選）：公開頁只顯示呢個短標籤；內部 `source` 原欄保留做記錄，
+  **唔再渲染上公開頁**。
+* 每條顯示「更新 MM-DD」。`verified: false` 照公開（老闆 12-16 裁決），照掛「待回測確認」。
+* 色全部用宿主 token（`var(--bg-card)`／`var(--text)`…），唔硬編。
+
+本檔嘅 `render_html()`／`render_section()` 係同 JS 同步嘅純函數版（class 名一致），測試用佢
+釘住「公開 HTML 唔會出內部 source」同「過期條目唔出」。
 """
 
 from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional, Sequence
 
-#: 合法 severity —— 對應橫幅三種色（紅／黃／藍）
+#: 合法 severity —— 對應三種色（紅／黃／藍）
 SEVERITIES = ("critical", "warn", "info")
 
 #: 合法頁面組。`all` = 全站每一頁
@@ -62,6 +78,9 @@ SCOPES = ("all", "home", "portfolios", "martingale", "ccy_power", "other")
 
 #: 每條提示的必填欄。少一個都算 schema 錯
 REQUIRED_FIELDS = ("id", "severity", "scope", "title", "text", "source")
+
+#: #153：`expires` 冇寫就當 `updated` + 呢個日數
+DEFAULT_EXPIRY_DAYS = 14
 
 #: `updated` 只接受 ISO `YYYY-MM-DD`
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -162,16 +181,66 @@ def validate(alerts: object) -> List[str]:
                 errors.append("%s.%s 必須係 boolean" % (at, optional_bool))
 
         upd = item.get("updated")
+        upd_date = None
         if upd is not None:
             if not isinstance(upd, str) or not _DATE_RE.match(upd):
                 errors.append("%s.updated `%s` 唔係 YYYY-MM-DD" % (at, upd))
             else:
                 try:
-                    date.fromisoformat(upd)
+                    upd_date = date.fromisoformat(upd)
                 except ValueError:
                     errors.append("%s.updated `%s` 唔係真實日期" % (at, upd))
 
+        exp = item.get("expires")
+        if exp is not None:
+            if not isinstance(exp, str) or not _DATE_RE.match(exp):
+                errors.append("%s.expires `%s` 唔係 YYYY-MM-DD" % (at, exp))
+            else:
+                try:
+                    exp_date = date.fromisoformat(exp)
+                except ValueError:
+                    errors.append("%s.expires `%s` 唔係真實日期" % (at, exp))
+                else:
+                    if upd_date is not None and exp_date < upd_date:
+                        errors.append(
+                            "%s.expires `%s` 早過 updated `%s`" % (at, exp, upd)
+                        )
+
+        label = item.get("source_label")
+        if label is not None and (not isinstance(label, str) or not label.strip()):
+            errors.append("%s.source_label 必須係非空字串" % at)
+
     return errors
+
+
+def effective_expiry(item: dict) -> Optional[date]:
+    """條目嘅有效期末：`expires`，冇寫就 `updated` + 14 日；兩樣都冇就 None（永不過期）。"""
+    exp = item.get("expires")
+    if isinstance(exp, str) and _DATE_RE.match(exp):
+        try:
+            return date.fromisoformat(exp)
+        except ValueError:
+            return None
+    upd = item.get("updated")
+    if isinstance(upd, str) and _DATE_RE.match(upd):
+        try:
+            return date.fromisoformat(upd) + timedelta(days=DEFAULT_EXPIRY_DAYS)
+        except ValueError:
+            return None
+    return None
+
+
+def is_active(item: dict, today: Optional[date] = None) -> bool:
+    """未過期就 active。`expires` 嗰日仲會顯示（「有效至」），第二日先落架。"""
+    exp = effective_expiry(item)
+    if exp is None:
+        return True
+    return (today or date.today()) <= exp
+
+
+def active_for_page(alerts: dict, path: str, today: Optional[date] = None) -> List[dict]:
+    """`filter_for_page()` 再剔除過期條目——頁面實際會見到嘅清單。"""
+    return [it for it in filter_for_page(alerts, path) if is_active(it, today)]
 
 
 def filter_for_page(alerts: dict, path: str) -> List[dict]:
@@ -193,16 +262,26 @@ def filter_for_page(alerts: dict, path: str) -> List[dict]:
     return out
 
 
+def format_updated(item: dict) -> str:
+    """「更新 MM-DD」；冇 `updated` 或格式唔啱就空字串（唔亂砌日期）。"""
+    upd = item.get("updated")
+    if isinstance(upd, str) and _DATE_RE.match(upd):
+        return "更新 " + upd[5:]
+    return ""
+
+
 def render_html(items: Sequence[dict], today: Optional[date] = None) -> str:
     """把條目渲染成 HTML 片段（無 inline style，class 由 CSS 提供）。
 
     全部文字經 HTML 轉義——`text` 之後可能由非代碼 lane 改，唔可以假設安全。
+    #153：過期條目唔出；每條帶「更新 MM-DD」；來源只出 `source_label` 短標籤——
+    內部 `source`（檔名、卡號、信箱路徑）**永遠唔上公開頁**。
     """
-    if not items:
-        return ""
-
+    today = today or date.today()
     blocks = []
     for item in items:
+        if not is_active(item, today):
+            continue
         sev = item.get("severity") or "info"
         title = _esc(item.get("title") or "")
         text = _esc(item.get("text") or "")
@@ -221,31 +300,39 @@ def render_html(items: Sequence[dict], today: Optional[date] = None) -> str:
                 "待回測確認（數字未經獨立核實）</div>"
             )
 
-        source = item.get("source")
-        if source:
-            pieces.append('<div class="tsa-alert-src">來源：%s</div>' % _esc(source))
+        meta = []
+        stamp = format_updated(item)
+        if stamp:
+            meta.append('<span class="tsa-alert-updated">%s</span>' % stamp)
+        label = item.get("source_label")
+        if label:
+            meta.append('<span class="tsa-alert-src">來源：%s</span>' % _esc(label))
+        if meta:
+            pieces.append('<div class="tsa-alert-meta">%s</div>' % "".join(meta))
 
         blocks.append(
             '<div class="tsa-alert tsa-alert-%s" role="note" data-alert-id="%s">%s</div>'
             % (sev, _esc(item.get("id") or ""), "".join(pieces))
         )
 
+    if not blocks:
+        return ""
     return '<div class="tsa-alert-wrap" role="region" aria-label="策略提示">%s</div>' % (
         "".join(blocks)
     )
 
 
 def render_section(items: Sequence[dict], today: Optional[date] = None) -> str:
-    """完整橫幅（含標題列）。`render_html` 只出條目。"""
+    """完整提示面板（sidebar 🔔 點開嗰個）：標題列＋「全部已讀」掣＋條目。"""
     body = render_html(items, today=today)
     if not body:
         return ""
     stamp = (today or date.today()).isoformat()
     return (
-        '<div class="tsa-alert-banner" data-rendered="%s">'
+        '<div class="tsa-alert-panel" role="dialog" aria-label="策略提示" data-rendered="%s">'
         '<div class="tsa-alert-head">'
-        '<span class="tsa-alert-head-title">⚠️ 策略提示</span>'
-        '<button class="tsa-alert-close" type="button" aria-label="收起提示">×</button>'
+        '<span class="tsa-alert-head-title">🔔 策略提示</span>'
+        '<button class="tsa-alert-readall" type="button" aria-label="全部標為已讀">全部已讀</button>'
         "</div>%s</div>" % (stamp, body)
     )
 
@@ -325,13 +412,22 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
             "%s: %d 條提示，%d 個 schema 錯"
             % (args.path, len(alerts.get("alerts") or []), len(errors))
         )
+        today = date.today()
+        for item in alerts.get("alerts") or []:
+            if not isinstance(item, dict):
+                continue
+            exp = effective_expiry(item)
+            state = "永不過期" if exp is None else (
+                "有效至 %s" % exp.isoformat() if is_active(item, today) else "已過期 %s" % exp.isoformat()
+            )
+            print("  %-34s %s" % (item.get("id", "?"), state))
         return 1 if errors else 0
 
     if args.emit is not None or args.all:
         items = (
             list(alerts.get("alerts") or [])
             if args.all
-            else filter_for_page(alerts, args.emit)
+            else active_for_page(alerts, args.emit)
         )
         print(render_section(items))
         return 1 if errors else 0
