@@ -147,10 +147,10 @@ function toggleTheme(){
 </div>
 
 <script>
-// 報告清單來源（2026-12-16 老闆指令：舊登記全刪、只留新報告，重新出發）
-// 呢度唔再寫死任何檔名。每次開頁即場讀 ./forex_reports/index.html——
-// 該檔由每日早晚盤 job 按目錄實檔重建，所以列出嘅一定係現存報告；
-// 讀出後逐個 HEAD 覆核，唔存在嘅唔列出（零死鏈）。
+// 報告清單來源（2026-12-16 老闆指令：舊登記全刪、只留新報告，重新出發；#154 清單動態化）
+// 呢度唔再寫死任何檔名。正路係讀 ./forex_reports/manifest.json——每日早晚盤 job 出稿時
+// 同時寫（generator 契約 v1：generated_at／base_url／retention_days／reports[]），
+// 所以刪咗嘅舊報告會自動由清單消失。manifest 讀唔到先退返去舊方法（掃 index.html＋逐個 HEAD）。
 const REPORTS_DIR = './forex_reports/';
 const REPORTS = [];
 let currentFile = null;
@@ -210,6 +210,54 @@ function parseReportRegistry(html) {
 
 function fileExists(url) {
   return fetch(url, {method:'HEAD', cache:'no-store'}).then(r => r.ok).catch(() => false);
+}
+
+// #154：由 manifest（generator 契約 v1）砌清單；檔名一定要合白名單格式，唔識嘅跳過
+function parseManifest(m) {
+  if (!m || !Array.isArray(m.reports)) return [];
+  const seen = {};
+  const list = [];
+  m.reports.forEach(e => {
+    const file = String((e && e.file) || '').split('/').pop();
+    if (!/^[A-Za-z0-9._-]+\.html$/.test(file) || seen[file]) return;
+    seen[file] = true;
+    const r = parseReportFile(file);
+    if (r) list.push(r);
+  });
+  return list;
+}
+
+function newestFirst(list) {
+  return list.sort((a, b) => b.date.localeCompare(a.date) || meta(a.type,'freshRank',9) - meta(b.type,'freshRank',9));
+}
+
+// 正路：manifest——一次請求，唔使逐個 HEAD（manifest 本身就係「現存報告」嘅真相）
+function loadManifest() {
+  return fetch(REPORTS_DIR + 'manifest.json', {cache:'no-store'})
+    .then(r => { if (!r.ok) throw new Error('manifest HTTP ' + r.status); return r.json(); })
+    .then(m => {
+      const list = parseManifest(m);
+      if (!list.length) throw new Error('manifest 內冇認得嘅報告');
+      if (m.generated_at) document.getElementById('reportCount').title = '清單更新：' + m.generated_at;
+      return newestFirst(list);
+    });
+}
+
+// 後備：manifest 讀唔到（例如快取未更新）就用舊方法——掃 index.html 再逐個 HEAD 覆核
+function loadLegacyRegistry() {
+  document.getElementById('reportCount').title = '';
+  return fetch(REPORTS_DIR + 'index.html', {cache:'no-store'})
+    .then(r => { if (!r.ok) throw new Error('index HTTP ' + r.status); return r.text(); })
+    .then(html => {
+      const list = parseReportRegistry(html);
+      if (!list.length) throw new Error('清單內冇認得嘅報告檔名');
+      return Promise.all(list.map(r => fileExists(REPORTS_DIR + r.file).then(ok => ok ? r : null)));
+    })
+    .then(checked => {
+      const live = checked.filter(Boolean);
+      if (!live.length) throw new Error('報告檔全部唔存在');
+      return live;
+    });
 }
 
 function renderList() {
@@ -286,20 +334,13 @@ function renderLoadError(msg) {
 function loadRegistry() {
   document.getElementById('viewerContent').style.display = 'none';
   document.getElementById('reportCount').textContent = '載入中…';
-  fetch(REPORTS_DIR + 'index.html', {cache:'no-store'})
-    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-    .then(html => {
-      const list = parseReportRegistry(html);
-      if (!list.length) throw new Error('清單內冇認得嘅報告檔名');
-      return Promise.all(list.map(r => fileExists(REPORTS_DIR + r.file).then(ok => ok ? r : null)));
-    })
-    .then(checked => {
-      const live = checked.filter(Boolean);
-      if (!live.length) { renderLoadError('報告檔全部唔存在'); return; }
+  loadManifest()
+    .catch(() => loadLegacyRegistry())
+    .then(list => {
       REPORTS.length = 0;
-      Array.prototype.push.apply(REPORTS, live);
+      Array.prototype.push.apply(REPORTS, list);
       renderList();
-      // Auto-load latest report
+      // Auto-load latest report（第一則＝當日最新一份）
       loadReport(REPORTS[0].file, REPORTS[0].date + ' ' + REPORTS[0].label);
     })
     .catch(e => renderLoadError('報告清單載入失敗（' + e.message + '）'));
