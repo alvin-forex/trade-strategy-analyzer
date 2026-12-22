@@ -1,8 +1,10 @@
-/* TSA Sidebar Navigation JS - 統一導航 + 主題切換 + 自動注入 CSS
+/* TSA Sidebar Navigation JS - 統一導航 + 主題切換 + 自動注入 CSS + 全站單一輕量密碼閘門
  * 2026-12-05 統一真值改造：window.TSA_NAV_ITEMS 為全站唯一選單清單，
  * 獨立頁（sidebar.js）與統一框架（shell.html）共用同一份陣列，杜絕兩邊唔同步。
+ * 2026-12-22 Batch 1 統一底座改造：前置注入 tsa-theme.css + 實作全站單一輕量密碼閘門（tsa2026）。
  */
 (function(){
+  // === 1. 全站唯一選單真值（嚴禁硬寫死第二份清單）===
   window.TSA_NAV_ITEMS = [
     { type:'link', href:'admin/index.html', page:'index', icon:'🏠', label:'首頁' },
     { type:'link', href:'shell.html', page:'shell', icon:'🧭', label:'統一導航 Shell', shellSkip:true },
@@ -35,33 +37,176 @@
     }).join('\n      ');
   };
 
-  // 如果喺 iframe 內或由 shell.html 自己宿主渲染，唔重複注入獨立 sidebar
-  if(window !== window.top || window.TSA_SHELL_HOST) return;
-  // === 自動注入 sidebar.css（新頁面只需加 <script src="sidebar.js">）===
+  // === 2. 計算相對路徑深度 cssDepth（提前至 iframe 守衛前，確保子頁與獨立頁都能注入 tsa-theme.css）===
   var path = window.location.pathname;
   var cssDepth = '';
-  /* 2026-11-04 P5：深度邏輯升級 root 層感知——11-01 重組（34b49ae0）後大多數
-     子站已落 root 層（ccy_power/portfolios/reviews/reports/4h_reports/
-     forex_reports/forex_hub/ccy/downloads/data/home/prd），舊清單只識 admin
-     舊路徑 → root 子目錄頁 depth='' 全部 link 死。改：admin/=../，
-     root 一層子目錄=../，其餘（root 頁）=''。 */
-  /* 2026-11-05 W4：深度通用化——rootSub 白名單只識一層子目錄，reviews/monthly｜
-     weekly 兩層頁會出 ../ 死鏈（sidebar nav 半數 404）。改按路徑段數計：
-     admin=../；root 內以 path 段數（減檔名）推深度，N 段目錄=N-1 個 ../；
-     root 頁=''。對現有 0/1 層頁行為逐頁等價（admin 舊路徑分支照顧）。 */
   /* 2026-11-27 AC 修正：GitHub Pages 專案站路徑係 /<repo>/<dir>/file，
-     舊寫法把 repo 段都算入深度，令所有子目錄頁的導航 link 全部 404。
-     改為先剝掉 '<repo>/' 前綴，再按實際剩餘目錄層數計 depth。 */
+     先剝掉 '<repo>/' 前綴，再按實際剩餘目錄層數計 depth。 */
   var REPO_BASE = '/trade-strategy-analyzer/';
   var relPath = path.indexOf(REPO_BASE) === 0 ? path.slice(REPO_BASE.length) : path.replace(/^\//,'');
   var segN = relPath.split('/').length - 1; /* 'file'→0；'dir/file'→1；'a/b/file'→2 */
   cssDepth = segN > 0 ? new Array(segN + 1).join('../') : '';
 
-  // Check if sidebar.css already loaded
+  // === 3. 主題初始化與前置自動注入 tsa-theme.css（頂層與 iframe 內頁皆執行）===
+  var savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('tsa-theme') || 'dark'; } catch(e) {}
+  document.documentElement.setAttribute('data-theme', savedTheme);
+
+  (function ensureTsaThemeCss(){
+    var head = document.head || document.getElementsByTagName('head')[0];
+    if(!head) return;
+    var themeLoaded = false;
+    var allLinks = document.querySelectorAll('link[rel="stylesheet"]');
+    for(var i = 0; i < allLinks.length; i++){
+      var hrefAttr = allLinks[i].getAttribute('href') || '';
+      if(hrefAttr.indexOf('tsa-theme.css') >= 0 || allLinks[i].href.indexOf('tsa-theme.css') >= 0){
+        themeLoaded = true;
+        break;
+      }
+    }
+    if(!themeLoaded){
+      var themeLink = document.createElement('link');
+      themeLink.rel = 'stylesheet';
+      themeLink.href = cssDepth + 'tsa-theme.css';
+      head.insertBefore(themeLink, head.firstChild);
+    }
+  })();
+
+  // === 4. 全站輕量單一密碼閘門模組（Single Passcode Gate）===
+  // 純 JS 同步簡易雜湊（djb2），零外部依賴，支援 http:// / https:// / file://
+  function tsaSimpleHash(str){
+    var h = 5381;
+    for(var i = 0; i < str.length; i++){
+      h = ((h << 5) + h) ^ str.charCodeAt(i);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  /* 預設全站通行密碼：'tsa2026'（對應 djb2 hex 雜湊值為 '39bdfd25'）
+   * 如日後需更改密碼，只需修改下方預設字串或直接替換 passHash 常數即可。 */
+  window.TSA_AUTH_CONFIG = window.TSA_AUTH_CONFIG || {
+    storageKey: 'tsa-auth-v1',
+    passHash: '39bdfd25' // tsaSimpleHash('tsa2026')
+  };
+
+  window.tsaIsUnlocked = function(){
+    try {
+      return localStorage.getItem(window.TSA_AUTH_CONFIG.storageKey) === window.TSA_AUTH_CONFIG.passHash;
+    } catch(e) {
+      return false;
+    }
+  };
+
+  window.tsaUnlock = function(pwd){
+    if(tsaSimpleHash(String(pwd || '').trim()) === window.TSA_AUTH_CONFIG.passHash){
+      try {
+        localStorage.setItem(window.TSA_AUTH_CONFIG.storageKey, window.TSA_AUTH_CONFIG.passHash);
+      } catch(e) {}
+      var gate = document.getElementById('tsa-auth-gate');
+      if(gate) gate.remove();
+      document.documentElement.classList.remove('tsa-locked');
+      return true;
+    }
+    return false;
+  };
+
+  window.mountTsaAuthGate = function(){
+    // 已解鎖或處於 iframe 內（由頂層 shell.html 統一攔截）則不渲染遮罩
+    if(window.tsaIsUnlocked()) return;
+    if(window !== window.top) return;
+
+    function renderGate(){
+      if(window.tsaIsUnlocked()) return;
+      var existing = document.getElementById('tsa-auth-gate');
+      if(existing){
+        var existingInput = existing.querySelector('.tsa-auth-input');
+        if(existingInput) existingInput.focus();
+        return;
+      }
+      if(!document.body) return;
+
+      document.documentElement.classList.add('tsa-locked');
+
+      var gate = document.createElement('div');
+      gate.id = 'tsa-auth-gate';
+      gate.className = 'tsa-auth-gate';
+      gate.setAttribute('role', 'dialog');
+      gate.setAttribute('aria-modal', 'true');
+      gate.setAttribute('aria-labelledby', 'tsa-auth-title');
+      gate.innerHTML = [
+        '<div class="tsa-auth-card" id="tsa-auth-card">',
+        '  <div class="tsa-auth-badge" aria-hidden="true">🦀</div>',
+        '  <h2 class="tsa-auth-title" id="tsa-auth-title">TSA 訪問驗證</h2>',
+        '  <p class="tsa-auth-sub">請輸入全站通行密碼以瀏覽策略數據（輸入一次即全站通行）</p>',
+        '  <form id="tsa-auth-form" autocomplete="off">',
+        '    <div class="tsa-auth-field">',
+        '      <input type="password" class="tsa-auth-input" id="tsa-auth-input" placeholder="請輸入通行密碼" autocomplete="current-password" required />',
+        '      <button type="button" class="tsa-auth-eye" id="tsa-auth-eye" title="顯示／隱藏密碼" aria-label="顯示或隱藏密碼">👁️</button>',
+        '    </div>',
+        '    <button type="submit" class="tsa-auth-submit" id="tsa-auth-submit">解鎖進入</button>',
+        '    <div class="tsa-auth-error" id="tsa-auth-error" aria-live="polite"></div>',
+        '  </form>',
+        '</div>'
+      ].join('');
+
+      // 僅以 fixed 遮罩覆蓋於 body，嚴禁清空或阻斷原頁面業務 DOM 生成
+      document.body.appendChild(gate);
+
+      var form = gate.querySelector('#tsa-auth-form');
+      var input = gate.querySelector('#tsa-auth-input');
+      var eyeBtn = gate.querySelector('#tsa-auth-eye');
+      var errEl = gate.querySelector('#tsa-auth-error');
+      var card = gate.querySelector('#tsa-auth-card');
+
+      if(eyeBtn && input){
+        eyeBtn.onclick = function(){
+          var isPwd = input.type === 'password';
+          input.type = isPwd ? 'text' : 'password';
+          eyeBtn.textContent = isPwd ? '🙈' : '👁️';
+          input.focus();
+        };
+      }
+
+      if(form && input){
+        form.onsubmit = function(ev){
+          ev.preventDefault();
+          if(window.tsaUnlock(input.value)){
+            errEl.textContent = '';
+          } else {
+            errEl.textContent = '密碼不正確，請重新輸入';
+            card.classList.remove('tsa-shake');
+            void card.offsetWidth; // 觸發重繪以重播搖晃動畫
+            card.classList.add('tsa-shake');
+            input.select();
+          }
+        };
+        setTimeout(function(){ try { input.focus(); } catch(e) {} }, 30);
+      }
+    }
+
+    if(document.body){
+      renderGate();
+    } else {
+      document.addEventListener('DOMContentLoaded', renderGate);
+    }
+  };
+
+  window.tsaLock = function(){
+    try { localStorage.removeItem(window.TSA_AUTH_CONFIG.storageKey); } catch(e) {}
+    window.mountTsaAuthGate();
+  };
+
+  // 頂層頁面自動檢查並掛載密碼閘門（shell.html 亦會顯式呼叫一次，內部具防重入保護）
+  window.mountTsaAuthGate();
+
+  // === 5. Iframe / Shell Host 守衛：如果喺 iframe 內或由 shell.html 自己宿主渲染，唔重複注入獨立 sidebar ===
+  if(window !== window.top || window.TSA_SHELL_HOST) return;
+
+  // === 6. 自動注入 sidebar.css（新頁面只需加 <script src="sidebar.js">）===
   var cssLoaded = false;
-  var links = document.querySelectorAll('link[rel="stylesheet"]');
-  for(var i=0; i<links.length; i++){
-    if(links[i].href.indexOf('sidebar.css') >= 0) { cssLoaded = true; break; }
+  var styleLinks = document.querySelectorAll('link[rel="stylesheet"]');
+  for(var i = 0; i < styleLinks.length; i++){
+    if(styleLinks[i].href.indexOf('sidebar.css') >= 0) { cssLoaded = true; break; }
   }
   if(!cssLoaded){
     var cssLink = document.createElement('link');
@@ -69,10 +214,6 @@
     cssLink.href = cssDepth + 'sidebar.css';
     document.head.appendChild(cssLink);
   }
-
-  // === 主題初始化（必須最先執行，避免閃屏）===
-  var savedTheme = localStorage.getItem('tsa-theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', savedTheme);
 
   // === 計算相對路徑深度 ===
   var depth = cssDepth; // reuse computed depth
@@ -89,12 +230,13 @@
     <div class="sidebar-links">
       ${window.renderTsaNavHtml(depth, false)}
     </div>
-    <!-- 主題切換按鈕（底部）-->
+    <!-- 主題切換與鎖定按鈕（底部）-->
     <div class="sidebar-footer">
-      <button class="sidebar-theme-toggle" id="tsa-theme-btn" title="切換亮/暗模式">
+      <button class="sidebar-theme-toggle" id="tsa-theme-btn" type="button" title="切換亮/暗模式">
         <span class="theme-icon">🌙</span>
         <span class="theme-label">深色模式</span>
       </button>
+      <button class="sidebar-lock-btn" id="tsa-lock-btn" type="button" title="鎖定網站（需重新輸入密碼）">🔒 鎖定網站</button>
     </div>
   `;
 
@@ -149,17 +291,25 @@
       var current = document.documentElement.getAttribute('data-theme');
       var next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('tsa-theme', next);
+      try { localStorage.setItem('tsa-theme', next); } catch(e) {}
       updateThemeUI(next);
       // 觸發自訂事件，等頁面內容可選擇性更新
       window.dispatchEvent(new CustomEvent('tsa-theme-change', {detail:{theme:next}}));
     };
   }
 
+  // 重新上鎖按鈕事件
+  var lockBtn = document.getElementById('tsa-lock-btn');
+  if(lockBtn){
+    lockBtn.onclick = function(){
+      if(typeof window.tsaLock === 'function') window.tsaLock();
+    };
+  }
+
   // === 高亮當前頁面 ===
   var filename = path.split('/').pop().replace('.html','');
-  var links = sidebar.querySelectorAll('.sidebar-link');
-  links.forEach(function(link){
+  var navLinks = sidebar.querySelectorAll('.sidebar-link');
+  navLinks.forEach(function(link){
     var dp = link.getAttribute('data-page');
     if(dp==='index' && (filename==='index' || filename==='dashboard') && !path.includes('/ccy_power/') && !path.includes('/volatility_table/') && !path.includes('/pair_dna/') && !path.includes('/set_fit/') && !path.includes('/zigzag/') && !path.includes('/bt/')) link.classList.add('active');
     else if(dp==='shell' && filename==='shell') link.classList.add('active');
