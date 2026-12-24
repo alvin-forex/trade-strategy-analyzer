@@ -250,26 +250,124 @@ class RenderTest(unittest.TestCase):
         """冇寫 verified 就當已核實——唔好無故加紅字。"""
         self.assertNotIn("待回測確認", ab.render_html([_item()]))
 
-    def test_source_rendered(self):
-        html = ab.render_html([_item(source="AGY 報告 §三")])
-        self.assertIn("來源：AGY 報告 §三", html)
+    def test_source_label_rendered(self):
+        """#153：公開頁只出 `source_label` 短標籤。"""
+        html = ab.render_html([_item(source="AE for_bt/20261212_TSA_LiveWinners_Tuned/x.set",
+                                     source_label="BT 參數檔")])
+        self.assertIn("來源：BT 參數檔", html)
 
-    def test_section_has_header_and_close_button(self):
+    def test_internal_source_never_rendered(self):
+        """#153 審查 4.2：來源行喺公開頁露出「卡 #136」「AE for_bt/…set」——唔可以再出。"""
+        html = ab.render_html([_item(source="卡 #136 內容清單／AE for_bt/20261212/[M30].set")])
+        self.assertNotIn("卡 #136", html)
+        self.assertNotIn("AE for_bt", html)
+        self.assertNotIn("tsa-alert-src", html)          # 冇短標籤就成個來源 span 都唔出
+
+    def test_section_is_a_panel_with_read_all_button(self):
+        """#153 方案 B：冇 body 頂橫幅、冇「× 收起」；係 sidebar 🔔 點開嘅面板＋「全部已讀」。"""
         html = ab.render_section([_item()])
-        self.assertIn("tsa-alert-banner", html)
+        self.assertIn("tsa-alert-panel", html)
         self.assertIn("策略提示", html)
-        self.assertIn("tsa-alert-close", html)
+        self.assertIn("tsa-alert-readall", html)
+        self.assertNotIn("tsa-alert-banner", html)
+        self.assertNotIn("tsa-alert-close", html)
 
     def test_section_stamp_uses_given_date(self):
         html = ab.render_section([_item()], today=date(2026, 12, 13))
         self.assertIn('data-rendered="2026-12-13"', html)
 
     def test_item_without_optional_fields_ok(self):
-        """`source` 係必填（schema 要求），所以來源行一定會出；
+        """`source` 係必填（schema 要求）但只係內部記錄，冇 `source_label` 就冇來源行；
         caveat／unverified 呢兩個可選欄冇寫就唔應該出現。"""
         html = ab.render_html([_item()])
         self.assertNotIn("tsa-alert-caveat", html)
         self.assertNotIn("待回測確認", html)
+
+
+class ExpiryAndStampTest(unittest.TestCase):
+    """#153：`expires`（預設 updated + 14 日）同「更新 MM-DD」。"""
+
+    def test_default_expiry_is_updated_plus_14_days(self):
+        self.assertEqual(ab.effective_expiry(_item(updated="2026-12-13")), date(2026, 12, 27))
+
+    def test_explicit_expiry_wins(self):
+        item = _item(updated="2026-12-13", expires="2027-01-31")
+        self.assertEqual(ab.effective_expiry(item), date(2027, 1, 31))
+
+    def test_no_updated_never_expires(self):
+        self.assertIsNone(ab.effective_expiry(_item()))
+        self.assertTrue(ab.is_active(_item(), date(2099, 1, 1)))
+
+    def test_expiry_day_is_inclusive(self):
+        item = _item(updated="2026-12-13")
+        self.assertTrue(ab.is_active(item, date(2026, 12, 27)))     # 「有效至」嗰日仲顯示
+        self.assertFalse(ab.is_active(item, date(2026, 12, 28)))    # 第二日落架
+
+    def test_expired_item_is_not_rendered(self):
+        html = ab.render_html([_item(updated="2026-01-01")], today=date(2026, 6, 1))
+        self.assertEqual(html, "")
+
+    def test_active_for_page_drops_expired_keeps_live(self):
+        alerts = {"alerts": [_item(id="old", updated="2026-01-01"), _item(id="new", updated="2026-12-13")]}
+        live = ab.active_for_page(alerts, "docs/index.html", today=date(2026, 12, 20))
+        self.assertEqual([a["id"] for a in live], ["new"])
+
+    def test_updated_stamp_rendered(self):
+        html = ab.render_html([_item(updated="2026-12-13")], today=date(2026, 12, 20))
+        self.assertIn("更新 12-13", html)
+        self.assertNotIn("tsa-alert-updated", ab.render_html([_item()], today=date(2026, 12, 20)))
+
+    def test_validate_rejects_bad_expires_and_blank_label(self):
+        bad = {"alerts": [_item(expires="2026/12/27"), _item(id="b", expires="2026-13-40"),
+                          _item(id="c", updated="2026-12-13", expires="2026-12-01"),
+                          _item(id="d", source_label="   ")]}
+        errs = ab.validate(bad)
+        self.assertEqual(len(errs), 4, errs)
+        self.assertTrue(any("expires `2026/12/27`" in e for e in errs), errs)
+        self.assertTrue(any("唔係真實日期" in e for e in errs), errs)
+        self.assertTrue(any("早過 updated" in e for e in errs), errs)
+        self.assertTrue(any("source_label" in e for e in errs), errs)
+
+    def test_validate_accepts_good_expires_and_label(self):
+        self.assertEqual(ab.validate({"alerts": [_item(updated="2026-12-13", expires="2026-12-27",
+                                                      source_label="AGY 回測分析")]}), [])
+
+
+class TokenContrastTest(unittest.TestCase):
+    """#153 DoD「對比度 ≥ 4.5:1」——用真 token 值計，唔靠肉眼。"""
+
+    PALETTE = {
+        "dark": {"--bg": "#0F1520", "--bg-card": "#161E2E", "--text": "#E6EDF5", "--text2": "#A8B4C4", "--primary": "#5CA8FF"},
+        "light": {"--bg": "#F1F5F9", "--bg-card": "#FFFFFF", "--text": "#1E293B", "--text2": "#64748B", "--primary": "#2563EB"},
+    }
+
+    @staticmethod
+    def _lum(hex_color: str) -> float:
+        def chan(h: str) -> float:
+            c = int(h, 16) / 255.0
+            return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+        return 0.2126 * chan(hex_color[1:3]) + 0.7152 * chan(hex_color[3:5]) + 0.0722 * chan(hex_color[5:7])
+
+    @classmethod
+    def _contrast(cls, a: str, b: str) -> float:
+        la, lb = cls._lum(a), cls._lum(b)
+        hi, lo = max(la, lb), min(la, lb)
+        return (hi + 0.05) / (lo + 0.05)
+
+    def test_palette_matches_tsa_tokens(self):
+        css = (os.path.join(os.path.dirname(__file__), "..", "..", "docs", "tsa_tokens.css"))
+        with open(css, encoding="utf-8") as fh:
+            text = fh.read()
+        for theme, tokens in self.PALETTE.items():
+            for name, value in tokens.items():
+                self.assertIn("%s:%s" % (name, value.lower()), text.replace(" ", "").lower(),
+                              "%s %s moved — update PALETTE (and re-check contrast)" % (theme, name))
+
+    def test_pairs_used_by_the_bell_pass_4_5_in_both_themes(self):
+        for theme, t in self.PALETTE.items():
+            for fg, bg in (("--text", "--bg-card"), ("--text2", "--bg-card"), ("--bg-card", "--primary")):
+                ratio = self._contrast(t[fg], t[bg])
+                self.assertGreaterEqual(ratio, 4.5, "%s: %s on %s = %.2f" % (theme, fg, bg, ratio))
 
 
 class DumpTest(unittest.TestCase):
@@ -391,6 +489,19 @@ class LiveDataTest(unittest.TestCase):
 
     def test_passes_schema(self):
         self.assertEqual(ab.validate(self.alerts), [])
+
+    def test_every_item_has_short_label_and_expiry(self):
+        """#153：公開短標籤＋有效期末，六條都要有。"""
+        for a in self.alerts["alerts"]:
+            self.assertTrue(a.get("source_label", "").strip(), a["id"])
+            self.assertRegex(a.get("expires", ""), r"^\d{4}-\d{2}-\d{2}$", a["id"])
+
+    def test_public_render_shows_no_internal_source(self):
+        html = ab.render_html(self.alerts["alerts"])
+        for internal in ("AE for_bt", "卡 #136", "AGY BT 分析 20261213", ".set"):
+            self.assertNotIn(internal, html, internal)
+        self.assertEqual(html.count("tsa-alert-updated"), len(self.alerts["alerts"]))
+        self.assertIn("更新 12-13", html)
 
     def test_covers_six_card_items(self):
         ids = {a["id"] for a in self.alerts["alerts"]}
