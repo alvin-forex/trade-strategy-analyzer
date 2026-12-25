@@ -3,188 +3,760 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>🧬 貨幣特性與季節性雷達（Pair DNA &amp; Seasonality）</title>
+<title>🧬 貨幣特性與季節性雷達（Pair DNA &amp; Seasonality） — TSA</title>
+<link rel="stylesheet" href="../sidebar.css">
+<link rel="stylesheet" href="../tsa-theme.css">
 <style>
-:root{--font-main:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;--font-mono:'SF Mono',Consolas,monospace;--radius:8px}
-[data-theme="dark"]{--bg:#0F1520;--bg-card:#161E2E;--bg-hover:#1C2638;--text:#E6EDF5;--text2:#A8B4C4;--primary:#5CA8FF;--accent:#38BDF8;--green:#22C55E;--red:#EF4444;--yellow:#EAB308;--border:#2A3650}
-[data-theme="light"]{--bg:#F1F5F9;--bg-card:#FFFFFF;--bg-hover:#E2E8F0;--text:#1E293B;--text2:#64748B;--primary:#2563EB;--accent:#0EA5E9;--green:#16A34A;--red:#DC2626;--yellow:#CA8A04;--border:#CBD5E1}
-*{box-sizing:border-box}
-body{font-family:var(--font-main);background:var(--bg);color:var(--text);margin:0;padding:18px 20px;font-size:13px;line-height:1.55}
-h1{font-size:1.38rem;margin:0 0 6px;color:var(--primary)}
-h2{font-size:1.05rem;margin:0 0 10px;color:var(--accent)}
-.sub{color:var(--text2);font-size:0.84rem;margin:0 0 14px}
-.asof{margin:0 0 12px;font-family:var(--font-mono);font-size:0.86rem;font-weight:700;color:var(--accent)}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:14px}
-.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
-.card .k{font-size:0.75rem;color:var(--text2)}
-.card .v{font-size:1.08rem;font-weight:700;margin-top:2px}
-.panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
-.pill{background:var(--bg);color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:0.78rem;cursor:pointer}
-.pill.active{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
-.sel{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.8rem;max-width:100%}
-.bar>*{min-width:0;max-width:100%}
-.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
-table.t{border-collapse:collapse;width:100%;font-size:0.79rem}
-table.t th,table.t td{border:1px solid var(--border);padding:5px 7px;text-align:right;white-space:nowrap}
-table.t th{background:var(--bg);color:var(--text2);text-align:center}
-table.t td:first-child{text-align:left;font-weight:600}
-.m{font-family:var(--font-mono)}
-.badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:0.74rem;font-weight:700}
-.b-green{background:rgba(34,197,94,0.16);color:var(--green);border:1px solid var(--green)}
-.b-blue{background:rgba(56,189,248,0.16);color:var(--primary);border:1px solid var(--primary)}
-.b-yellow{background:rgba(234,179,8,0.16);color:var(--yellow);border:1px solid var(--yellow)}
-.b-red{background:rgba(239,68,68,0.16);color:var(--red);border:1px solid var(--red)}
-.dna-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
-@media(max-width:980px){.dna-grid{grid-template-columns:1fr}}
-.svg-wrap{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px;overflow-x:auto}
-.quad-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media(max-width:640px){.quad-cards{grid-template-columns:1fr}}
-.qcard{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:9px 11px;font-size:0.78rem}
-.qcard h3{margin:0 0 5px;font-size:0.84rem}
-.q1 h3{color:var(--green)} .q2 h3{color:var(--red)} .q3 h3{color:var(--yellow)} .q4 h3{color:var(--text2)}
-.chip{display:inline-block;margin:2px 3px 2px 0;padding:2px 6px;border-radius:4px;background:var(--bg-card);border:1px solid var(--border);font-family:var(--font-mono);font-size:0.74rem;cursor:pointer}
-.chip:hover{border-color:var(--accent)}
-.hm-cell{text-align:center !important;font-family:var(--font-mono);font-size:0.75rem;cursor:pointer}
-.hm-row:hover td{outline:1px solid var(--accent)}
-.mkd-warn{background:rgba(239,68,68,0.12);border-left:3px solid var(--red);padding:8px 12px;font-size:0.8rem;color:var(--text);margin-top:10px;border-radius:4px}
-.note{background:var(--bg-card);border-left:3px solid var(--primary);padding:10px 14px;font-size:0.82rem;color:var(--text2);line-height:1.7}
-.note a{color:var(--primary)}
-</style>
-<style id="tsa-rt" data-v="2">
-@media (max-width:768px){
-table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
-.stats-grid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr))!important}
-.param-grid{grid-template-columns:1fr!important}
-.tabs{overflow-x:auto;flex-flow:row nowrap;-webkit-overflow-scrolling:touch}
-.hero .sub,.hero h1,.report-header h1,.report-header .sub{overflow-wrap:anywhere;word-break:break-word}
-.hero>*,.report-header>*{min-width:0;max-width:100%}
-.grid{grid-template-columns:minmax(0,1fr)!important}
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--tsa-bg-canvas);
+  color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-sans);
+  font-size: var(--tsa-fs-body);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.tsa-page {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px 24px 56px;
+}
+@media (max-width: 768px) {
+  .tsa-page {
+    padding: 58px 12px 44px;
+  }
+}
+
+/* ── 頁首列（Header Bar） ── */
+.tsa-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 4px;
+}
+h1 {
+  margin: 0;
+  font-size: var(--tsa-fs-h1);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--tsa-text-primary);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tsa-h1-sub {
+  font-size: var(--tsa-fs-body);
+  font-weight: 500;
+  color: var(--tsa-text-secondary);
+}
+.tsa-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.asof,
+.gen-stamp {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--tsa-radius-sm);
+  background: var(--tsa-bg-subtle);
+  border: 1px solid var(--tsa-border);
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: var(--tsa-fs-xs);
+  font-weight: 600;
+  color: var(--tsa-primary);
+}
+.gen-stamp {
+  color: var(--tsa-text-secondary);
+  font-weight: 500;
+}
+.sub {
+  color: var(--tsa-text-secondary);
+  font-size: var(--tsa-fs-body);
+  margin: 0 0 12px;
+  max-width: 120ch;
+}
+.sub code,
+.note code {
+  font-family: var(--tsa-font-mono);
+  font-size: var(--tsa-fs-xs);
+  padding: 1px 5px;
+  border-radius: var(--tsa-radius-sm);
+  background: var(--tsa-bg-subtle);
+  border: 1px solid var(--tsa-border);
+  color: var(--tsa-accent);
+}
+
+/* ── 首屏 3 秒決策 KPI 帶 ── */
+.dna-kpi-strip.tsa-kpi-strip {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+@media (max-width: 1120px) {
+  .dna-kpi-strip.tsa-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .dna-kpi-strip.tsa-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .dna-kpi-strip.tsa-kpi-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.tsa-kpi {
+  min-width: 0;
+  transition: border-color 0.15s;
+}
+.tsa-kpi.kpi-clickable {
+  cursor: pointer;
+}
+.tsa-kpi.kpi-clickable:hover {
+  border-color: var(--tsa-border-strong);
+  background: var(--tsa-bg-hover);
+}
+.kpi-lights {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.kpi-light-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: var(--tsa-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 0.15s;
+}
+.kpi-light-btn:hover {
+  background: var(--tsa-bg-surface);
+  border-color: var(--tsa-border-strong);
+}
+.kpi-sub {
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-muted);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.txt-green { color: var(--tsa-success); }
+.txt-yellow { color: var(--tsa-warning); }
+.txt-red { color: var(--tsa-danger); }
+.txt-blue { color: var(--tsa-accent); }
+.txt-muted { color: var(--tsa-text-secondary); }
+
+/* ── 模組卡片與標題 ── */
+.panel.tsa-card {
+  margin-bottom: 14px;
+}
+h2 {
+  font-size: var(--tsa-fs-h2);
+  font-weight: 600;
+  margin: 0 0 6px;
+  color: var(--tsa-text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.panel-desc {
+  color: var(--tsa-text-secondary);
+  font-size: var(--tsa-fs-xs);
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+/* ── 篩選工具列與按鈕膠囊 ── */
+.bar.tsa-filter-bar {
+  margin-bottom: 10px;
+  gap: 8px;
+}
+.bar.tsa-filter-bar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--tsa-radius-md);
+  border: 1px solid var(--tsa-border);
+  background: var(--tsa-bg-subtle);
+  color: var(--tsa-text-secondary);
+  font-family: var(--tsa-font-sans);
+  font-size: var(--tsa-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s;
+}
+.pill:hover {
+  background: var(--tsa-bg-hover);
+  color: var(--tsa-text-primary);
+  border-color: var(--tsa-border-strong);
+}
+.pill.active {
+  background: var(--tsa-primary);
+  color: var(--tsa-primary-fg);
+  border-color: var(--tsa-primary);
+  font-weight: 700;
+}
+.sel,
+.tsa-input {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--tsa-radius-md);
+  border: 1px solid var(--tsa-border);
+  background: var(--tsa-bg-subtle);
+  color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-sans);
+  font-size: var(--tsa-fs-xs);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.sel:focus,
+.tsa-input:focus {
+  border-color: var(--tsa-primary);
+}
+.tsa-input {
+  min-width: 210px;
+}
+.tsa-input::placeholder {
+  color: var(--tsa-text-muted);
+}
+.filter-count {
+  margin-left: auto;
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-secondary);
+  white-space: nowrap;
+}
+@media (max-width: 768px) {
+  .pill,
+  .sel,
+  .tsa-input {
+    min-height: 36px;
+  }
+  .tsa-input {
+    flex: 1 1 180px;
+  }
+}
+
+/* ── 狀態徽章擴充（四態藍色斜坡） ── */
+.tsa-badge-blue {
+  color: var(--tsa-accent);
+  background: color-mix(in srgb, var(--tsa-accent) 14%, transparent);
+}
+.tsa-badge-muted {
+  color: var(--tsa-text-secondary);
+  background: var(--tsa-bg-subtle);
+  border: 1px solid var(--tsa-border);
+}
+
+/* ── 高密度表格微調（Sticky Header + Sticky 首欄） ── */
+.reg-table-wrap {
+  max-height: 480px;
+  overflow: auto;
+}
+.season-matrix-wrap {
+  max-height: 460px;
+  overflow: auto;
+}
+.tsa-table thead th.num-hdr {
+  text-align: right;
+}
+.tsa-table thead th.ctr-hdr,
+.tsa-table tbody td.ctr-cell {
+  text-align: center;
+}
+.tsa-table td.tsa-sticky-col {
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 600;
+  box-shadow: 1px 0 0 var(--tsa-border);
+}
+.tsa-table thead th.tsa-sticky-col {
+  box-shadow: 1px 0 0 var(--tsa-border-strong);
+}
+.m {
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.gate-cell {
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-secondary);
+}
+.advice-cell {
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-secondary);
+}
+
+/* ── MKD 換檔鐵律警示框 ── */
+.mkd-warn {
+  background: var(--tsa-danger-bg);
+  border: 1px solid color-mix(in srgb, var(--tsa-danger) 40%, var(--tsa-border));
+  border-left: 3px solid var(--tsa-danger);
+  padding: 9px 12px;
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-primary);
+  margin-top: 10px;
+  border-radius: var(--tsa-radius-sm);
+  line-height: 1.55;
+}
+
+/* ── 貨幣特性四象限（SVG 散點圖 + 象限卡） ── */
+.dna-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .dna-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.svg-wrap {
+  background: var(--tsa-bg-subtle);
+  border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md);
+  padding: 10px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  min-width: 0;
+}
+.quad-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .quad-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.qcard {
+  min-width: 0;
+  background: var(--tsa-bg-subtle);
+  border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md);
+  padding: 9px 11px;
+  font-size: var(--tsa-fs-xs);
+}
+.qcard.xau-card {
+  margin-top: 8px;
+  border-color: color-mix(in srgb, var(--tsa-warning) 55%, var(--tsa-border));
+}
+.qcard h3 {
+  margin: 0 0 6px;
+  font-size: var(--tsa-fs-table);
+  font-weight: 700;
+}
+.q1 h3 { color: var(--tsa-success); }
+.q2 h3 { color: var(--tsa-danger); }
+.q3 h3 { color: var(--tsa-warning); }
+.q4 h3 { color: var(--tsa-text-secondary); }
+.xau-card h3 { color: var(--tsa-warning); }
+
+.chip {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 2px 7px;
+  border-radius: var(--tsa-radius-sm);
+  background: var(--tsa-bg-surface);
+  border: 1px solid var(--tsa-border);
+  color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: var(--tsa-fs-xs);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.chip:hover {
+  border-color: var(--tsa-primary);
+  background: var(--tsa-bg-hover);
+}
+.chip.sel-chip {
+  border-color: var(--tsa-primary);
+  background: color-mix(in srgb, var(--tsa-primary) 16%, var(--tsa-bg-surface));
+  color: var(--tsa-primary);
+  font-weight: 700;
+}
+
+/* 結構化 DNA 單列資訊條 */
+.dna-detail-bar {
+  margin-top: 10px;
+  padding: 9px 12px;
+  background: var(--tsa-bg-subtle);
+  border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md);
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-secondary);
+}
+.dna-detail-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.dna-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.dna-stat span {
+  color: var(--tsa-text-secondary);
+}
+.dna-stat b {
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--tsa-text-primary);
+  font-size: var(--tsa-fs-table);
+}
+
+/* ── 季節性熱力圖 ── */
+.hm-cell {
+  text-align: center !important;
+  font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: var(--tsa-fs-xs);
+}
+.hm-row:hover td {
+  box-shadow: inset 0 1px 0 var(--tsa-primary), inset 0 -1px 0 var(--tsa-primary);
+}
+
+/* ── 底部料源聲明 ── */
+.note {
+  background: var(--tsa-bg-surface);
+  border: 1px solid var(--tsa-border);
+  border-left: 3px solid var(--tsa-primary);
+  border-radius: var(--tsa-radius-md);
+  padding: 10px 14px;
+  font-size: var(--tsa-fs-xs);
+  color: var(--tsa-text-secondary);
+  line-height: 1.7;
+}
+.note b {
+  color: var(--tsa-text-primary);
+}
+.note a {
+  color: var(--tsa-primary);
+  text-decoration: none;
+}
+.note a:hover {
+  text-decoration: underline;
 }
 </style>
 </head>
 <body>
-<h1>🧬 貨幣特性與季節性雷達（Pair DNA &amp; Seasonality）</h1>
-<p class="asof" id="data-as-of">數據截至：2026-12-18</p>
-<p class="sub">以 2020–2026（7 年本機 <code>Alpari-MT5-Demo</code> 唯讀數據）量化 33 隻商品嘅「震盪 vs 單邊特性」、12 個月季節節奏，並以「近 30 日體制紅綠燈」輔助 SMA／MKD 馬丁調檔</p>
+<div class="tsa-page">
 
-<div class="cards">
-  <div class="card"><div class="k">數據截數日</div><div class="v">2026-12-18</div></div>
-  <div class="card"><div class="k">外匯 28 隻近 30 日紅綠燈</div><div class="v"><span style="color:var(--green)">🟢 12</span> ｜ <span style="color:var(--yellow)">🟡 11</span> ｜ <span style="color:var(--red)">🔴 5</span></div></div>
-  <div class="card"><div class="k">歷史最友善震盪月（FX）</div><div class="v" style="color:var(--green)">8–9 月（段數多、均幅短）</div></div>
-  <div class="card"><div class="k">歷史高危單邊／高波月（FX）</div><div class="v" style="color:var(--red)">3–4 月（高波）· 11 月（強趨勢）</div></div>
-  <div class="card"><div class="k">生成時間（UTC）</div><div class="v">2026-12-19 00:13 UTC</div></div>
-</div>
+  <header class="tsa-header-bar">
+    <h1>🧬 貨幣特性與季節性雷達 <span class="tsa-h1-sub">Pair DNA &amp; Seasonality</span></h1>
+    <div class="tsa-header-meta">
+      <p class="asof" id="data-as-of">數據截至：2026-12-18</p>
+      <span class="gen-stamp" id="gen-at-stamp">生成：2026-12-19 00:13 UTC</span>
+    </div>
+  </header>
+  <p class="sub">以 2020–2026（7 年本機 <code>Alpari-MT5-Demo</code> 唯讀數據，統一 <code>ZigZag(12/5/3) + Merge 35% + 80/15/5</code> 口徑）量化 33 隻商品嘅「震盪 vs 單邊特性」、12 個月季節節奏，並以「近 30 日體制紅綠燈」輔助 SMA／MKD 馬丁調檔。</p>
 
-<!-- 1. 即時近 30 日體制紅綠燈 -->
-<div class="panel">
-  <h2>🚦 ① 近 30 日體制紅綠燈（Regime Switcher — 判斷幾時調檔／換策略）</h2>
-  <p class="sub">以各商品「最近 30 日（H1）」對比「自己過去 1 年分位數」三道客觀閘：① 均幅／ATR &gt; P75（波幅放大）② Merge 留存比 &lt; P25（回調變淺轉單邊）③ 方向趨勢度 ER &gt; P75。0/3＝🟢 正常馬丁｜1/3＝🟡 警戒拉闊 Pip Step｜≥2/3＝🔴 單邊防禦。</p>
-  <div class="bar" id="regCtrls">
-    <button class="pill active" data-rgrp="FX">💱 外匯 28 隻</button>
-    <button class="pill" data-rgrp="XAU">🥇 黃金 5 隻</button>
-    <select id="regLightSel" class="sel">
-      <option value="ALL">全部體制／燈號</option>
-      <option value="s_range">🟢 四態：橫行箱體（雙向 3 層馬丁）</option>
-      <option value="s_slope">🔵 四態：鋸齒斜坡（只做順勢單邊）</option>
-      <option value="s_squeeze">🟡 四態：壓縮蓄力（暫停防變盤）</option>
-      <option value="s_expand">🔴 四態：單邊擴大（停馬丁轉順勢）</option>
-      <option value="red">🚦 三閘紅燈（≥2/3）</option>
-      <option value="yellow">🚦 三閘黃燈（1/3）</option>
-      <option value="green">🚦 三閘綠燈（0/3）</option>
-    </select>
-  </div>
-  <div class="tw" id="regWrap">載入中...</div>
-  <div class="mkd-warn">⚠️ <b>SMA／MKD 換檔鐵律提醒</b>：見 🔴 紅燈建議停開逆勢馬丁新首單或轉順勢；如正運行 <b>MKD</b> 且已有 <b>SO1／SO2</b> 開倉，<b>必須等整批完全平倉後先改設定或重開 MT4</b>，避免層級重置誤接 NO1／NO2。</div>
-</div>
+  <!-- 首屏 3 秒決策 KPI 帶（5 張動態／語義決策卡） -->
+  <div class="tsa-kpi-strip dna-kpi-strip">
+    <div class="tsa-kpi kpi-clickable" id="kpi-fx-card" title="點選燈號即時過濾外匯 28 隻近 30 日體制表">
+      <div class="tsa-kpi-label">💱 外匯 28 隻近 30 日紅綠燈（點燈號過濾）</div>
+      <div class="tsa-kpi-val kpi-lights" id="kpi-fx-lights">
+        <button type="button" class="kpi-light-btn txt-green" data-kgrp="FX" data-klight="green">🟢 12</button>
+        <span class="txt-muted">｜</span>
+        <button type="button" class="kpi-light-btn txt-yellow" data-kgrp="FX" data-klight="yellow">🟡 11</button>
+        <span class="txt-muted">｜</span>
+        <button type="button" class="kpi-light-btn txt-red" data-kgrp="FX" data-klight="red">🔴 5</button>
+      </div>
+      <div class="kpi-sub">綠＝正常馬丁｜黃＝拉闊步距｜紅＝單邊防禦</div>
+    </div>
 
-<!-- 2. 貨幣特性四象限 -->
-<div class="panel">
-  <h2>🧬 ② 貨幣特性四象限（Pair DNA｜2020–2026 年均：段數 × 單段均幅）</h2>
-  <div class="bar" id="dnaTfBtns">
-    <button class="pill active" data-dtf="H1">H1（主要分析）</button>
-    <button class="pill" data-dtf="H4">H4</button>
-    <button class="pill" data-dtf="D1">D1</button>
-    <span id="dnaInfo" style="font-size:0.78rem;color:var(--text2);margin-left:6px"></span>
-  </div>
-  <div class="dna-grid">
-    <div class="svg-wrap" id="dnaSvgWrap">載入圖表中...</div>
-    <div>
-      <div class="quad-cards" id="dnaQuads"></div>
-      <div class="qcard" style="margin-top:8px;border-color:var(--yellow)" id="dnaXauCard"></div>
+    <div class="tsa-kpi kpi-clickable" id="kpi-xau-card" title="點選切換至黃金 5 隻近 30 日體制表">
+      <div class="tsa-kpi-label">🥇 黃金 5 隻近 30 日紅綠燈（點燈號過濾）</div>
+      <div class="tsa-kpi-val kpi-lights" id="kpi-xau-lights">
+        <button type="button" class="kpi-light-btn txt-green" data-kgrp="XAU" data-klight="green">🟢 –</button>
+        <span class="txt-muted">｜</span>
+        <button type="button" class="kpi-light-btn txt-yellow" data-kgrp="XAU" data-klight="yellow">🟡 –</button>
+        <span class="txt-muted">｜</span>
+        <button type="button" class="kpi-light-btn txt-red" data-kgrp="XAU" data-klight="red">🔴 –</button>
+      </div>
+      <div class="kpi-sub">獨立黃金組分位數評估（XAUUSD / XAU 交叉盤）</div>
+    </div>
+
+    <div class="tsa-kpi kpi-clickable" id="kpi-range-card" title="點選篩選當前四態「橫行箱體」可雙向馬丁標的">
+      <div class="tsa-kpi-label">🟢 當前四態可雙向馬丁（橫行箱體）</div>
+      <div class="tsa-kpi-val txt-green" id="kpi-range-val">載入中…</div>
+      <div class="kpi-sub" id="kpi-range-sub">統計選定組別中 state4 = 橫行箱體佔比</div>
+    </div>
+
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">🗓️ 歷史最友善震盪月（FX）</div>
+      <div class="tsa-kpi-val txt-green">8–9 月</div>
+      <div class="kpi-sub">段數多、單段均幅短（橫行箱體比例最高）</div>
+    </div>
+
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">🔥 歷史高危單邊／高波月（FX）</div>
+      <div class="tsa-kpi-val txt-red">3–4 月 · 11 月</div>
+      <div class="kpi-sub">3–4 月高波放大 · 11 月年末強單邊趨勢</div>
     </div>
   </div>
-  <div id="dnaDetail" style="margin-top:10px;font-size:0.8rem;color:var(--text2)">點擊散點圖圓點或右方貨幣標籤，即可查看該品種 7 年 DNA 詳情。</div>
-</div>
 
-<!-- 3. 12 個月季節性熱力圖 -->
-<div class="panel">
-  <h2>🗓️ ③ 12 個月季節性熱力圖（2020–2026 H1｜驗證年中橫行 vs 年尾趨勢）</h2>
-  <div class="bar">
-    <button class="pill active" data-sgrp="FX">💱 外匯 28 隻</button>
-    <button class="pill" data-sgrp="XAU">🥇 黃金 5 隻</button>
-    <select id="sMetric" class="sel">
-      <option value="risk" selected>綜合單邊風險指數（高紅＝高危，低綠＝橫行友善）</option>
-      <option value="ap">單段均幅指數（100＝該幣全年中位）</option>
-      <option value="atr">ATR 波幅指數（100＝該幣全年中位）</option>
-      <option value="sw">段數指數（高＝多來回震盪）</option>
-      <option value="mr">Merge 留存指數（低＝回調淺、易單邊）</option>
-      <option value="er">方向趨勢度 ER（高＝單一方向）</option>
-    </select>
-  </div>
-  <div class="tw" id="seasonSummaryWrap" style="margin-bottom:10px"></div>
-  <div class="tw" style="max-height:460px" id="seasonMatrixWrap">載入中...</div>
-</div>
+  <!-- 1. 即時近 30 日體制紅綠燈 -->
+  <section class="panel tsa-card" id="sec-regime">
+    <h2>🚦 ① 近 30 日體制紅綠燈（Regime Switcher — 判斷幾時調檔／換策略）</h2>
+    <p class="panel-desc">以各商品「最近 30 日（H1）」對比「自己過去 1 年分位數」三道客觀閘：① 均幅／ATR &gt; P75（波幅放大）② Merge 留存比 &lt; P25（回調變淺轉單邊）③ 方向趨勢度 ER &gt; P75。0/3＝🟢 正常馬丁｜1/3＝🟡 警戒拉闊 Pip Step｜≥2/3＝🔴 單邊防禦。</p>
+    <div class="bar tsa-filter-bar" id="regCtrls">
+      <button type="button" class="pill active" data-rgrp="FX">💱 外匯 28 隻</button>
+      <button type="button" class="pill" data-rgrp="XAU">🥇 黃金 5 隻</button>
+      <button type="button" class="pill" data-rgrp="ALL">🌐 全部 33 隻</button>
+      <select id="regLightSel" class="sel" aria-label="篩選體制或燈號">
+        <option value="ALL">全部體制／燈號</option>
+        <option value="s_range">🟢 四態：橫行箱體（雙向 3 層馬丁）</option>
+        <option value="s_slope">🔵 四態：鋸齒斜坡（只做順勢單邊）</option>
+        <option value="s_squeeze">🟡 四態：壓縮蓄力（暫停防變盤）</option>
+        <option value="s_expand">🔴 四態：單邊擴大（停馬丁轉順勢）</option>
+        <option value="red">🚦 三閘紅燈（≥2/3）</option>
+        <option value="yellow">🚦 三閘黃燈（1/3）</option>
+        <option value="green">🚦 三閘綠燈（0/3）</option>
+      </select>
+      <input type="search" id="regSymSearch" class="tsa-input" placeholder="搜尋商品（如 AUDCAD / XAU）…" aria-label="搜尋商品">
+      <span class="filter-count" id="regCount">載入中…</span>
+    </div>
+    <div class="tsa-table-wrap reg-table-wrap" id="regWrap">載入中…</div>
+    <div class="mkd-warn">⚠️ <b>SMA／MKD 換檔鐵律提醒</b>：見 🔴 紅燈建議停開逆勢馬丁新首單或轉順勢；如正運行 <b>MKD</b> 且已有 <b>SO1／SO2</b> 開倉，<b>必須等整批完全平倉後先改設定或重開 MT4</b>，避免層級重置誤接 NO1／NO2。</div>
+  </section>
 
-<!-- 4. 相關性實證 -->
-<div class="panel">
-  <h2>📊 ④ 段數／Merge 留存比 vs 真實波幅 相關性實證（Spearman ρ）</h2>
-  <p class="sub">外匯與黃金嚴格分組：外匯段數與獨立 ATR 幾乎零相關，但與單段波幅（80%上限／均幅）呈穩定負相關（代表段數量嘅係「震盪 vs 單邊」形態）；黃金於 H1／H4 則因劇烈雙向洗盤呈正相關。</p>
-  <div class="tw">
-    <table class="t">
-      <thead>
-        <tr><th>分組</th><th>週期</th><th>完整年樣本</th><th>段數 vs ATR</th><th>段數 vs 高低差</th><th>段數 vs 80%上限</th><th>段數 vs 單段均幅</th><th>Merge比 vs 80%上限</th><th>Merge比 vs 單段均幅</th></tr>
-      </thead>
-      <tbody><tr><td>💱 外匯 28 隻</td><td><b>H1</b></td><td>196</td><td class='m'>-0.093</td><td class='m'>-0.217</td><td class='m'>-0.202</td><td class='m'>-0.221</td><td class='m'>-0.127</td><td class='m'>-0.145</td></tr><tr><td>💱 外匯 28 隻</td><td><b>H4</b></td><td>196</td><td class='m'>-0.047</td><td class='m'>-0.192</td><td class='m'>-0.264</td><td class='m'>-0.275</td><td class='m'>-0.235</td><td class='m'>-0.252</td></tr><tr><td>💱 外匯 28 隻</td><td><b>D1</b></td><td>196</td><td class='m'>-0.088</td><td class='m'>-0.231</td><td class='m'>-0.44</td><td class='m'>-0.384</td><td class='m'>-0.222</td><td class='m'>-0.186</td></tr><tr><td>🥇 黃金 5 隻</td><td><b>H1</b></td><td>21</td><td class='m'>0.421</td><td class='m'>0.336</td><td class='m'>0.425</td><td class='m'>0.314</td><td class='m'>0.569</td><td class='m'>0.474</td></tr><tr><td>🥇 黃金 5 隻</td><td><b>H4</b></td><td>21</td><td class='m'>0.291</td><td class='m'>0.16</td><td class='m'>0.316</td><td class='m'>0.322</td><td class='m'>0.449</td><td class='m'>0.448</td></tr><tr><td>🥇 黃金 5 隻</td><td><b>D1</b></td><td>21</td><td class='m'>-0.326</td><td class='m'>-0.29</td><td class='m'>-0.395</td><td class='m'>-0.305</td><td class='m'>-0.203</td><td class='m'>-0.14</td></tr></tbody>
-    </table>
-  </div>
-</div>
+  <!-- 2. 貨幣特性四象限 -->
+  <section class="panel tsa-card" id="sec-dna">
+    <h2>🧬 ② 貨幣特性四象限（Pair DNA｜2020–2026 年均：段數 × 單段均幅）</h2>
+    <div class="bar tsa-filter-bar" id="dnaTfBtns">
+      <button type="button" class="pill active" data-dtf="H1">H1（主要分析）</button>
+      <button type="button" class="pill" data-dtf="H4">H4</button>
+      <button type="button" class="pill" data-dtf="D1">D1</button>
+      <span id="dnaInfo" style="font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);margin-left:4px"></span>
+    </div>
+    <div class="dna-grid">
+      <div class="svg-wrap" id="dnaSvgWrap">載入圖表中…</div>
+      <div style="min-width:0">
+        <div class="quad-cards" id="dnaQuads"></div>
+        <div class="qcard xau-card" id="dnaXauCard"></div>
+      </div>
+    </div>
+    <div class="dna-detail-bar" id="dnaDetail">點選散點圖圓點或右方貨幣標籤，即可查看該品種 7 年 DNA 詳情。</div>
+  </section>
 
-<div class="note">
-  <b>料源與演算法聲明（如實記錄）</b><br>
-  · 本頁數據由 <code>scripts/build_pair_dna_seasonality.py</code> 純本地 Python 讀取本機 MT5（<code>Alpari-MT5-Demo</code>）2020–2026 歷史燭生成（計算本身 0 AI Token），採用統一 <code>ZigZag(12/5/3) + Merge 35% + 80/15/5</code> 口徑。<br>
-  · 數據 JSON：<a href="pair_dna_data.json"><code>pair_dna_data.json</code></a>｜返回：<a href="../volatility_table/index.html">📊 波幅表重製版</a>
+  <!-- 3. 12 個月季節性熱力圖 -->
+  <section class="panel tsa-card" id="sec-season">
+    <h2>🗓️ ③ 12 個月季節性熱力圖（2020–2026 H1｜驗證年中橫行 vs 年尾趨勢）</h2>
+    <div class="bar tsa-filter-bar">
+      <button type="button" class="pill active" data-sgrp="FX">💱 外匯 28 隻</button>
+      <button type="button" class="pill" data-sgrp="XAU">🥇 黃金 5 隻</button>
+      <select id="sMetric" class="sel" aria-label="季節性指標">
+        <option value="risk" selected>綜合單邊風險指數（高紅＝高危，低綠＝橫行友善）</option>
+        <option value="ap">單段均幅指數（100＝該幣全年中位）</option>
+        <option value="atr">ATR 波幅指數（100＝該幣全年中位）</option>
+        <option value="sw">段數指數（高＝多來回震盪）</option>
+        <option value="mr">Merge 留存指數（低＝回調淺、易單邊）</option>
+        <option value="er">方向趨勢度 ER（高＝單一方向）</option>
+      </select>
+    </div>
+    <div class="tsa-table-wrap" id="seasonSummaryWrap" style="margin-bottom:10px"></div>
+    <div class="tsa-table-wrap season-matrix-wrap" id="seasonMatrixWrap">載入中…</div>
+  </section>
+
+  <!-- 4. 相關性實證 -->
+  <section class="panel tsa-card" id="sec-corr">
+    <h2>📊 ④ 段數／Merge 留存比 vs 真實波幅 相關性實證（Spearman ρ）</h2>
+    <p class="panel-desc">外匯與黃金嚴格分組：外匯段數與獨立 ATR 幾乎零相關，但與單段波幅（80%上限／均幅）呈穩定負相關（代表段數量嘅係「震盪 vs 單邊」形態）；黃金於 H1／H4 則因劇烈雙向洗盤呈正相關。</p>
+    <div class="tsa-table-wrap">
+      <table class="tsa-table">
+        <thead>
+          <tr>
+            <th class="tsa-sticky-col">分組</th>
+            <th class="ctr-hdr">週期</th>
+            <th class="num-hdr">完整年樣本</th>
+            <th class="num-hdr">段數 vs ATR</th>
+            <th class="num-hdr">段數 vs 高低差</th>
+            <th class="num-hdr">段數 vs 80%上限</th>
+            <th class="num-hdr">段數 vs 單段均幅</th>
+            <th class="num-hdr">Merge比 vs 80%上限</th>
+            <th class="num-hdr">Merge比 vs 單段均幅</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="tsa-sticky-col">💱 外匯 28 隻</td><td class="ctr-cell m"><b>H1</b></td><td class="tsa-num">196</td><td class="tsa-num">-0.093</td><td class="tsa-num">-0.217</td><td class="tsa-num">-0.202</td><td class="tsa-num">-0.221</td><td class="tsa-num">-0.127</td><td class="tsa-num">-0.145</td></tr>
+          <tr><td class="tsa-sticky-col">💱 外匯 28 隻</td><td class="ctr-cell m"><b>H4</b></td><td class="tsa-num">196</td><td class="tsa-num">-0.047</td><td class="tsa-num">-0.192</td><td class="tsa-num">-0.264</td><td class="tsa-num">-0.275</td><td class="tsa-num">-0.235</td><td class="tsa-num">-0.252</td></tr>
+          <tr><td class="tsa-sticky-col">💱 外匯 28 隻</td><td class="ctr-cell m"><b>D1</b></td><td class="tsa-num">196</td><td class="tsa-num">-0.088</td><td class="tsa-num">-0.231</td><td class="tsa-num">-0.440</td><td class="tsa-num">-0.384</td><td class="tsa-num">-0.222</td><td class="tsa-num">-0.186</td></tr>
+          <tr><td class="tsa-sticky-col">🥇 黃金 5 隻</td><td class="ctr-cell m"><b>H1</b></td><td class="tsa-num">21</td><td class="tsa-num">0.421</td><td class="tsa-num">0.336</td><td class="tsa-num">0.425</td><td class="tsa-num">0.314</td><td class="tsa-num">0.569</td><td class="tsa-num">0.474</td></tr>
+          <tr><td class="tsa-sticky-col">🥇 黃金 5 隻</td><td class="ctr-cell m"><b>H4</b></td><td class="tsa-num">21</td><td class="tsa-num">0.291</td><td class="tsa-num">0.160</td><td class="tsa-num">0.316</td><td class="tsa-num">0.322</td><td class="tsa-num">0.449</td><td class="tsa-num">0.448</td></tr>
+          <tr><td class="tsa-sticky-col">🥇 黃金 5 隻</td><td class="ctr-cell m"><b>D1</b></td><td class="tsa-num">21</td><td class="tsa-num">-0.326</td><td class="tsa-num">-0.290</td><td class="tsa-num">-0.395</td><td class="tsa-num">-0.305</td><td class="tsa-num">-0.203</td><td class="tsa-num">-0.140</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="note">
+    <b>料源與演算法聲明（如實記錄）</b><br>
+    · 本頁數據由 <code>scripts/build_pair_dna_seasonality.py</code> 純本機 Python 讀取本機 MT5（<code>Alpari-MT5-Demo</code>）2020–2026 歷史燭生成（計算本身 0 AI Token），採用統一 <code>ZigZag(12/5/3) + Merge 35% + 80/15/5</code> 口徑。<br>
+    · 數據 JSON：<a href="pair_dna_data.json"><code>pair_dna_data.json</code></a>｜返回：<a href="../volatility_table/index.html">📊 波幅表重製版</a>
+  </footer>
+
 </div>
 
 <script>
 let DATA = null;
-let regGrp = 'FX', dnaTf = 'H1', seasonGrp = 'FX';
+let regGrp = 'FX', dnaTf = 'H1', seasonGrp = 'FX', selectedDnaSym = null;
+
+function getTsaThemeTokens() {
+  const cs = getComputedStyle(document.documentElement);
+  const pick = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  return {
+    isLight,
+    bgCanvas: pick('--tsa-bg-canvas', isLight ? '#F4F6F9' : '#0B0F17'),
+    bgSurface: pick('--tsa-bg-surface', isLight ? '#FFFFFF' : '#131B2B'),
+    bgSubtle: pick('--tsa-bg-subtle', isLight ? '#F8FAFC' : '#182235'),
+    border: pick('--tsa-border', isLight ? '#E2E8F0' : '#23304A'),
+    borderStrong: pick('--tsa-border-strong', isLight ? '#CBD5E1' : '#35486B'),
+    textPrimary: pick('--tsa-text-primary', isLight ? '#0F172A' : '#E6EDF5'),
+    textSecondary: pick('--tsa-text-secondary', isLight ? '#475569' : '#94A3B8'),
+    textMuted: pick('--tsa-text-muted', isLight ? '#94A3B8' : '#5E718D'),
+    primary: pick('--tsa-primary', isLight ? '#0284C7' : '#38BDF8'),
+    accent: pick('--tsa-accent', isLight ? '#2563EB' : '#60A5FA'),
+    success: pick('--tsa-success', isLight ? '#16A34A' : '#22C55E'),
+    successBg: pick('--tsa-success-bg', isLight ? 'rgba(22, 163, 74, 0.10)' : 'rgba(34, 197, 94, 0.14)'),
+    warning: pick('--tsa-warning', isLight ? '#D97706' : '#F59E0B'),
+    warningBg: pick('--tsa-warning-bg', isLight ? 'rgba(217, 119, 6, 0.10)' : 'rgba(245, 158, 11, 0.14)'),
+    danger: pick('--tsa-danger', isLight ? '#DC2626' : '#EF4444'),
+    dangerBg: pick('--tsa-danger-bg', isLight ? 'rgba(220, 38, 38, 0.10)' : 'rgba(239, 68, 68, 0.14)')
+  };
+}
+
+function bindThemeChange(onRedraw) {
+  window.addEventListener('tsa-theme-change', onRedraw);
+  const obs = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.attributeName === 'data-theme') {
+        onRedraw();
+        break;
+      }
+    }
+  });
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
 
 function loadData() {
   if (DATA) return Promise.resolve(DATA);
   return fetch('pair_dna_data.json').then(r => r.json()).then(j => { DATA = j; return j; });
 }
 
+function updateTopKpis() {
+  if (!DATA || !DATA.regime_30d) return;
+  const entries = Object.values(DATA.regime_30d);
+  const countGroup = (grp) => {
+    const sub = grp === 'ALL' ? entries : entries.filter(v => v.group === grp);
+    let g = 0, y = 0, r = 0, rangeCnt = 0;
+    sub.forEach(v => {
+      if (v.light === 'green') g++;
+      else if (v.light === 'yellow') y++;
+      else if (v.light === 'red') r++;
+      const st = v.state4 || (v.light === 'red' ? 'expand' : 'range');
+      if (st === 'range') rangeCnt++;
+    });
+    return { total: sub.length, g, y, r, rangeCnt };
+  };
+
+  const fx = countGroup('FX');
+  const xau = countGroup('XAU');
+  const cur = countGroup(regGrp);
+
+  document.getElementById('kpi-fx-lights').innerHTML =
+    '<button type="button" class="kpi-light-btn txt-green" data-kgrp="FX" data-klight="green">🟢 ' + fx.g + '</button>'
+    + '<span class="txt-muted">｜</span>'
+    + '<button type="button" class="kpi-light-btn txt-yellow" data-kgrp="FX" data-klight="yellow">🟡 ' + fx.y + '</button>'
+    + '<span class="txt-muted">｜</span>'
+    + '<button type="button" class="kpi-light-btn txt-red" data-kgrp="FX" data-klight="red">🔴 ' + fx.r + '</button>';
+
+  document.getElementById('kpi-xau-lights').innerHTML =
+    '<button type="button" class="kpi-light-btn txt-green" data-kgrp="XAU" data-klight="green">🟢 ' + xau.g + '</button>'
+    + '<span class="txt-muted">｜</span>'
+    + '<button type="button" class="kpi-light-btn txt-yellow" data-kgrp="XAU" data-klight="yellow">🟡 ' + xau.y + '</button>'
+    + '<span class="txt-muted">｜</span>'
+    + '<button type="button" class="kpi-light-btn txt-red" data-kgrp="XAU" data-klight="red">🔴 ' + xau.r + '</button>';
+
+  const pct = cur.total ? Math.round((cur.rangeCnt / cur.total) * 100) : 0;
+  const grpLabel = regGrp === 'FX' ? '外匯 28 隻' : (regGrp === 'XAU' ? '黃金 5 隻' : '全部 33 隻');
+  document.getElementById('kpi-range-val').textContent = cur.rangeCnt + ' / ' + cur.total + ' 隻 (' + pct + '%)';
+  document.getElementById('kpi-range-sub').textContent = '當前「' + grpLabel + '」處於橫行箱體比例（點選篩選）';
+}
+
+function setRegGroupUI(grp) {
+  regGrp = grp;
+  document.querySelectorAll('#regCtrls button[data-rgrp]').forEach(x => {
+    x.classList.toggle('active', x.dataset.rgrp === grp);
+  });
+}
+
 function renderRegime() {
+  if (!DATA || !DATA.regime_30d) return;
+  updateTopKpis();
   const lightF = document.getElementById('regLightSel').value;
-  const items = Object.entries(DATA.regime_30d)
-    .filter(([s, v]) => {
-      if (v.group !== regGrp) return false;
+  const qRaw = (document.getElementById('regSymSearch').value || '').trim().toUpperCase();
+
+  const groupEntries = Object.entries(DATA.regime_30d).filter(([, v]) => regGrp === 'ALL' || v.group === regGrp);
+  const items = groupEntries
+    .filter(([sym, v]) => {
+      if (qRaw && sym.toUpperCase().indexOf(qRaw) === -1) return false;
       if (lightF === 'ALL') return true;
-      if (lightF.startsWith('s_')) return v.state4 === lightF.slice(2);
+      const st = v.state4 || (v.light === 'red' ? 'expand' : 'range');
+      if (lightF.startsWith('s_')) return st === lightF.slice(2);
       return v.light === lightF;
     })
     .sort((a, b) => b[1].hits - a[1].hits || b[1].cur.avg_pips - a[1].cur.avg_pips);
+
+  document.getElementById('regCount').textContent = '顯示 ' + items.length + ' / ' + groupEntries.length + ' 隻';
+
   const badgeMap = {
-    red: '<span class="badge b-red">🔴 紅燈</span>',
-    yellow: '<span class="badge b-yellow">🟡 黃燈</span>',
-    green: '<span class="badge b-green">🟢 綠燈</span>',
+    red: '<span class="tsa-badge tsa-badge-red">🔴 紅燈</span>',
+    yellow: '<span class="tsa-badge tsa-badge-yellow">🟡 黃燈</span>',
+    green: '<span class="tsa-badge tsa-badge-green">🟢 綠燈</span>',
   };
   const stateMap = {
-    range:   '<span class="badge b-green">🟢 橫行箱體</span>',
-    slope:   '<span class="badge b-blue">🔵 鋸齒斜坡</span>',
-    squeeze: '<span class="badge b-yellow">🟡 壓縮蓄力</span>',
-    expand:  '<span class="badge b-red">🔴 單邊擴大</span>',
+    range:   '<span class="tsa-badge tsa-badge-green">🟢 橫行箱體</span>',
+    slope:   '<span class="tsa-badge tsa-badge-blue">🔵 鋸齒斜坡</span>',
+    squeeze: '<span class="tsa-badge tsa-badge-yellow">🟡 壓縮蓄力</span>',
+    expand:  '<span class="tsa-badge tsa-badge-red">🔴 單邊擴大</span>',
   };
   const advice4Map = {
     range:   '區間震盪友善 — 可雙向 3 層內馬丁',
@@ -192,72 +764,144 @@ function renderRegime() {
     squeeze: '波幅壓縮蓄力 — 暫停開新循環，防突破變盤',
     expand:  '單邊擴大／高危 — 停逆勢馬丁轉順勢（MKD 須等平倉）',
   };
+
   let rows = '';
   items.forEach(([sym, v]) => {
     const sh = v.shape || { chop: 50, r2: 0, slope_dir: 'FLAT', net_hl: 0, atr_ratio: 1, bbw_pct: 50 };
     const st = v.state4 || (v.light === 'red' ? 'expand' : 'range');
-    const dirTag = st === 'slope' ? (sh.slope_dir === 'UP' ? ' ↑買' : ' ↓賣') : '';
+    const dirTag = st === 'slope' ? (sh.slope_dir === 'UP' ? ' <b class="txt-blue">↑買</b>' : ' <b class="txt-blue">↓賣</b>') : '';
     const g1 = v.gates.vol_hi ? '🔴波幅' : '⚪';
     const g2 = v.gates.mr_lo ? '🔴淺回調' : '⚪';
     const g3 = v.gates.er_hi ? '🔴ER高' : '⚪';
-    rows += '<tr><td class="m">' + sym + '</td>'
-      + '<td style="text-align:center">' + (stateMap[st] || '') + dirTag + '</td>'
-      + '<td style="text-align:center">' + badgeMap[v.light] + ' (' + v.hits + '/3)</td>'
-      + '<td class="m">' + sh.chop + ' / ' + sh.r2 + '</td>'
-      + '<td class="m">' + sh.atr_ratio + '× / P' + sh.bbw_pct + '</td>'
-      + '<td class="m">' + v.cur.avg_pips + 'p <span style="color:var(--text2)">(' + v.bench.p75_ap + ')</span></td>'
-      + '<td class="m">' + v.cur.mr + ' <span style="color:var(--text2)">(' + v.bench.p25_mr + ')</span></td>'
-      + '<td style="text-align:left;font-size:0.74rem">' + g1 + '·' + g2 + '·' + g3 + '</td>'
-      + '<td style="text-align:left;font-size:0.75rem;color:var(--text2)">' + advice4Map[st] + '</td></tr>';
+    rows += '<tr>'
+      + '<td class="tsa-sticky-col">' + sym + '</td>'
+      + '<td class="ctr-cell">' + (stateMap[st] || '') + dirTag + '</td>'
+      + '<td class="ctr-cell m">' + (badgeMap[v.light] || '') + ' (' + v.hits + '/3)</td>'
+      + '<td class="tsa-num">' + sh.chop + ' / ' + sh.r2 + '</td>'
+      + '<td class="tsa-num">' + sh.atr_ratio + '× / P' + sh.bbw_pct + '</td>'
+      + '<td class="tsa-num">' + v.cur.avg_pips + 'p <span class="txt-muted">(' + v.bench.p75_ap + ')</span></td>'
+      + '<td class="tsa-num">' + v.cur.mr + ' <span class="txt-muted">(' + v.bench.p25_mr + ')</span></td>'
+      + '<td class="gate-cell">' + g1 + ' · ' + g2 + ' · ' + g3 + '</td>'
+      + '<td class="advice-cell">' + (advice4Map[st] || '') + '</td>'
+      + '</tr>';
   });
-  if (!rows) rows = '<tr><td colspan="9" style="text-align:center;color:var(--text2)">目前無符合該篩選條件嘅商品</td></tr>';
-  document.getElementById('regWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th><th>四態判別</th><th>三閘燈號</th><th>CHOP / R²</th><th>ATR比 / BBW分位</th><th>近30日均幅(P75)</th><th>Merge留存(P25)</th><th>三閘明細</th><th>策略操作建議</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  if (!rows) {
+    rows = '<tr><td colspan="9" class="ctr-cell txt-muted" style="padding:18px">目前無符合該篩選或搜尋條件嘅商品</td></tr>';
+  }
+  document.getElementById('regWrap').innerHTML =
+    '<table class="tsa-table">'
+    + '<thead><tr>'
+    + '<th class="tsa-sticky-col">商品</th>'
+    + '<th class="ctr-hdr">四態判別</th>'
+    + '<th class="ctr-hdr">三閘燈號</th>'
+    + '<th class="num-hdr">CHOP / R²</th>'
+    + '<th class="num-hdr">ATR比 / BBW分位</th>'
+    + '<th class="num-hdr">近30日均幅(P75)</th>'
+    + '<th class="num-hdr">Merge留存(P25)</th>'
+    + '<th>三閘明細</th>'
+    + '<th>策略操作建議</th>'
+    + '</tr></thead>'
+    + '<tbody>' + rows + '</tbody></table>';
 }
 
 function showDnaDetail(x) {
-  const qName = { Q1: '🟢 Q1 多段短幅（馬丁友善）', Q2: '🔴 Q2 少段長幅（單邊殺手）', Q3: '🟡 Q3 多段長幅（雙向高波動）', Q4: '⚪ Q4 少段短幅（低波／注意黏性）' }[x.quad] || '🥇 黃金獨立組';
-  document.getElementById('dnaDetail').innerHTML = '<b>' + x.sym + '</b>（' + dnaTf + '，' + x.years + ' 年平均）｜象限：<b>' + qName + '</b>｜年均段數：<b>' + x.swings + '</b>｜單段均幅：<b>' + x.avg_pips + 'p</b>｜80%上限：<b>' + x.hi80 + 'p</b>｜5%極端：<b>' + x.hi5 + 'p</b>｜ATR：<b>' + x.atr + 'p</b>｜Merge 留存比：<b>' + x.mr + '</b>';
+  if (!x) return;
+  selectedDnaSym = x.sym;
+  const qBadgeMap = {
+    Q1: '<span class="tsa-badge tsa-badge-green">🟢 Q1 多段短幅（馬丁友善）</span>',
+    Q2: '<span class="tsa-badge tsa-badge-red">🔴 Q2 少段長幅（單邊殺手）</span>',
+    Q3: '<span class="tsa-badge tsa-badge-yellow">🟡 Q3 多段長幅（雙向高波）</span>',
+    Q4: '<span class="tsa-badge tsa-badge-muted">⚪ Q4 少段短幅（低波／注意黏性）</span>'
+  };
+  const qBadge = qBadgeMap[x.quad] || '<span class="tsa-badge tsa-badge-yellow">🥇 黃金獨立組</span>';
+
+  document.getElementById('dnaDetail').innerHTML =
+    '<div class="dna-detail-grid">'
+    + '<span class="dna-stat"><b>' + x.sym + '</b> <span>（' + dnaTf + ' · ' + x.years + ' 年平均）</span></span>'
+    + qBadge
+    + '<span class="dna-stat"><span>年均段數</span><b>' + x.swings + '</b></span>'
+    + '<span class="dna-stat"><span>單段均幅</span><b>' + x.avg_pips + 'p</b></span>'
+    + '<span class="dna-stat"><span>80%上限</span><b>' + x.hi80 + 'p</b></span>'
+    + '<span class="dna-stat"><span>5%極端</span><b>' + x.hi5 + 'p</b></span>'
+    + '<span class="dna-stat"><span>ATR</span><b>' + x.atr + 'p</b></span>'
+    + '<span class="dna-stat"><span>Merge 留存比</span><b>' + x.mr + '</b></span>'
+    + '</div>';
+
+  document.querySelectorAll('#dnaQuads .chip, #dnaXauCard .chip').forEach(ch => {
+    const sym = ch.dataset.sym || ch.dataset.xau;
+    ch.classList.toggle('sel-chip', sym === selectedDnaSym);
+  });
+  document.querySelectorAll('#dnaSvgWrap .dna-pt circle.pt-ring').forEach(ring => {
+    ring.setAttribute('opacity', ring.dataset.sym === selectedDnaSym ? '1' : '0');
+  });
 }
 
 function renderDna() {
+  if (!DATA || !DATA.pair_dna || !DATA.pair_dna[dnaTf]) return;
+  const tk = getTsaThemeTokens();
   const block = DATA.pair_dna[dnaTf];
   const fx = block.fx, xau = block.xau;
   const mSw = block.fx_med_swings, mAp = block.fx_med_avg_pips;
   document.getElementById('dnaInfo').textContent = '外匯 28 隻中位切線：年均 ' + mSw + ' 段 × 均幅 ' + mAp + ' pips';
 
-  // SVG Scatter Plot (FX 28)
-  const W = 560, H = 360, P = 46;
+  const W = 580, H = 370, P = 48;
+  const plotW = W - 2 * P, plotH = H - 2 * P;
   const xs = fx.map(d => d.swings), ys = fx.map(d => d.avg_pips);
   const minX = Math.min(...xs) * 0.92, maxX = Math.max(...xs) * 1.05;
   const minY = Math.min(...ys) * 0.85, maxY = Math.max(...ys) * 1.08;
-  const sx = v => P + ((v - minX) / (maxX - minX || 1)) * (W - 2 * P);
-  const sy = v => H - P - ((v - minY) / (maxY - minY || 1)) * (H - 2 * P);
+  const sx = v => P + ((v - minX) / (maxX - minX || 1)) * plotW;
+  const sy = v => H - P - ((v - minY) / (maxY - minY || 1)) * plotH;
   const mx = sx(mSw), my = sy(mAp);
-  const colMap = { Q1: '#22C55E', Q2: '#EF4444', Q3: '#EAB308', Q4: '#94A3B8' };
+  const colMap = {
+    Q1: tk.success,
+    Q2: tk.danger,
+    Q3: tk.warning,
+    Q4: tk.textSecondary
+  };
 
-  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:600px;display:block;margin:0 auto">';
-  svg += '<rect x="' + P + '" y="' + P + '" width="' + (W - 2 * P) + '" height="' + (H - 2 * P) + '" fill="none" stroke="#2A3650"/>';
-  svg += '<line x1="' + mx + '" y1="' + P + '" x2="' + mx + '" y2="' + (H - P) + '" stroke="#5CA8FF" stroke-dasharray="4,4" opacity="0.7"/>';
-  svg += '<line x1="' + P + '" y1="' + my + '" x2="' + (W - P) + '" y2="' + my + '" stroke="#5CA8FF" stroke-dasharray="4,4" opacity="0.7"/>';
-  svg += '<text x="' + (W - P - 4) + '" y="' + (H - P - 6) + '" text-anchor="end" fill="#22C55E" font-size="11">Q1 多段短幅（馬丁友善）</text>';
-  svg += '<text x="' + (P + 6) + '" y="' + (P + 14) + '" fill="#EF4444" font-size="11">Q2 少段長幅（單邊殺手）</text>';
-  svg += '<text x="' + (W - P - 4) + '" y="' + (P + 14) + '" text-anchor="end" fill="#EAB308" font-size="11">Q3 多段長幅（雙向高波）</text>';
-  svg += '<text x="' + (P + 6) + '" y="' + (H - P - 6) + '" fill="#94A3B8" font-size="11">Q4 少段短幅</text>';
-  svg += '<text x="' + (W / 2) + '" y="' + (H - 10) + '" text-anchor="middle" fill="#A8B4C4" font-size="11">年均合併段數（越右越頻密來回）→</text>';
-  svg += '<text x="14" y="' + (H / 2) + '" text-anchor="middle" fill="#A8B4C4" font-size="11" transform="rotate(-90 14 ' + (H / 2) + ')">單段均幅 pips（越高波幅越大）→</text>';
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:620px;display:block;margin:0 auto">';
+  svg += '<rect x="' + P + '" y="' + P + '" width="' + plotW + '" height="' + plotH + '" rx="4" fill="' + tk.bgSubtle + '" stroke="' + tk.borderStrong + '" stroke-width="1"/>';
+
+  [0.25, 0.75].forEach(ratio => {
+    const gx = (P + plotW * ratio).toFixed(1);
+    const gy = (P + plotH * ratio).toFixed(1);
+    svg += '<line x1="' + gx + '" y1="' + P + '" x2="' + gx + '" y2="' + (H - P) + '" stroke="' + tk.border + '" stroke-dasharray="2,4"/>';
+    svg += '<line x1="' + P + '" y1="' + gy + '" x2="' + (W - P) + '" y2="' + gy + '" stroke="' + tk.border + '" stroke-dasharray="2,4"/>';
+  });
+
+  svg += '<line x1="' + mx.toFixed(1) + '" y1="' + P + '" x2="' + mx.toFixed(1) + '" y2="' + (H - P) + '" stroke="' + tk.primary + '" stroke-width="1.3" stroke-dasharray="4,4" opacity="0.85"/>';
+  svg += '<line x1="' + P + '" y1="' + my.toFixed(1) + '" x2="' + (W - P) + '" y2="' + my.toFixed(1) + '" stroke="' + tk.primary + '" stroke-width="1.3" stroke-dasharray="4,4" opacity="0.85"/>';
+
+  svg += '<text x="' + (W - P - 6) + '" y="' + (H - P - 7) + '" text-anchor="end" fill="' + tk.success + '" font-size="11" font-weight="600">Q1 多段短幅（馬丁友善）</text>';
+  svg += '<text x="' + (P + 6) + '" y="' + (P + 15) + '" fill="' + tk.danger + '" font-size="11" font-weight="600">Q2 少段長幅（單邊殺手）</text>';
+  svg += '<text x="' + (W - P - 6) + '" y="' + (P + 15) + '" text-anchor="end" fill="' + tk.warning + '" font-size="11" font-weight="600">Q3 多段長幅（雙向高波）</text>';
+  svg += '<text x="' + (P + 6) + '" y="' + (H - P - 7) + '" fill="' + tk.textSecondary + '" font-size="11" font-weight="600">Q4 少段短幅</text>';
+
+  svg += '<text x="' + P + '" y="' + (H - P + 14) + '" text-anchor="start" fill="' + tk.textSecondary + '" font-size="10" font-family="var(--tsa-font-mono)">' + Math.round(minX) + '</text>';
+  svg += '<text x="' + mx.toFixed(1) + '" y="' + (H - P + 14) + '" text-anchor="middle" fill="' + tk.primary + '" font-size="10" font-weight="600" font-family="var(--tsa-font-mono)">中位 ' + mSw + '</text>';
+  svg += '<text x="' + (W - P) + '" y="' + (H - P + 14) + '" text-anchor="end" fill="' + tk.textSecondary + '" font-size="10" font-family="var(--tsa-font-mono)">' + Math.round(maxX) + '</text>';
+  svg += '<text x="' + (P - 5) + '" y="' + (H - P) + '" text-anchor="end" fill="' + tk.textSecondary + '" font-size="10" font-family="var(--tsa-font-mono)">' + Math.round(minY) + '</text>';
+  svg += '<text x="' + (P - 5) + '" y="' + (my + 3).toFixed(1) + '" text-anchor="end" fill="' + tk.primary + '" font-size="10" font-weight="600" font-family="var(--tsa-font-mono)">' + mAp + '</text>';
+  svg += '<text x="' + (P - 5) + '" y="' + (P + 8) + '" text-anchor="end" fill="' + tk.textSecondary + '" font-size="10" font-family="var(--tsa-font-mono)">' + Math.round(maxY) + '</text>';
+
+  svg += '<text x="' + (W / 2) + '" y="' + (H - 8) + '" text-anchor="middle" fill="' + tk.textSecondary + '" font-size="11">年均合併段數（越右越頻密來回）→</text>';
+  svg += '<text x="13" y="' + (H / 2) + '" text-anchor="middle" fill="' + tk.textSecondary + '" font-size="11" transform="rotate(-90 13 ' + (H / 2) + ')">單段均幅 pips（越高波幅越大）→</text>';
+
   fx.forEach((d, idx) => {
     const cx = sx(d.swings), cy = sy(d.avg_pips);
+    const isSel = selectedDnaSym === d.sym;
     svg += '<g class="dna-pt" data-idx="' + idx + '" style="cursor:pointer">'
-      + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5.5" fill="' + colMap[d.quad] + '" opacity="0.88"/>'
-      + '<text x="' + (cx + 7).toFixed(1) + '" y="' + (cy + 3).toFixed(1) + '" fill="#E6EDF5" font-size="9.5" font-family="Consolas,monospace">' + d.sym + '</text></g>';
+      + '<circle class="pt-ring" data-sym="' + d.sym + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="8.5" fill="none" stroke="' + tk.primary + '" stroke-width="2" opacity="' + (isSel ? '1' : '0') + '"/>'
+      + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5" fill="' + (colMap[d.quad] || tk.textSecondary) + '" stroke="' + tk.bgSurface + '" stroke-width="1.2"/>'
+      + '<text x="' + (cx + 7).toFixed(1) + '" y="' + (cy + 3).toFixed(1) + '" fill="' + tk.textPrimary + '" font-size="9.5" font-family="var(--tsa-font-mono)">' + d.sym + '</text></g>';
   });
   svg += '</svg>';
   document.getElementById('dnaSvgWrap').innerHTML = svg;
+
   document.querySelectorAll('.dna-pt').forEach(el => {
     el.addEventListener('click', () => showDnaDetail(fx[parseInt(el.dataset.idx, 10)]));
   });
 
-  // Quadrant cards
   const qMeta = [
     ['Q1', 'q1', '🟢 Q1 多段短幅（馬丁友善）'],
     ['Q2', 'q2', '🔴 Q2 少段長幅（單邊殺手）'],
@@ -266,11 +910,16 @@ function renderDna() {
   ];
   document.getElementById('dnaQuads').innerHTML = qMeta.map(([q, cls, title]) => {
     const list = fx.filter(d => d.quad === q).sort((a, b) => a.avg_pips - b.avg_pips);
-    const chips = list.map(d => '<span class="chip" data-sym="' + d.sym + '">' + d.sym + ' ' + d.avg_pips + 'p</span>').join('');
+    const chips = list.map(d => '<span class="chip' + (selectedDnaSym === d.sym ? ' sel-chip' : '') + '" data-sym="' + d.sym + '">' + d.sym + ' ' + d.avg_pips + 'p</span>').join('');
     return '<div class="qcard ' + cls + '"><h3>' + title + ' (' + list.length + ')</h3><div>' + chips + '</div></div>';
   }).join('');
-  document.getElementById('dnaXauCard').innerHTML = '<h3 style="color:var(--yellow)">🥇 黃金 5 隻獨立 DNA（' + dnaTf + ' 年均）</h3><div>'
-    + xau.sort((a, b) => b.avg_pips - a.avg_pips).map(d => '<span class="chip" data-xau="' + d.sym + '">' + d.sym + '：' + d.swings + '段 / 均' + d.avg_pips + 'p / 80%=' + d.hi80 + 'p</span>').join('') + '</div>';
+
+  document.getElementById('dnaXauCard').innerHTML =
+    '<h3>🥇 黃金 5 隻獨立 DNA（' + dnaTf + ' 年均）</h3><div>'
+    + xau.slice().sort((a, b) => b.avg_pips - a.avg_pips).map(d =>
+        '<span class="chip' + (selectedDnaSym === d.sym ? ' sel-chip' : '') + '" data-xau="' + d.sym + '">' + d.sym + '：' + d.swings + '段 / 均' + d.avg_pips + 'p / 80%=' + d.hi80 + 'p</span>'
+      ).join('')
+    + '</div>';
 
   document.querySelectorAll('#dnaQuads .chip').forEach(el => {
     el.addEventListener('click', () => {
@@ -284,57 +933,108 @@ function renderDna() {
       if (found) showDnaDetail(found);
     });
   });
+
+  if (selectedDnaSym) {
+    const curItem = fx.find(d => d.sym === selectedDnaSym) || xau.find(d => d.sym === selectedDnaSym);
+    if (curItem) showDnaDetail(curItem);
+  }
 }
 
-function heatBg(metric, val) {
+function heatBg(metric, val, isLight) {
   if (val === undefined || val === null) return '';
-  let score = 0; // >0 red (risky/high), <0 green (calm/friendly)
+  let score = 0;
   if (metric === 'risk' || metric === 'ap' || metric === 'atr') score = (val - 100) / 14;
-  else if (metric === 'sw' || metric === 'mr') score = (100 - val) / 10; // higher swings/mr = calmer = green
+  else if (metric === 'sw' || metric === 'mr') score = (100 - val) / 10;
   else if (metric === 'er') score = (val - 0.04) / 0.012;
   const cl = Math.max(-1, Math.min(1, score));
-  if (cl > 0.15) return 'background:rgba(239,68,68,' + (0.12 + cl * 0.35).toFixed(2) + ')';
-  if (cl < -0.15) return 'background:rgba(34,197,94,' + (0.12 + (-cl) * 0.35).toFixed(2) + ')';
+  if (cl > 0.15) {
+    const alpha = isLight ? (0.08 + cl * 0.26) : (0.12 + cl * 0.34);
+    const rgb = isLight ? '220,38,38' : '239,68,68';
+    return 'background:rgba(' + rgb + ',' + alpha.toFixed(2) + ')';
+  }
+  if (cl < -0.15) {
+    const alpha = isLight ? (0.08 + (-cl) * 0.26) : (0.12 + (-cl) * 0.34);
+    const rgb = isLight ? '22,163,74' : '34,197,94';
+    return 'background:rgba(' + rgb + ',' + alpha.toFixed(2) + ')';
+  }
   return '';
 }
 
 function renderSeasonality() {
+  if (!DATA || !DATA.seasonality) return;
+  const tk = getTsaThemeTokens();
   const metric = document.getElementById('sMetric').value;
   const sumObj = seasonGrp === 'FX' ? DATA.seasonality.fx_summary : DATA.seasonality.xau_summary;
   const months = [1,2,3,4,5,6,7,8,9,10,11,12];
 
-  // Market aggregate row
-  let sumTds = months.map(m => {
-    const cell = sumObj[String(m)];
+  const sumTds = months.map(m => {
+    const cell = sumObj ? sumObj[String(m)] : null;
     const v = cell ? cell[metric] : null;
-    return '<td class="hm-cell" style="' + heatBg(metric, v) + '"><b>' + (v !== null ? v : '—') + '</b></td>';
+    return '<td class="hm-cell" style="' + heatBg(metric, v, tk.isLight) + '"><b>' + (v !== null && v !== undefined ? v : '—') + '</b></td>';
   }).join('');
-  document.getElementById('seasonSummaryWrap').innerHTML = '<table class="t"><thead><tr><th>全組中位數（2020–2026）</th>' + months.map(m => '<th>' + m + '月</th>').join('') + '</tr></thead><tbody><tr><td>' + (seasonGrp === 'FX' ? '💱 外匯 28 隻中位' : '🥇 黃金 5 隻中位') + '</td>' + sumTds + '</tr></tbody></table>';
+  document.getElementById('seasonSummaryWrap').innerHTML =
+    '<table class="tsa-table"><thead><tr><th class="tsa-sticky-col">全組中位數（2020–2026）</th>'
+    + months.map(m => '<th class="ctr-hdr">' + m + '月</th>').join('')
+    + '</tr></thead><tbody><tr><td class="tsa-sticky-col">'
+    + (seasonGrp === 'FX' ? '💱 外匯 28 隻中位' : '🥇 黃金 5 隻中位')
+    + '</td>' + sumTds + '</tr></tbody></table>';
 
-  // Per-symbol matrix
   const syms = seasonGrp === 'FX' ? DATA.symbols_fx : DATA.symbols_xau;
   let rows = '';
-  syms.forEach(s => {
+  (syms || []).forEach(s => {
     const entry = DATA.seasonality.by_symbol[s];
     if (!entry) return;
     const tds = months.map(m => {
       const cell = entry.months[String(m)];
       const v = cell ? cell[metric] : null;
-      return '<td class="hm-cell" style="' + heatBg(metric, v) + '">' + (v !== null ? v : '—') + '</td>';
+      return '<td class="hm-cell" style="' + heatBg(metric, v, tk.isLight) + '">' + (v !== null && v !== undefined ? v : '—') + '</td>';
     }).join('');
-    rows += '<tr class="hm-row"><td class="m">' + s + '</td>' + tds + '</tr>';
+    rows += '<tr class="hm-row"><td class="tsa-sticky-col">' + s + '</td>' + tds + '</tr>';
   });
-  document.getElementById('seasonMatrixWrap').innerHTML = '<table class="t"><thead><tr><th>商品</th>' + months.map(m => '<th>' + m + '月</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>';
+  document.getElementById('seasonMatrixWrap').innerHTML =
+    '<table class="tsa-table"><thead><tr><th class="tsa-sticky-col">商品</th>'
+    + months.map(m => '<th class="ctr-hdr">' + m + '月</th>').join('')
+    + '</tr></thead><tbody>' + rows + '</tbody></table>';
 }
 
 document.getElementById('regCtrls').addEventListener('click', e => {
   const b = e.target.closest('button[data-rgrp]');
   if (!b) return;
-  regGrp = b.dataset.rgrp;
-  document.querySelectorAll('#regCtrls button[data-rgrp]').forEach(x => x.classList.toggle('active', x === b));
+  setRegGroupUI(b.dataset.rgrp);
   renderRegime();
 });
 document.getElementById('regLightSel').addEventListener('change', renderRegime);
+document.getElementById('regSymSearch').addEventListener('input', renderRegime);
+
+document.querySelector('.dna-kpi-strip').addEventListener('click', e => {
+  const lightBtn = e.target.closest('button[data-klight]');
+  if (lightBtn) {
+    setRegGroupUI(lightBtn.dataset.kgrp);
+    document.getElementById('regLightSel').value = lightBtn.dataset.klight;
+    renderRegime();
+    document.getElementById('sec-regime').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (e.target.closest('#kpi-xau-card')) {
+    setRegGroupUI('XAU');
+    document.getElementById('regLightSel').value = 'ALL';
+    renderRegime();
+    document.getElementById('sec-regime').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (e.target.closest('#kpi-fx-card')) {
+    setRegGroupUI('FX');
+    document.getElementById('regLightSel').value = 'ALL';
+    renderRegime();
+    document.getElementById('sec-regime').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (e.target.closest('#kpi-range-card')) {
+    document.getElementById('regLightSel').value = 's_range';
+    renderRegime();
+    document.getElementById('sec-regime').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+});
 
 document.getElementById('dnaTfBtns').addEventListener('click', e => {
   const b = e.target.closest('button[data-dtf]');
@@ -354,9 +1054,21 @@ document.querySelectorAll('button[data-sgrp]').forEach(b => {
 document.getElementById('sMetric').addEventListener('change', renderSeasonality);
 
 loadData().then(() => {
+  if (DATA.as_of_date) {
+    document.getElementById('data-as-of').textContent = '數據截至：' + DATA.as_of_date;
+  }
+  if (DATA.generated_at) {
+    document.getElementById('gen-at-stamp').textContent = '生成：' + DATA.generated_at;
+  }
   renderRegime();
   renderDna();
   renderSeasonality();
+  bindThemeChange(() => {
+    if (!DATA) return;
+    renderDna();
+    renderSeasonality();
+    renderRegime();
+  });
 });
 </script>
 <script src="../sidebar.js"></script>
