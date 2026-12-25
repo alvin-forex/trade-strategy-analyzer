@@ -4,192 +4,546 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>策略檔適應性健檢（.set Fit Analyzer） — TSA</title>
+<link rel="stylesheet" href="../sidebar.css">
+<link rel="stylesheet" href="../tsa-theme.css">
 <style>
-  :root {
-    --bg: #0f172a;
-    --card: #1e293b;
-    --card-alt: #162033;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --green: #22c55e;
-    --yellow: #eab308;
-    --red: #ef4444;
-    --purple: #a855f7;
-    --gold: #f59e0b;
-    --badge-bg: rgba(56,189,248,0.14);
+  *, *::before, *::after {
+    box-sizing: border-box;
   }
-  [data-theme="light"] {
-    --bg: #f8fafc;
-    --card: #ffffff;
-    --card-alt: #f1f5f9;
-    --border: #cbd5e1;
-    --text: #0f172a;
-    --muted: #475569;
-    --accent: #0284c7;
-    --green: #16a34a;
-    --yellow: #ca8a04;
-    --red: #dc2626;
-    --purple: #7c3aed;
-    --gold: #d97706;
-    --badge-bg: rgba(2,132,199,0.12);
-  }
-  * { box-sizing: border-box; }
   body {
     margin: 0;
-    padding: 20px 24px 56px;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--tsa-bg-canvas);
+    color: var(--tsa-text-primary);
+    font-family: var(--tsa-font-sans);
+    font-size: var(--tsa-fs-body);
     line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 1240px; margin: 0 auto; }
-  h1 { margin: 0 0 6px; font-size: 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .subtitle { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
-  .asof { margin: 0 0 14px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 700; color: var(--accent); }
+  .tsa-page,
+  .wrap {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px 24px 56px;
+  }
+  @media (max-width: 768px) {
+    .tsa-page,
+    .wrap {
+      padding: 58px 12px 44px;
+    }
+  }
+
+  /* ── 頁首列（Header Bar） ── */
+  .tsa-header-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 4px;
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--tsa-fs-h1);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--tsa-text-primary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .asof {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: var(--tsa-radius-sm);
+    background: var(--tsa-bg-subtle);
+    border: 1px solid var(--tsa-border);
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: var(--tsa-fs-xs);
+    font-weight: 600;
+    color: var(--tsa-primary);
+  }
+  .subtitle {
+    color: var(--tsa-text-secondary);
+    font-size: var(--tsa-fs-body);
+    margin: 0 0 12px;
+    max-width: 118ch;
+  }
+  .subtitle code,
+  .advice-list code,
+  .footer-note code {
+    font-family: var(--tsa-font-mono);
+    font-size: var(--tsa-fs-xs);
+    padding: 1px 5px;
+    border-radius: var(--tsa-radius-sm);
+    background: var(--tsa-bg-subtle);
+    border: 1px solid var(--tsa-border);
+    color: var(--tsa-accent);
+  }
+
+  /* ── 擴充語義徽章與向下相容 ── */
+  .tsa-badge-blue {
+    color: var(--tsa-accent);
+    background: color-mix(in srgb, var(--tsa-accent) 14%, transparent);
+  }
   .pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    background: var(--badge-bg); color: var(--accent); border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: var(--tsa-radius-sm);
+    font-size: var(--tsa-fs-xs);
+    font-weight: 600;
+    background: var(--tsa-bg-subtle);
+    color: var(--tsa-primary);
+    border: 1px solid var(--tsa-border);
   }
+
+  /* ── 卡片與首屏緊湊雙欄控制台中樞 ── */
   .card {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 12px; padding: 16px 18px; margin-bottom: 16px;
+    margin-bottom: 12px;
   }
-  .card h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
-  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 960px) {
-    .grid-2 { grid-template-columns: 1fr; }
-    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card h2 {
+    margin: 0 0 8px;
+    font-size: var(--tsa-fs-h2);
+    font-weight: 600;
+    color: var(--tsa-text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
-  @media (max-width: 560px) {
-    .grid-4 { grid-template-columns: 1fr; }
+  .set-console-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr);
+    gap: 12px;
+    margin-bottom: 12px;
+    align-items: stretch;
+  }
+  .set-console-grid > .card {
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  @media (max-width: 1024px) {
+    .set-console-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
-  /* Drop zone */
+  /* ── 左卡：橫向緊湊型上傳區 + 樣本切換 + 解析晶片 ── */
   .dropzone {
-    border: 2px dashed var(--border); border-radius: 10px;
-    padding: 18px 16px; text-align: center; cursor: pointer;
-    background: var(--card-alt); transition: border-color .15s, background .15s;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 70px;
+    border: 1.5px dashed var(--tsa-border-strong);
+    border-radius: var(--tsa-radius-md);
+    padding: 10px 14px;
+    text-align: left;
+    cursor: pointer;
+    background: var(--tsa-bg-subtle);
+    transition: border-color 0.15s;
   }
-  .dropzone.drag { border-color: var(--accent); background: var(--badge-bg); }
-  .dropzone strong { color: var(--accent); }
-  .dropzone .dz-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
-  .preset-label { font-size: 12px; color: var(--muted); }
+  .dropzone:hover,
+  .dropzone.drag {
+    border-color: var(--tsa-primary);
+    background: var(--tsa-bg-hover);
+  }
+  .dz-icon {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--tsa-radius-md);
+    background: var(--tsa-bg-surface);
+    border: 1px solid var(--tsa-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+  .dz-body {
+    min-width: 0;
+    flex: 1;
+  }
+  .dz-main {
+    font-size: var(--tsa-fs-body);
+    color: var(--tsa-text-primary);
+    line-height: 1.35;
+  }
+  .dropzone strong {
+    color: var(--tsa-primary);
+    font-weight: 600;
+  }
+  .dropzone .dz-hint {
+    font-size: var(--tsa-fs-xs);
+    color: var(--tsa-text-secondary);
+    margin-top: 2px;
+    line-height: 1.35;
+  }
+
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    align-items: center;
+  }
+  .preset-label {
+    font-size: var(--tsa-fs-xs);
+    color: var(--tsa-text-secondary);
+    margin-right: 2px;
+  }
   .btn {
-    border: 1px solid var(--border); background: var(--card-alt); color: var(--text);
-    padding: 6px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
-    cursor: pointer; transition: border-color .15s, transform .08s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--tsa-radius-md);
+    border: 1px solid var(--tsa-border);
+    background: var(--tsa-bg-subtle);
+    color: var(--tsa-text-primary);
+    font-family: var(--tsa-font-sans);
+    font-size: var(--tsa-fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
   }
-  .btn:hover { border-color: var(--accent); }
-  .btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
-
-  /* Controls */
-  .ctrl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  @media (max-width: 720px) { .ctrl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
-  .field input, .field select {
-    width: 100%; padding: 7px 9px; border-radius: 7px;
-    border: 1px solid var(--border); background: var(--card-alt); color: var(--text);
-    font-size: 13px;
+  .btn:hover {
+    background: var(--tsa-bg-hover);
+    border-color: var(--tsa-border-strong);
+  }
+  .btn.active {
+    background: var(--tsa-primary);
+    color: var(--tsa-primary-fg);
+    border-color: var(--tsa-primary);
+    font-weight: 700;
   }
 
-  /* KPI cards */
-  .kpi {
-    background: var(--card-alt); border: 1px solid var(--border);
-    border-radius: 10px; padding: 12px 14px;
+  .chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
   }
-  .kpi .k-lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .kpi .k-val { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
-  .kpi .k-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .c-green { color: var(--green); }
-  .c-yellow { color: var(--yellow); }
-  .c-red { color: var(--red); }
-  .c-accent { color: var(--accent); }
-  .c-gold { color: var(--gold); }
+  .chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    font-size: var(--tsa-fs-xs);
+    padding: 2px 8px;
+    border-radius: var(--tsa-radius-sm);
+    background: var(--tsa-bg-subtle);
+    border: 1px solid var(--tsa-border);
+    color: var(--tsa-text-secondary);
+  }
+  .chip b {
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--tsa-primary);
+    font-weight: 600;
+  }
+  .warn-box {
+    background: var(--tsa-warning-bg);
+    border: 1px solid color-mix(in srgb, var(--tsa-warning) 45%, var(--tsa-border));
+    border-left: 3px solid var(--tsa-warning);
+    border-radius: var(--tsa-radius-sm);
+    padding: 7px 10px;
+    font-size: var(--tsa-fs-xs);
+    color: var(--tsa-text-primary);
+    margin-top: 8px;
+    line-height: 1.45;
+  }
+  .warn-box b {
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--tsa-warning);
+  }
 
-  /* Grade banner */
+  /* ── 右卡：3 × 3 高密度基準參數網格 ── */
+  .ctrl-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+  @media (max-width: 680px) {
+    .ctrl-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 440px) {
+    .ctrl-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .field {
+    min-width: 0;
+  }
+  .field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--tsa-text-secondary);
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .field input,
+  .field select {
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: var(--tsa-radius-md);
+    border: 1px solid var(--tsa-border);
+    background: var(--tsa-bg-subtle);
+    color: var(--tsa-text-primary);
+    font-family: var(--tsa-font-sans);
+    font-size: var(--tsa-fs-table);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field input[type="number"] {
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .field input:focus,
+  .field select:focus {
+    border-color: var(--tsa-primary);
+  }
+  @media (max-width: 768px) {
+    .btn,
+    .field input,
+    .field select {
+      min-height: 36px;
+    }
+  }
+
+  /* ── 區塊 3：適應性總評橫幅 + 4 大決策 KPI 卡 ── */
+  #hdr-title {
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: var(--tsa-fs-body);
+    font-weight: 500;
+    color: var(--tsa-text-secondary);
+  }
   .grade-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    flex-wrap: wrap; padding: 14px 16px; border-radius: 10px;
-    background: var(--card-alt); border: 1px solid var(--border); margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: var(--tsa-radius-md);
+    background: var(--tsa-bg-subtle);
+    border: 1px solid var(--tsa-border);
+    margin-bottom: 10px;
   }
   .grade-badge {
-    font-size: 32px; font-weight: 800; width: 58px; height: 58px;
-    border-radius: 12px; display: flex; align-items: center; justify-content: center;
-    border: 2px solid currentColor; flex-shrink: 0;
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-size: 26px;
+    font-weight: 800;
+    width: 52px;
+    height: 52px;
+    border-radius: var(--tsa-radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--tsa-border-strong);
+    background: var(--tsa-bg-surface);
+    color: var(--tsa-text-primary);
+    flex-shrink: 0;
   }
-  .grade-meta { flex: 1; min-width: 240px; }
-  .grade-meta .gm-title { font-size: 16px; font-weight: 700; margin-bottom: 3px; }
-  .grade-meta .gm-desc { font-size: 13px; color: var(--muted); }
-
-  /* Parsed param chips */
-  .chip-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
-  .chip {
-    font-size: 12px; padding: 4px 9px; border-radius: 7px;
-    background: var(--card-alt); border: 1px solid var(--border); color: var(--text);
+  .grade-badge.grade-a {
+    color: var(--tsa-success);
+    background: var(--tsa-success-bg);
+    border-color: var(--tsa-success);
   }
-  .chip b { color: var(--accent); }
-  .warn-box {
-    background: rgba(234,179,8,0.12); border: 1px solid var(--yellow);
-    border-radius: 8px; padding: 9px 12px; font-size: 12.5px; margin-top: 10px;
+  .grade-badge.grade-b {
+    color: var(--tsa-primary);
+    background: color-mix(in srgb, var(--tsa-primary) 14%, transparent);
+    border-color: var(--tsa-primary);
+  }
+  .grade-badge.grade-c {
+    color: var(--tsa-warning);
+    background: var(--tsa-warning-bg);
+    border-color: var(--tsa-warning);
+  }
+  .grade-badge.grade-df {
+    color: var(--tsa-danger);
+    background: var(--tsa-danger-bg);
+    border-color: var(--tsa-danger);
+  }
+  .grade-meta {
+    flex: 1;
+    min-width: 240px;
+  }
+  .grade-meta .gm-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--tsa-text-primary);
+    margin-bottom: 2px;
+  }
+  .grade-meta .gm-desc {
+    font-size: var(--tsa-fs-xs);
+    color: var(--tsa-text-secondary);
+    font-variant-numeric: tabular-nums;
   }
 
-  /* Table */
-  .tbl-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 780px; }
-  th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-  th { color: var(--muted); font-weight: 600; background: var(--card-alt); }
-  th:first-child, td:first-child { text-align: left; }
-  tr:hover td { background: rgba(56,189,248,0.06); }
+  /* 4 欄固定 KPI 帶 */
+  #kpi-grid.tsa-kpi-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 0;
+  }
+  @media (max-width: 960px) {
+    #kpi-grid.tsa-kpi-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 560px) {
+    #kpi-grid.tsa-kpi-strip {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .tsa-kpi .k-sub {
+    font-size: var(--tsa-fs-xs);
+    color: var(--tsa-text-muted);
+    margin-top: 4px;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-unit {
+    font-size: var(--tsa-fs-xs);
+    font-weight: 600;
+  }
 
-  /* SVG chart */
-  .svg-box { width: 100%; overflow-x: auto; }
-  .advice-list { margin: 0; padding-left: 18px; font-size: 13.5px; }
-  .advice-list li { margin-bottom: 7px; }
-  .footer-note { font-size: 12px; color: var(--muted); margin-top: 16px; }
-</style>
-<style id="tsa-rt" data-v="2">
-@media (max-width:768px){
-table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
-.stats-grid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr))!important}
-.param-grid{grid-template-columns:1fr!important}
-.tabs{overflow-x:auto;flex-flow:row nowrap;-webkit-overflow-scrolling:touch}
-.hero .sub,.hero h1,.report-header h1,.report-header .sub{overflow-wrap:anywhere;word-break:break-word}
-.hero>*,.report-header>*{min-width:0;max-width:100%}
-.grid{grid-template-columns:minmax(0,1fr)!important}
-}
+  /* 語義文字色（保留向下相容類別） */
+  .c-green { color: var(--tsa-success) !important; }
+  .c-yellow { color: var(--tsa-warning) !important; }
+  .c-red { color: var(--tsa-danger) !important; }
+  .c-accent { color: var(--tsa-primary) !important; }
+  .c-gold { color: var(--tsa-warning) !important; }
+
+  /* ── 區塊 4：波幅覆蓋尺規 SVG ── */
+  .svg-box {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--tsa-bg-subtle);
+    border: 1px solid var(--tsa-border);
+    border-radius: var(--tsa-radius-md);
+    padding: 8px 10px;
+  }
+
+  /* ── 區塊 5：逐層資金壓力高密度等寬表格 ── */
+  .stress-table-wrap {
+    max-height: 460px;
+    overflow: auto;
+  }
+  .stress-table-wrap .tsa-table {
+    min-width: 820px;
+  }
+  .stress-table-wrap .tsa-table thead th.num-hdr {
+    text-align: right;
+  }
+  .stress-table-wrap .tsa-table td.tsa-sticky-col {
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-weight: 700;
+    box-shadow: 1px 0 0 var(--tsa-border);
+  }
+  .stress-table-wrap .tsa-table thead th.tsa-sticky-col {
+    box-shadow: 1px 0 0 var(--tsa-border-strong);
+  }
+  .dd-breach {
+    color: var(--tsa-danger) !important;
+    font-weight: 600;
+  }
+
+  /* ── 區塊 6：結構化參數優化建議列表 ── */
+  .advice-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .advice-list li {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: var(--tsa-radius-md);
+    background: var(--tsa-bg-subtle);
+    border: 1px solid var(--tsa-border);
+    border-left: 3px solid var(--tsa-primary);
+    font-size: var(--tsa-fs-body);
+    color: var(--tsa-text-primary);
+    line-height: 1.55;
+  }
+  .advice-list li.adv-ok {
+    border-left-color: var(--tsa-success);
+  }
+  .advice-list li.adv-warn {
+    border-left-color: var(--tsa-warning);
+  }
+  .advice-list li.adv-danger {
+    border-left-color: var(--tsa-danger);
+    background: var(--tsa-danger-bg);
+  }
+  .footer-note {
+    font-size: var(--tsa-fs-xs);
+    color: var(--tsa-text-secondary);
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--tsa-border);
+    line-height: 1.6;
+  }
+  #stamp-vol,
+  #stamp-dna {
+    font-family: var(--tsa-font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--tsa-text-primary);
+    font-weight: 600;
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>🧪 策略檔適應性健檢 <span class="pill">MT4 / MT5 .set 純本機解析｜不上傳伺服器</span></h1>
-  <p class="asof" id="data-as-of">數據截至：載入中…</p>
+<div class="tsa-page wrap">
+
+  <header class="tsa-header-bar">
+    <h1>🧪 策略檔適應性健檢 <span class="tsa-badge tsa-badge-blue">純本機解析 · 零上傳</span></h1>
+    <p class="asof" id="data-as-of">數據截至：載入中…</p>
+  </header>
   <p class="subtitle">拖放任意 <code>.set</code> 策略檔（自動辨識 <b>SMA</b>／<b>MKD</b>／<b>DragonWave</b> 及通用馬丁 EA），即時對照 MT5 實盤波幅（80%／15%／5%）、35% 回調解套率、帳戶資金壓力與近 30 日市況紅綠燈。預設聚焦 <b>AUDCAD</b> 與 <b>$5,000 USD</b>。</p>
 
-  <!-- 1. Upload + Controls -->
-  <div class="grid-2">
-    <div class="card">
+  <!-- 首屏上半部：緊湊雙欄控制台中樞 -->
+  <div class="set-console-grid">
+    <section class="tsa-card card">
       <h2>📂 1. 載入策略檔（.set）</h2>
       <div class="dropzone" id="dropzone">
-        <div>拖放 <strong>.set</strong> 檔案到此處，或 <strong>點擊選取檔案</strong></div>
-        <div class="dz-hint">支援 MT4（UTF-8 / ANSI）及 MT5（UTF-16LE）格式；完全於瀏覽器記憶體解析，絕不外傳。</div>
+        <div class="dz-icon" aria-hidden="true">📄</div>
+        <div class="dz-body">
+          <div class="dz-main">拖放 <strong>.set</strong> 檔案到此處，或 <strong>點選檔案</strong></div>
+          <div class="dz-hint">支援 MT4（UTF-8 / ANSI）及 MT5（UTF-16LE）格式；完全於瀏覽器記憶體解析，絕不外傳。</div>
+        </div>
         <input type="file" id="file-input" accept=".set,.txt" style="display:none">
       </div>
       <div class="preset-row">
         <span class="preset-label">實盤 AUDCAD 樣本一鍵試跑：</span>
-        <button class="btn active" data-preset="SMA">SMA v3.00 (H1)</button>
-        <button class="btn" data-preset="MKD">MKD v3.00 (M5)</button>
-        <button class="btn" data-preset="DW">DragonWave v2.10 (H1)</button>
+        <button type="button" class="btn tsa-btn active" data-preset="SMA">SMA v3.00 (H1)</button>
+        <button type="button" class="btn tsa-btn" data-preset="MKD">MKD v3.00 (M5)</button>
+        <button type="button" class="btn tsa-btn" data-preset="DW">DragonWave v2.10 (H1)</button>
       </div>
       <div class="chip-list" id="parsed-chips"></div>
       <div class="warn-box" id="dynamic-warn" style="display:none"></div>
-    </div>
+    </section>
 
-    <div class="card">
+    <section class="tsa-card card">
       <h2>⚙️ 2. 健檢基準與微調（預設 AUDCAD / $5,000）</h2>
       <div class="ctrl-grid">
         <div class="field">
@@ -240,11 +594,11 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
           <input type="number" id="inp-dynstep" value="0" min="0" step="5" title="設 0 代表使用 .set 原生步距；大於 0 代表覆寫或作為 DragonWave 基準步距">
         </div>
       </div>
-    </div>
+    </section>
   </div>
 
-  <!-- 2. Grade & 4 KPIs -->
-  <div class="card">
+  <!-- 首屏下半部（黃金視線焦點）：適應性總評 ＋ 4 大決策 KPI 卡 -->
+  <section class="tsa-card card">
     <h2>📋 3. 適應性總評（<span id="hdr-title">載入數據中…</span>）</h2>
     <div class="grade-bar">
       <div class="grade-badge" id="grade-badge">—</div>
@@ -254,51 +608,91 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
       </div>
       <div id="regime-pill"></div>
     </div>
-    <div class="grid-4" id="kpi-grid"></div>
-  </div>
+    <div class="tsa-kpi-strip" id="kpi-grid"></div>
+  </section>
 
-  <!-- 3. Visual Coverage Ruler -->
-  <div class="card">
+  <!-- 4. 網格落點 vs 實測波幅區間尺規 -->
+  <section class="tsa-card card">
     <h2>📏 4. 網格落點 vs 實測波幅區間（80%／15%／5%）</h2>
     <div class="svg-box" id="ruler-box"></div>
-  </div>
+  </section>
 
-  <!-- 4. Layer-by-Layer Stress Table -->
-  <div class="card">
+  <!-- 5. 逐層資金壓力與 35% 回調解套模擬表 -->
+  <section class="tsa-card card">
     <h2>🧮 5. 逐層資金壓力與 35% 回調解套模擬（L1 → Lmax）</h2>
-    <div class="tbl-wrap">
-      <table>
+    <div class="tsa-table-wrap stress-table-wrap">
+      <table class="tsa-table">
         <thead>
           <tr>
-            <th>層數</th>
-            <th>本層步距 (pips)</th>
-            <th>累積逆勢距離 (pips)</th>
-            <th>本層手數</th>
-            <th>累積手數</th>
-            <th>全籃均價距現價 (pips)</th>
-            <th>打和所需回調 (%)</th>
-            <th>開倉時浮虧 (USD / %)</th>
-            <th>觸及 15% 上界浮虧</th>
-            <th>觸及 5% 上界浮虧</th>
+            <th class="tsa-sticky-col">層數</th>
+            <th class="num-hdr">本層步距 (pips)</th>
+            <th class="num-hdr">累積逆勢距離 (pips)</th>
+            <th class="num-hdr">本層手數</th>
+            <th class="num-hdr">累積手數</th>
+            <th class="num-hdr">全籃均價距現價 (pips)</th>
+            <th class="num-hdr">打和所需回調 (%)</th>
+            <th class="num-hdr">開倉時浮虧 (USD / %)</th>
+            <th class="num-hdr">觸及 15% 上界浮虧</th>
+            <th class="num-hdr">觸及 5% 上界浮虧</th>
           </tr>
         </thead>
         <tbody id="layer-tbody"></tbody>
       </table>
     </div>
-  </div>
+  </section>
 
-  <!-- 5. Actionable Recommendations -->
-  <div class="card">
+  <!-- 6. 針對當前品種的參數優化建議 -->
+  <section class="tsa-card card">
     <h2>💡 6. 針對當前品種的參數優化建議</h2>
     <ul class="advice-list" id="advice-list"></ul>
     <div class="footer-note" id="data-stamp">數據來源：MT5 唯讀實盤波幅表（volatility_table_mt5.json，數據截至 <span id="stamp-vol">—</span>）＋ 貨幣特性雷達（pair_dna_data.json，數據截至 <span id="stamp-dna">—</span>）。注意：SMA 含 RSI+Band 條件濾網，實際加倉間距往往較紙面 PipStep 寬鬆；DragonWave 屬動態通道步距，須以 ATR／標準差估算。</div>
-  </div>
+  </section>
+
 </div>
 
 <script src="../sidebar.js"></script>
 <script>
 (function(){
   'use strict';
+
+  /* ── 雙主題動態取色與即時重繪協定 ── */
+  function getTsaThemeTokens() {
+    const cs = getComputedStyle(document.documentElement);
+    const pick = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    return {
+      isLight,
+      bgCanvas: pick('--tsa-bg-canvas', isLight ? '#F4F6F9' : '#0B0F17'),
+      bgSurface: pick('--tsa-bg-surface', isLight ? '#FFFFFF' : '#131B2B'),
+      bgSubtle: pick('--tsa-bg-subtle', isLight ? '#F8FAFC' : '#182235'),
+      border: pick('--tsa-border', isLight ? '#E2E8F0' : '#23304A'),
+      borderStrong: pick('--tsa-border-strong', isLight ? '#CBD5E1' : '#35486B'),
+      textPrimary: pick('--tsa-text-primary', isLight ? '#0F172A' : '#E6EDF5'),
+      textSecondary: pick('--tsa-text-secondary', isLight ? '#475569' : '#94A3B8'),
+      textMuted: pick('--tsa-text-muted', isLight ? '#94A3B8' : '#5E718D'),
+      primary: pick('--tsa-primary', isLight ? '#0284C7' : '#38BDF8'),
+      accent: pick('--tsa-accent', isLight ? '#2563EB' : '#60A5FA'),
+      success: pick('--tsa-success', isLight ? '#16A34A' : '#22C55E'),
+      successBg: pick('--tsa-success-bg', isLight ? 'rgba(22, 163, 74, 0.10)' : 'rgba(34, 197, 94, 0.14)'),
+      warning: pick('--tsa-warning', isLight ? '#D97706' : '#F59E0B'),
+      warningBg: pick('--tsa-warning-bg', isLight ? 'rgba(217, 119, 6, 0.10)' : 'rgba(245, 158, 11, 0.14)'),
+      danger: pick('--tsa-danger', isLight ? '#DC2626' : '#EF4444'),
+      dangerBg: pick('--tsa-danger-bg', isLight ? 'rgba(220, 38, 38, 0.10)' : 'rgba(239, 68, 68, 0.14)')
+    };
+  }
+
+  function bindThemeChange(onRedraw) {
+    window.addEventListener('tsa-theme-change', onRedraw);
+    const obs = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === 'data-theme') {
+          onRedraw();
+          break;
+        }
+      }
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 
   /* ── 內建 3 份來自 TSA 倉內真實 AUDCAD .set 樣本（已移除帳號與 Magic 敏感資訊）── */
   const PRESET_SETS = {
@@ -616,7 +1010,7 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
     const dynOverride = Number($('inp-dynstep').value) || 0;
     const { dna } = getDnaAndRegime(sym, tf);
 
-    /* 估算 DragonWave 動態基準步距：約 2.2 × H1 ATR × PipStepMul（或 80% 上界 × 0.45） */
+    /* 估算 DragonWave 動態基準步距：約 2.5 × H1 ATR × PipStepMul（或 80% 上界 × 0.45） */
     let estDynBase = 35;
     if(dna && dna.atr) estDynBase = Math.max(15, Math.round(dna.atr * 2.5 * (parsed.pipStepMul || 1.0)));
     else if(bench) estDynBase = Math.max(15, Math.round(bench.hi80 * 0.45 * (parsed.pipStepMul || 1.0)));
@@ -673,11 +1067,14 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
     return loss;
   }
 
+  /* ── 雙主題適配 SVG 波幅覆蓋尺規 ── */
   function renderRulerSvg(layers, bench){
+    const tk = getTsaThemeTokens();
     const maxDist = Math.max(bench.hi5 * 1.12, layers[layers.length - 1].cumDist * 1.12, 100);
     const W = 980, H = 136, padL = 24, padR = 24, barY = 54, barH = 26;
     const xOf = (p) => padL + (p / maxDist) * (W - padL - padR);
     const x80 = xOf(bench.hi80), x15 = xOf(bench.hi15), x5 = xOf(bench.hi5);
+    const xMax = W - padR;
 
     let markers = '';
     layers.forEach((l, i) => {
@@ -686,20 +1083,25 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
       const yTxt = up ? (barY - 12) : (barY + barH + 22);
       const yLineEnd = up ? (barY - 4) : (barY + barH + 8);
       markers += `
-        <line x1="${x.toFixed(1)}" y1="${barY}" x2="${x.toFixed(1)}" y2="${yLineEnd}" stroke="#38bdf8" stroke-width="1.8"/>
-        <circle cx="${x.toFixed(1)}" cy="${barY + barH / 2}" r="4.2" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4"/>
-        <text x="${x.toFixed(1)}" y="${yTxt}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">L${l.lv}(${Math.round(l.cumDist)})</text>
+        <line x1="${x.toFixed(1)}" y1="${barY}" x2="${x.toFixed(1)}" y2="${yLineEnd}" stroke="${tk.primary}" stroke-width="1.8"/>
+        <circle cx="${x.toFixed(1)}" cy="${barY + barH / 2}" r="4.4" fill="${tk.primary}" stroke="${tk.bgSurface}" stroke-width="1.5"/>
+        <text x="${x.toFixed(1)}" y="${yTxt}" text-anchor="middle" fill="${tk.textPrimary}" font-family="var(--tsa-font-mono)" font-size="11" font-weight="600">L${l.lv}(${Math.round(l.cumDist)})</text>
       `;
     });
 
+    const tailTrack = xMax > x5 + 2
+      ? `<line x1="${x5.toFixed(1)}" y1="${(barY + barH / 2).toFixed(1)}" x2="${xMax.toFixed(1)}" y2="${(barY + barH / 2).toFixed(1)}" stroke="${tk.borderStrong}" stroke-width="1.5" stroke-dasharray="3,3"/>`
+      : '';
+
     $('ruler-box').innerHTML = `
       <svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:680px;display:block;">
-        <rect x="${padL}" y="${barY}" width="${Math.max(1, x80 - padL).toFixed(1)}" height="${barH}" rx="4" fill="rgba(34,197,94,0.28)" stroke="#22c55e" stroke-width="1"/>
-        <rect x="${x80.toFixed(1)}" y="${barY}" width="${Math.max(1, x15 - x80).toFixed(1)}" height="${barH}" fill="rgba(234,179,8,0.26)" stroke="#eab308" stroke-width="1"/>
-        <rect x="${x15.toFixed(1)}" y="${barY}" width="${Math.max(1, x5 - x15).toFixed(1)}" height="${barH}" rx="4" fill="rgba(239,68,68,0.24)" stroke="#ef4444" stroke-width="1"/>
-        <text x="${((padL + x80) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">80% 日常 ≤${bench.hi80}</text>
-        <text x="${((x80 + x15) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="#fde047" font-size="11" font-weight="600">15% 中幅 ≤${bench.hi15}</text>
-        <text x="${((x15 + x5) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">5% 尾段 ≤${bench.hi5} pips</text>
+        ${tailTrack}
+        <rect x="${padL}" y="${barY}" width="${Math.max(1, x80 - padL).toFixed(1)}" height="${barH}" rx="4" fill="${tk.successBg}" stroke="${tk.success}" stroke-width="1.2"/>
+        <rect x="${x80.toFixed(1)}" y="${barY}" width="${Math.max(1, x15 - x80).toFixed(1)}" height="${barH}" fill="${tk.warningBg}" stroke="${tk.warning}" stroke-width="1.2"/>
+        <rect x="${x15.toFixed(1)}" y="${barY}" width="${Math.max(1, x5 - x15).toFixed(1)}" height="${barH}" rx="4" fill="${tk.dangerBg}" stroke="${tk.danger}" stroke-width="1.2"/>
+        <text x="${((padL + x80) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="${tk.success}" font-family="var(--tsa-font-mono)" font-size="11" font-weight="700">80% 日常 ≤${bench.hi80}</text>
+        <text x="${((x80 + x15) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="${tk.warning}" font-family="var(--tsa-font-mono)" font-size="11" font-weight="700">15% 中幅 ≤${bench.hi15}</text>
+        <text x="${((x15 + x5) / 2).toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="${tk.danger}" font-family="var(--tsa-font-mono)" font-size="11" font-weight="700">5% 尾段 ≤${bench.hi5} pips</text>
         ${markers}
       </svg>
     `;
@@ -772,11 +1174,11 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
     if(reg && reg.light === 'red') score -= 10;
     score = Math.max(0, Math.min(100, score));
 
-    let grade = 'A', gCls = 'c-green', gTitle = '高度適配 — 結構穩健、資金與回調解套力俱佳';
-    if(score < 45){ grade = 'F'; gCls = 'c-red'; gTitle = '高危不適配 — 覆蓋距離過短或資金浮虧嚴重超標'; }
-    else if(score < 60){ grade = 'D'; gCls = 'c-red'; gTitle = '偏危險 — 遇 15%–5% 波段極易觸及紅線或爆層'; }
-    else if(score < 75){ grade = 'C'; gCls = 'c-yellow'; gTitle = '勉強可用 — 須降手數、拉闊步距或加嚴市況濾網'; }
-    else if(score < 88){ grade = 'B'; gCls = 'c-accent'; gTitle = '良好適配 — 可扛常態與中幅逆勢，留意極端尾段風控'; }
+    let grade = 'A', gCls = 'grade-a', gTitle = '高度適配 — 結構穩健、資金與回調解套力俱佳';
+    if(score < 45){ grade = 'F'; gCls = 'grade-df'; gTitle = '高危不適配 — 覆蓋距離過短或資金浮虧嚴重超標'; }
+    else if(score < 60){ grade = 'D'; gCls = 'grade-df'; gTitle = '偏危險 — 遇 15%–5% 波段極易觸及紅線或爆層'; }
+    else if(score < 75){ grade = 'C'; gCls = 'grade-c'; gTitle = '勉強可用 — 須降手數、拉闊步距或加嚴市況濾網'; }
+    else if(score < 88){ grade = 'B'; gCls = 'grade-b'; gTitle = '良好適配 — 可扛常態與中幅逆勢，留意極端尾段風控'; }
 
     $('hdr-title').textContent = `${currentParsed.fileName} × ${sym} ${tf}（${bench.label}｜$${cap.toLocaleString()} USD）`;
     const gb = $('grade-badge');
@@ -787,95 +1189,130 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
 
     if(reg){
       const icon = reg.light === 'red' ? '🔴 近 30 日紅燈（停開新馬丁）' : (reg.light === 'yellow' ? '🟡 近 30 日黃燈（減倉警戒）' : '🟢 近 30 日綠燈（適合馬丁）');
-      const cls = reg.light === 'red' ? 'c-red' : (reg.light === 'yellow' ? 'c-yellow' : 'c-green');
-      $('regime-pill').innerHTML = `<span class="pill ${cls}">${icon}${dna ? '｜DNA ' + dna.quad : ''}</span>`;
+      const bCls = reg.light === 'red' ? 'tsa-badge-red' : (reg.light === 'yellow' ? 'tsa-badge-yellow' : 'tsa-badge-green');
+      $('regime-pill').innerHTML = `<span class="tsa-badge ${bCls}">${icon}${dna ? ' ｜ DNA ' + dna.quad : ''}</span>`;
     } else {
       $('regime-pill').innerHTML = '';
     }
 
-    /* 4 KPI Cards */
+    /* 4 張核心決策 KPI 卡 */
     const covCls = totalCov >= bench.hi5 ? 'c-green' : (totalCov >= bench.hi15 ? 'c-yellow' : 'c-red');
     const retCls = worstRetrace <= 35 ? 'c-green' : (worstRetrace <= 45 ? 'c-yellow' : 'c-red');
     const dd15Cls = dd15Pct <= ddLimit ? 'c-green' : 'c-red';
     const dd5Cls = dd5Pct <= ddLimit ? 'c-green' : (dd5Pct <= ddLimit * 1.8 ? 'c-yellow' : 'c-red');
 
     $('kpi-grid').innerHTML = `
-      <div class="kpi">
-        <div class="k-lbl">🛡️ 總覆蓋距離 vs 5% 尾段</div>
-        <div class="k-val ${covCls}">${totalCov} <span style="font-size:13px">pips (${covPct5}%)</span></div>
+      <div class="tsa-kpi">
+        <div class="tsa-kpi-label">🛡️ 總覆蓋距離 vs 5% 尾段</div>
+        <div class="tsa-kpi-val ${covCls}">${totalCov} <span class="kpi-unit">pips (${covPct5}%)</span></div>
         <div class="k-sub">基準：80%=${bench.hi80}｜15%=${bench.hi15}｜5%=${bench.hi5}</div>
       </div>
-      <div class="kpi">
-        <div class="k-lbl">🎯 最深層打和所需回調</div>
-        <div class="k-val ${retCls}">${worstRetrace}%</div>
+      <div class="tsa-kpi">
+        <div class="tsa-kpi-label">🎯 最深層打和所需回調</div>
+        <div class="tsa-kpi-val ${retCls}">${worstRetrace}%</div>
         <div class="k-sub">${worstRetrace <= 35 ? '≤ 35% 完美契合 Merge 35% 回調' : (worstRetrace <= 45 ? '略高於 35%，解套需較深反彈' : '高於 45%，易拖入死循環')}</div>
       </div>
-      <div class="kpi">
-        <div class="k-lbl">💰 撞 15% 上界浮虧（常態壓力）</div>
-        <div class="k-val ${dd15Cls}">-$${Math.round(lossAt15).toLocaleString()} <span style="font-size:13px">(${dd15Pct}%)</span></div>
+      <div class="tsa-kpi">
+        <div class="tsa-kpi-label">💰 撞 15% 上界浮虧（常態壓力）</div>
+        <div class="tsa-kpi-val ${dd15Cls}">-$${Math.round(lossAt15).toLocaleString()} <span class="kpi-unit">(${dd15Pct}%)</span></div>
         <div class="k-sub">紅線上限：${ddLimit}%（$${Math.round(cap * ddLimit / 100).toLocaleString()}）</div>
       </div>
-      <div class="kpi">
-        <div class="k-lbl">🔥 撞 5% 極端尾段浮虧</div>
-        <div class="k-val ${dd5Cls}">-$${Math.round(lossAt5).toLocaleString()} <span style="font-size:13px">(${dd5Pct}%)</span></div>
+      <div class="tsa-kpi">
+        <div class="tsa-kpi-label">🔥 撞 5% 極端尾段浮虧</div>
+        <div class="tsa-kpi-val ${dd5Cls}">-$${Math.round(lossAt5).toLocaleString()} <span class="kpi-unit">(${dd5Pct}%)</span></div>
         <div class="k-sub">滿層（${totalCov} pips）浮虧：-$${Math.round(lossAtLast).toLocaleString()}（${ddLastPct}%）</div>
       </div>
     `;
 
     renderRulerSvg(layers, bench);
 
-    /* 逐層壓力表 */
+    /* 逐層壓力表（Sticky Header + 首欄鎖定 + 等寬對齊 + 紅黃綠徽章） */
     $('layer-tbody').innerHTML = layers.map(l => {
       const openLoss = calcFloatingLossUsd(layers.slice(0, l.lv), l.cumDist, pipVal001);
       const openDd = +((openLoss / cap) * 100).toFixed(1);
       const l15 = calcFloatingLossUsd(layers.slice(0, l.lv), bench.hi15, pipVal001);
+      const l15Dd = +((l15 / cap) * 100).toFixed(1);
       const l5  = calcFloatingLossUsd(layers.slice(0, l.lv), bench.hi5, pipVal001);
-      const rCls = l.retracePct <= 35 ? 'c-green' : (l.retracePct <= 45 ? 'c-yellow' : 'c-red');
-      const dCls = openDd <= ddLimit ? '' : 'c-red';
+      const l5Dd  = +((l5 / cap) * 100).toFixed(1);
+
+      let retraceCell = '—';
+      if(l.lv > 1){
+        const rBadgeCls = l.retracePct <= 35 ? 'tsa-badge-green' : (l.retracePct <= 45 ? 'tsa-badge-yellow' : 'tsa-badge-red');
+        retraceCell = `<span class="tsa-badge ${rBadgeCls}">${l.retracePct}%</span>`;
+      }
+
+      const openBreach = openDd > ddLimit ? ' dd-breach' : '';
+      const l15Breach  = l15Dd > ddLimit ? ' dd-breach' : '';
+      const l5Breach   = l5Dd > ddLimit ? ' dd-breach' : '';
+
       return `<tr>
-        <td><b>L${l.lv}</b></td>
-        <td>${l.lv === 1 ? '—' : l.step}</td>
-        <td>${l.cumDist}</td>
-        <td>${l.lot.toFixed(2)}</td>
-        <td><b>${l.cumLots.toFixed(2)}</b></td>
-        <td>${l.bePipsFromCur}</td>
-        <td class="${rCls}"><b>${l.lv === 1 ? '—' : l.retracePct + '%'}</b></td>
-        <td class="${dCls}">-$${Math.round(openLoss).toLocaleString()} (${openDd}%)</td>
-        <td>-$${Math.round(l15).toLocaleString()} (${((l15 / cap) * 100).toFixed(1)}%)</td>
-        <td>-$${Math.round(l5).toLocaleString()} (${((l5 / cap) * 100).toFixed(1)}%)</td>
+        <td class="tsa-sticky-col">L${l.lv}</td>
+        <td class="tsa-num">${l.lv === 1 ? '—' : l.step}</td>
+        <td class="tsa-num">${l.cumDist}</td>
+        <td class="tsa-num">${l.lot.toFixed(2)}</td>
+        <td class="tsa-num"><b>${l.cumLots.toFixed(2)}</b></td>
+        <td class="tsa-num">${l.bePipsFromCur}</td>
+        <td class="tsa-num">${retraceCell}</td>
+        <td class="tsa-num${openBreach}">-$${Math.round(openLoss).toLocaleString()} (${openDd}%)</td>
+        <td class="tsa-num${l15Breach}">-$${Math.round(l15).toLocaleString()} (${l15Dd}%)</td>
+        <td class="tsa-num${l5Breach}">-$${Math.round(l5).toLocaleString()} (${l5Dd}%)</td>
       </tr>`;
     }).join('');
 
-    /* 自動優化建議 */
+    /* 結構化自動優化建議（帶左側語義色條） */
     const tips = [];
     if(totalCov < bench.hi15){
       const recBase = Math.round(bench.hi80 * 0.42);
-      tips.push(`<b>覆蓋距離嚴重偏短</b>：目前 ${layers.length} 層僅覆蓋 <b>${totalCov} pips</b>，連 ${sym} ${tf} 的 15% 中幅上界（${bench.hi15} pips）都未包住。建議首步調至 <b>${recBase} pips</b> 起並採用遞增步距，將總覆蓋拉至至少 ${bench.hi15}–${bench.hi5} pips。`);
+      tips.push({
+        cls: 'adv-danger',
+        html: `<b>覆蓋距離嚴重偏短</b>：目前 ${layers.length} 層僅覆蓋 <b>${totalCov} pips</b>，連 ${sym} ${tf} 的 15% 中幅上界（${bench.hi15} pips）都未包住。建議首步調至 <b>${recBase} pips</b> 起並採用遞增步距，將總覆蓋拉至至少 ${bench.hi15}–${bench.hi5} pips。`
+      });
     } else if(totalCov < bench.hi5){
-      tips.push(`<b>中幅穩健但尾段留白</b>：總覆蓋 ${totalCov} pips 已包住 15% 上界（${bench.hi15} pips），但距離 5% 極端尾段（${bench.hi5} pips）尚差 ${Math.round(bench.hi5 - totalCov)} pips；請確保末層設有硬止損或開啟 <code>TradeCloseOnlyOnDD</code>。`);
+      tips.push({
+        cls: 'adv-warn',
+        html: `<b>中幅穩健但尾段留白</b>：總覆蓋 ${totalCov} pips 已包住 15% 上界（${bench.hi15} pips），但距離 5% 極端尾段（${bench.hi5} pips）尚差 ${Math.round(bench.hi5 - totalCov)} pips；請確保末層設有硬止損或開啟 <code>TradeCloseOnlyOnDD</code>。`
+      });
     } else {
-      tips.push(`<b>覆蓋距離充足</b>：總覆蓋 ${totalCov} pips 已完整包住 ${sym} ${tf} 實測 5% 極端尾段（${bench.hi5} pips）。`);
+      tips.push({
+        cls: 'adv-ok',
+        html: `<b>覆蓋距離充足</b>：總覆蓋 ${totalCov} pips 已完整包住 ${sym} ${tf} 實測 5% 極端尾段（${bench.hi5} pips）。`
+      });
     }
 
     if(worstRetrace > 38){
-      tips.push(`<b>解套回調偏高（${worstRetrace}%）</b>：高於波幅表 35% Merge 基準，代表市場出現正常 35% 回調時仍無法打和。可考慮把後段手數倍率（Lot Exponent）適度微調至 <b>1.4×–1.55×</b>，或收窄最後一層步距比例。`);
+      tips.push({
+        cls: worstRetrace > 45 ? 'adv-danger' : 'adv-warn',
+        html: `<b>解套回調偏高（${worstRetrace}%）</b>：高於波幅表 35% Merge 基準，代表市場出現正常 35% 回調時仍無法打和。可考慮把後段手數倍率（Lot Exponent）適度微調至 <b>1.4×–1.55×</b>，或收窄最後一層步距比例。`
+      });
     } else {
-      tips.push(`<b>回調解套力優秀（${worstRetrace}% ≤ 35%）</b>：只要價格出現正常 35% 回調即可整籃打和甚至獲利清倉。`);
+      tips.push({
+        cls: 'adv-ok',
+        html: `<b>回調解套力優秀（${worstRetrace}% ≤ 35%）</b>：只要價格出現正常 35% 回調即可整籃打和甚至獲利清倉。`
+      });
     }
 
     if(dd5Pct > ddLimit){
       const scaleFactor = Math.max(0.1, (ddLimit / dd5Pct)).toFixed(2);
       const recLot = Math.max(0.01, +(currentParsed.entryLot * Number(scaleFactor)).toFixed(2));
-      tips.push(`<b>$${cap.toLocaleString()} 本金手數偏大</b>：若遇 5% 極端尾段（${bench.hi5} pips），估算浮虧達 <b>$${Math.round(lossAt5).toLocaleString()}（${dd5Pct}%）</b>，超出你設定的 ${ddLimit}% 紅線。建議將起步手數由 <b>${currentParsed.entryLot}</b> 下調至約 <b>${recLot}</b>（或將 Lot Exponent 降至 1.35×–1.5×）。`);
+      tips.push({
+        cls: 'adv-danger',
+        html: `<b>$${cap.toLocaleString()} 本金手數偏大</b>：若遇 5% 極端尾段（${bench.hi5} pips），估算浮虧達 <b>$${Math.round(lossAt5).toLocaleString()}（${dd5Pct}%）</b>，超出你設定的 ${ddLimit}% 紅線。建議將起步手數由 <b>${currentParsed.entryLot}</b> 下調至約 <b>${recLot}</b>（或將 Lot Exponent 降至 1.35×–1.5×）。`
+      });
     } else {
-      tips.push(`<b>資金負荷安全</b>：在 $${cap.toLocaleString()} 本金下，即使撐至 5% 極端尾段浮虧僅 ${dd5Pct}%，低於 ${ddLimit}% 紅線。`);
+      tips.push({
+        cls: 'adv-ok',
+        html: `<b>資金負荷安全</b>：在 $${cap.toLocaleString()} 本金下，即使撐至 5% 極端尾段浮虧僅 ${dd5Pct}%，低於 ${ddLimit}% 紅線。`
+      });
     }
 
     if(reg && reg.light === 'red'){
-      tips.push(`<b>⚠️ 當前市況紅燈警告</b>：${sym} 近 30 日（截數 ${dnaData.as_of_date}）亮 <b>🔴 紅燈</b>（MR=${reg.cur.mr}、ER=${reg.cur.er}），短期處於強單邊狀態，就算策略參數及格，現階段亦建議<b>暫緩開新馬丁循環</b>，待轉黃／綠燈再落場。`);
+      tips.push({
+        cls: 'adv-danger',
+        html: `<b>⚠️ 當前市況紅燈警告</b>：${sym} 近 30 日（截數 ${dnaData.as_of_date}）亮 <b>🔴 紅燈</b>（MR=${reg.cur.mr}、ER=${reg.cur.er}），短期處於強單邊狀態，就算策略參數及格，現階段亦建議<b>暫緩開新馬丁循環</b>，待轉黃／綠燈再落場。`
+      });
     }
 
-    $('advice-list').innerHTML = tips.map(t => `<li>${t}</li>`).join('');
+    $('advice-list').innerHTML = tips.map(t => `<li class="${t.cls}">${t.html}</li>`).join('');
   }
 
   function applyParsed(parsed, autoSyncControls){
@@ -943,6 +1380,10 @@ table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:to
   ['sel-tf', 'sel-period', 'inp-cap', 'inp-dd', 'inp-pipval', 'inp-maxlayers', 'inp-lotexp', 'inp-dynstep'].forEach(id => {
     $(id).addEventListener('input', renderAll);
     $(id).addEventListener('change', renderAll);
+  });
+
+  bindThemeChange(() => {
+    if (volData && currentParsed) renderAll();
   });
 
   /* ── 載入 MT5 實盤 JSON ── */
