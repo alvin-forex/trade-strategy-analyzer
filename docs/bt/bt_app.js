@@ -14,6 +14,8 @@
   'use strict';
 
   var DATA = '../data/bt_registry/';
+  var TRADES_BASE = '../data/bt_trades/';
+  var TRADE_PACK_LRU_MAX = 4;
   var REDLINE = 20;                       // MaxDD 紅線（%），同 strategy_campaigns.risk_redline_dd_pct 預設一致
   var PAGE = 200;                         // 回測清單每次顯示行數
   var RAW_PAGE = 500;                     // 逐筆明細每次渲染行數
@@ -25,9 +27,14 @@
   var D = {                               // 已載入數據快取
     index: null, runs: [], runsById: {}, setById: {}, campaignsById: {},
     chartRunSet: {},
+    tradesManifest: null,
     sets: {},                             // sha12 -> groups json
     whatif: {}, board: {}, runDetail: {}
   };
+  var tradesManifestPromise = null;
+  var tradePackCache = {};                // packFile -> decoded pack JSON
+  var tradePackLru = [];                  // LRU order (oldest first, max TRADE_PACK_LRU_MAX)
+  var tradePackInflight = {};             // packFile -> in-flight Promise
 
   var activeMode = 'explorer';            // 'explorer' | 'leaderboard' | 'compare'
   var activeSubTab = 'lineage';           // 'lineage' | 'chart' | 'defense' | 'raw'
@@ -281,7 +288,135 @@
     }
   }
 
+  function loadTradesManifest() {
+    if (D.tradesManifest) return Promise.resolve(D.tradesManifest);
+    if (tradesManifestPromise) return tradesManifestPromise;
+    tradesManifestPromise = fetch(TRADES_BASE + 'manifest.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (m) {
+        if (m && Array.isArray(m.files) && m.runs) {
+          D.tradesManifest = m;
+          if (D.runs.length) renderRunTable();
+        }
+        return D.tradesManifest;
+      })
+      .catch(function () { return null; });
+    return tradesManifestPromise;
+  }
+
+  function touchTradePackLru(packFile) {
+    var idx = tradePackLru.indexOf(packFile);
+    if (idx >= 0) tradePackLru.splice(idx, 1);
+    tradePackLru.push(packFile);
+    while (tradePackLru.length > TRADE_PACK_LRU_MAX) {
+      var evict = tradePackLru.shift();
+      delete tradePackCache[evict];
+    }
+  }
+
+  function loadCompressedTradePack(packFile) {
+    if (tradePackCache[packFile]) {
+      touchTradePackLru(packFile);
+      return Promise.resolve(tradePackCache[packFile]);
+    }
+    if (tradePackInflight[packFile]) return tradePackInflight[packFile];
+    var url = TRADES_BASE + packFile;
+    var isGz = /\.gz($|[?#])/i.test(packFile);
+    var p = fetch(url, { cache: 'force-cache' })
+      .then(function (r) {
+        if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
+        if (isGz) {
+          if (typeof DecompressionStream === 'undefined') {
+            throw new Error('此瀏覽器不支援原生 DecompressionStream(gzip) 解壓');
+          }
+          var ds = new DecompressionStream('gzip');
+          return new Response(r.body.pipeThrough(ds)).json();
+        }
+        return r.json();
+      })
+      .then(function (data) {
+        delete tradePackInflight[packFile];
+        tradePackCache[packFile] = data;
+        touchTradePackLru(packFile);
+        return data;
+      })
+      .catch(function (err) {
+        delete tradePackInflight[packFile];
+        throw err;
+      });
+    tradePackInflight[packFile] = p;
+    return p;
+  }
+
+  function epochMinToIso(m) {
+    if (m === null || m === undefined || !Number.isFinite(m)) return '';
+    return new Date(m * 60000).toISOString().slice(0, 16);
+  }
+
+  function decodeRunFromPack(rid, rawPackEntry) {
+    var schema = (D.tradesManifest && D.tradesManifest.schema) || {};
+    var dirMap = Array.isArray(schema.dir) ? schema.dir : ['buy', 'sell'];
+    var addMap = Array.isArray(schema.add_type) ? schema.add_type : ['FIRST', 'AVERAGING_DOWN', 'PYRAMID_ADD', 'HEDGE'];
+    var s = Number(rawPackEntry.s) || 100000;
+
+    var rawB = rawPackEntry.b || [];
+    var baskets = new Array(rawB.length);
+    var curBt = Number(rawPackEntry.bt0) || 0;
+    for (var i = 0; i < rawB.length; i++) {
+      var rb = rawB[i];
+      curBt = (i === 0) ? (Number(rawPackEntry.bt0) || 0) : (curBt + (Number(rb[2]) || 0));
+      var durB = rb[3];
+      baskets[i] = {
+        basket_id: rid + ':' + rb[0],
+        direction: dirMap[rb[1]] || '',
+        open_time: epochMinToIso(curBt),
+        close_time: (durB === null || durB === undefined) ? '' : epochMinToIso(curBt + Number(durB)),
+        n_orders: rb[4],
+        max_layer: rb[5],
+        total_lots: (rb[6] === null || rb[6] === undefined) ? null : rb[6] / 100,
+        net_profit: (rb[7] === null || rb[7] === undefined) ? null : rb[7] / 100,
+        break_even_price: (rb[8] === null || rb[8] === undefined) ? null : rb[8] / s,
+        basket_mae_money: (rb[9] === null || rb[9] === undefined) ? null : rb[9] / 100,
+        basket_mae_pips: (rb[10] === null || rb[10] === undefined) ? null : rb[10] / 10,
+        mfe_mae_source: ''
+      };
+    }
+
+    var rawT = rawPackEntry.t || [];
+    var trades = new Array(rawT.length);
+    var curTt = Number(rawPackEntry.tt0) || 0;
+    var curTp = Number(rawPackEntry.tp0) || 0;
+    for (var j = 0; j < rawT.length; j++) {
+      var rt = rawT[j];
+      curTt = (j === 0) ? (Number(rawPackEntry.tt0) || 0) : (curTt + (Number(rt[4]) || 0));
+      curTp = (j === 0) ? (Number(rawPackEntry.tp0) || 0) : (curTp + (Number(rt[6]) || 0));
+      var durT = rt[5];
+      var dpClose = rt[7];
+      var bObj = baskets[rt[0]];
+      trades[j] = {
+        basket_id: bObj ? bObj.basket_id : (rid + ':' + rt[0]),
+        order_no: rt[1],
+        direction: dirMap[rt[2]] || '',
+        lots: (rt[3] === null || rt[3] === undefined) ? null : rt[3] / 100,
+        open_time: epochMinToIso(curTt),
+        close_time: (durT === null || durT === undefined) ? '' : epochMinToIso(curTt + Number(durT)),
+        open_price: curTp / s,
+        close_price: (dpClose === null || dpClose === undefined) ? null : (curTp + Number(dpClose)) / s,
+        net_profit: (rt[8] === null || rt[8] === undefined) ? null : rt[8] / 100,
+        basket_seq: rt[9],
+        add_type: addMap[rt[10]] || ''
+      };
+    }
+
+    return {
+      head: { run_id: rid, source: 'compressed_pack' },
+      baskets: baskets,
+      trades: trades
+    };
+  }
+
   function loadAll() {
+    loadTradesManifest();
     getJSON(DATA + 'index.json').then(function (idx) {
       D.index = idx;
       D.setById = {};
@@ -707,6 +842,7 @@
       var h = r._human || humanizeRun(r);
       var checked = compareIds.indexOf(r.run_id) >= 0;
       var hasChart = !!D.chartRunSet[r.run_id];
+      var hasCompressed = !!(D.tradesManifest && D.tradesManifest.runs && D.tradesManifest.runs[r.run_id] !== undefined);
       var tr = el('tr', 'click' + (r.run_id === S.run ? ' sel' : ''));
       tr.setAttribute('data-run', r.run_id);
 
@@ -722,7 +858,7 @@
         if (k === 'run_id') {
           return '<td class="sticky-main">' +
             '<div class="run-title" title="' + esc(r.run_id) + '">' + esc(h.title) + '</div>' +
-            '<div class="run-sub"><span>' + esc(h.sub) + '</span>' + (hasChart ? badge('📊 K線', 'ok') : '') + '</div>' +
+            '<div class="run-sub"><span>' + esc(h.sub) + '</span>' + (hasChart ? badge('📊 K線', 'ok') : (hasCompressed ? badge('⚡ 明細', 'info') : '')) + '</div>' +
             '</td>';
         }
         if (k === 'verdict') return '<td>' + verdictBadge(v) + '</td>';
@@ -1044,8 +1180,8 @@
       }
     }).catch(function () {
       if (S.run !== rid) return;
-      setStatus('chart-body', '呢個回測冇常駐公開明細（只有觀察名單回測附帶逐筆明細與籃子清單）。');
-      setStatus('raw-body', '呢個回測冇常駐公開明細（只有觀察名單回測附帶逐筆明細與指標快照）。');
+      setStatus('chart-body', '呢個回測冇逐筆交易明細（可能為零交易回測，或尚未匯出壓縮交易包）。');
+      setStatus('raw-body', '呢個回測冇逐筆交易明細（可能為零交易回測，或尚未匯出壓縮交易包）。');
       if (window.BT_CHART && window.BT_CHART.onRun) window.BT_CHART.onRun(rid, '');
       if (window.BT_ENTRY_ANALYTICS && window.BT_ENTRY_ANALYTICS.onRun) window.BT_ENTRY_ANALYTICS.onRun(rid);
     });
@@ -1053,13 +1189,29 @@
 
   function loadRunDetail(rid) {
     if (D.runDetail[rid]) return Promise.resolve(D.runDetail[rid]);
-    return getJSON(DATA + 'runs/' + encodeURIComponent(rid) + '.json').then(function (head) {
-      var trades = rowsOf(head.trades || { cols: head.trades_cols || [], rows: [] });
-      var parts = head.trades_parts || [];
-      var jobs = parts.map(function (p) { return getJSON(DATA + p); });
-      return Promise.all(jobs).then(function (blocks) {
-        blocks.forEach(function (b) { trades = trades.concat(rowsOf(b)); });
-        D.runDetail[rid] = { head: head, baskets: rowsOf(head.baskets), trades: trades };
+    if (D.chartRunSet[rid]) {
+      return getJSON(DATA + 'runs/' + encodeURIComponent(rid) + '.json').then(function (head) {
+        var trades = rowsOf(head.trades || { cols: head.trades_cols || [], rows: [] });
+        var parts = head.trades_parts || [];
+        var jobs = parts.map(function (p) { return getJSON(DATA + p); });
+        return Promise.all(jobs).then(function (blocks) {
+          blocks.forEach(function (b) { trades = trades.concat(rowsOf(b)); });
+          D.runDetail[rid] = { head: head, baskets: rowsOf(head.baskets), trades: trades };
+          return D.runDetail[rid];
+        });
+      });
+    }
+    return loadTradesManifest().then(function (manifest) {
+      if (!manifest || !manifest.runs || manifest.runs[rid] === undefined) {
+        throw new Error('NO_DETAIL');
+      }
+      var fileIdx = manifest.runs[rid];
+      var packFile = manifest.files && manifest.files[fileIdx];
+      if (!packFile) throw new Error('NO_PACK_FILE');
+      return loadCompressedTradePack(packFile).then(function (pack) {
+        var entry = pack && pack.runs ? pack.runs[rid] : null;
+        if (!entry) throw new Error('MISSING_RUN_IN_PACK');
+        D.runDetail[rid] = decodeRunFromPack(rid, entry);
         return D.runDetail[rid];
       });
     });

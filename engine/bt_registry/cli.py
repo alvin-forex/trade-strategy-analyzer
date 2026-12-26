@@ -661,8 +661,8 @@ def _split_rows(cols: Sequence[str], rows: Sequence[Dict[str, object]], budget: 
     return blocks
 
 
-#: headroom kept for the JSON array brackets and commas of a batch file
-_BATCH_HEADROOM = 200
+#: headroom kept for the JSON cols header, array brackets and commas of a batch file
+_BATCH_HEADROOM = 2048
 
 
 def _select_detail_runs(runs: Sequence[Dict[str, object]], args: argparse.Namespace) -> List[Dict[str, object]]:
@@ -770,6 +770,13 @@ def export(args: argparse.Namespace) -> int:
         if rows:
             put(f"whatif/{rid}.json", _compact(_WHATIF_COLS, _flat_whatif(rows)))
             whatif_files.append(rid)
+    if args.no_runs:
+        whatif_dir = os.path.join(out, "whatif")
+        if os.path.isdir(whatif_dir):
+            whatif_files = sorted(
+                fn[:-5] for fn in os.listdir(whatif_dir)
+                if fn.endswith(".json") and os.path.isfile(os.path.join(whatif_dir, fn))
+            )
     board_files = []
     for (gk,) in conn.execute("SELECT DISTINCT group_key FROM bt_filter_board ORDER BY group_key"):
         rows = schema.fetch_dicts(conn, "SELECT * FROM bt_filter_board WHERE group_key=? ORDER BY scope, filter_id", (gk,))
