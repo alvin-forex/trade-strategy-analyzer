@@ -536,11 +536,11 @@ def build_html(report: dict) -> str:
     # 前端懶載入同目錄 volatility_table_mt5.json（避免 HTML 內聯重複 1MB JSON）
     tf_count = len(tfs)
 
-    yr_btns = '<button class="pill active" data-fyr="ALL">全部年份</button>' + "".join(
-        f'<button class="pill" data-fyr="{y}">{y}</button>' for y in years
+    yr_btns = '<button class="pill active" data-fyr="ALL" type="button">全部年份</button>' + "".join(
+        f'<button class="pill" data-fyr="{y}" type="button">{y}</button>' for y in years
     )
-    tf_btns = '<button class="pill active" data-ftf="ALL">全部週期</button>' + "".join(
-        f'<button class="pill" data-ftf="{tf}">{tf}</button>' for tf in tfs
+    tf_btns = '<button class="pill active" data-ftf="ALL" type="button">全部週期</button>' + "".join(
+        f'<button class="pill" data-ftf="{tf}" type="button">{tf}</button>' for tf in tfs
     )
     sym_opts = "".join(
         f'<option value="{s}"{" selected" if s == "AUDCAD" else ""}>{s}</option>' for s in symbols
@@ -566,210 +566,207 @@ def build_html(report: dict) -> str:
         for tf in tfs
     )
 
+    med_diff_str = f"{par['median_abs_pct_diff_80_hi']}%" if par['median_abs_pct_diff_80_hi'] is not None else "—"
+
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>波幅表重製版（MT5 引擎｜33 隻 × 2020–2026 × 6TF）</title>
+<link rel="stylesheet" href="../sidebar.css">
+<link rel="stylesheet" href="../tsa_tokens.css">
+<link rel="stylesheet" href="../tsa-theme.css">
 <style>
-:root{{--font-main:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;--font-mono:'SF Mono',Consolas,monospace;--radius:8px;--maxw:1560px}}
-[data-theme="dark"]{{--bg:#0F1520;--bg-card:#161E2E;--bg-hover:#1C2638;--bg-alt:#131B29;--text:#E6EDF5;--text2:#A8B4C4;--primary:#5CA8FF;--accent:#38BDF8;--green:#22C55E;--red:#F87171;--yellow:#EAB308;--border:#2A3650}}
-[data-theme="light"]{{--bg:#F1F5F9;--bg-card:#FFFFFF;--bg-hover:#E2E8F0;--bg-alt:#F7FAFC;--text:#1E293B;--text2:#5B6676;--primary:#2563EB;--accent:#0EA5E9;--green:#15803D;--red:#DC2626;--yellow:#A16207;--border:#CBD5E1}}
 *{{box-sizing:border-box}}
 html{{scroll-behavior:smooth}}
-body{{margin:0;font-family:var(--font-main);background:var(--bg);color:var(--text);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}}
-.page{{max-width:var(--maxw);margin:0 auto;padding:26px 28px 72px}}
-code{{font-family:var(--font-mono);font-size:.92em;background:var(--bg-alt);border:1px solid var(--border);border-radius:4px;padding:0 4px}}
-a{{color:var(--primary)}}
-:focus-visible{{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}}
-.skip-link{{position:absolute;left:-9999px;top:0;z-index:200;background:var(--primary);color:var(--bg);padding:8px 16px;border-radius:0 0 var(--radius) 0;font-weight:700}}
+body{{margin:0;font-family:var(--tsa-font-sans);background:var(--tsa-bg-canvas);color:var(--tsa-text-primary);font-size:var(--tsa-fs-body);line-height:1.5;-webkit-font-smoothing:antialiased}}
+.page{{max-width:1580px;margin:0 auto;padding:18px 24px 64px}}
+code{{font-family:var(--tsa-font-mono);font-size:.9em;background:var(--tsa-bg-subtle);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-sm);padding:0 5px}}
+a{{color:var(--tsa-primary)}}
+:focus-visible{{outline:2px solid var(--tsa-primary);outline-offset:2px;border-radius:var(--tsa-radius-sm)}}
+.skip-link{{position:absolute;left:-9999px;top:0;z-index:200;background:var(--tsa-primary);color:var(--tsa-primary-fg);padding:8px 16px;border-radius:0 0 var(--tsa-radius-lg) 0;font-weight:700;text-decoration:none}}
 .skip-link:focus{{left:0}}
 
-/* ---------- header ---------- */
-.hero{{padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:18px}}
-.asof{{margin:10px 0 0;font-family:var(--font-mono);font-size:.86rem;font-weight:700;color:var(--accent)}}
-.eyebrow{{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--primary)}}
-h1{{margin:0;font-size:clamp(1.5rem,2.1vw,1.9rem);line-height:1.2;letter-spacing:-.01em;font-weight:700}}
-h1 .h1-tail{{display:block;margin-top:8px;font-family:var(--font-mono);font-size:.78rem;font-weight:500;letter-spacing:0;color:var(--text2)}}
-.lede{{max-width:80ch;margin:10px 0 0;font-size:.92rem;color:var(--text2)}}
-.meta{{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;font-size:.72rem;color:var(--text2)}}
-.meta span{{display:inline-flex;align-items:center;padding:3px 9px;border:1px solid var(--border);border-radius:999px;background:var(--bg-card);white-space:nowrap}}
+/* ---------- compact hero ---------- */
+.hero{{padding-bottom:14px;border-bottom:1px solid var(--tsa-border);margin-bottom:14px}}
+.hero-top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}}
+.hero-main{{min-width:0;flex:1 1 420px}}
+.eyebrow{{margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tsa-primary)}}
+h1{{margin:0;font-size:var(--tsa-fs-h1);line-height:1.25;letter-spacing:-.01em;font-weight:700;color:var(--tsa-text-primary)}}
+h1 .h1-tail{{display:inline-block;margin-left:10px;font-family:var(--tsa-font-mono);font-size:var(--tsa-fs-xs);font-weight:500;letter-spacing:0;color:var(--tsa-text-secondary)}}
+.lede{{max-width:86ch;margin:6px 0 0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary)}}
+.meta{{display:flex;flex-wrap:wrap;gap:6px;margin:0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);align-items:center}}
+.meta span{{display:inline-flex;align-items:center;padding:3px 9px;border:1px solid var(--tsa-border);border-radius:999px;background:var(--tsa-bg-surface);white-space:nowrap}}
+.meta span.asof-chip{{font-family:var(--tsa-font-mono);font-weight:700;color:var(--tsa-primary);border-color:var(--tsa-border-strong);background:var(--tsa-bg-subtle)}}
 
-/* ---------- KPI ---------- */
-.kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}}
-.kpi{{min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.18)}}
-[data-theme="light"] .kpi{{box-shadow:0 1px 2px rgba(15,23,42,.06)}}
-.kpi .k{{font-size:.72rem;line-height:1.35;color:var(--text2)}}
-.kpi .v{{margin-top:5px;font-family:var(--font-mono);font-size:1.02rem;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}}
-[data-theme="light"] .kpi .v{{color:var(--text)}}
+/* ---------- KPI strip ---------- */
+.kpi-sub{{margin-top:4px;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);display:flex;flex-wrap:wrap;gap:6px;align-items:center}}
 
-/* ---------- section nav ---------- */
-.secnav{{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:6px;margin:0 0 18px;padding:8px 0;background:var(--bg);border-bottom:1px solid var(--border);overflow-x:auto;overscroll-behavior:contain}}
-.secnav a{{flex:0 0 auto;display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border:1px solid transparent;border-radius:999px;color:var(--text2);font-size:.8rem;font-weight:600;text-decoration:none}}
-.secnav a:hover{{background:var(--bg-hover);color:var(--text)}}
-.secnav a[aria-current="true"]{{background:var(--bg-card);border-color:var(--border);color:var(--primary)}}
-.secnav-hint{{margin-left:auto;padding-left:12px;font-size:.72rem;color:var(--text2);white-space:nowrap}}
+/* ---------- sticky section nav ---------- */
+.secnav{{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:6px;margin:0 0 14px;padding:6px 0;background:var(--tsa-bg-canvas);border-bottom:1px solid var(--tsa-border);overflow-x:auto;overscroll-behavior:contain}}
+.secnav a{{flex:0 0 auto;display:inline-flex;align-items:center;min-height:30px;padding:4px 12px;border-bottom:2px solid transparent;border-radius:var(--tsa-radius-sm) var(--tsa-radius-sm) 0 0;color:var(--tsa-text-secondary);font-size:var(--tsa-fs-xs);font-weight:600;text-decoration:none;transition:color .15s}}
+.secnav a:hover{{background:var(--tsa-bg-hover);color:var(--tsa-text-primary)}}
+.secnav a[aria-current="true"]{{background:var(--tsa-bg-subtle);border-bottom:2px solid var(--tsa-primary);color:var(--tsa-primary)}}
+.secnav-hint{{margin-left:auto;padding-left:12px;font-size:var(--tsa-fs-xs);color:var(--tsa-text-muted);white-space:nowrap}}
 
 /* ---------- section shell ---------- */
-.section{{scroll-margin-top:56px;margin:0 0 26px;min-width:0}}
-.sec-head{{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0 0 12px}}
-.sec-head h2{{margin:0;font-size:1.08rem;letter-spacing:-.01em;color:var(--text)}}
-.sec-sub{{margin:0;font-size:.78rem;color:var(--text2)}}
-.sec-no{{display:inline-block;margin-right:8px;padding:1px 6px;border:1px solid var(--border);border-radius:6px;font-family:var(--font-mono);font-size:.7rem;font-weight:700;color:var(--primary);vertical-align:2px}}
-.h2-tail{{display:block;margin-top:5px;font-size:.76rem;font-weight:400;color:var(--text2)}}
+.section{{scroll-margin-top:52px;margin:0 0 22px;min-width:0}}
+.sec-head{{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0 0 10px}}
+.sec-head h2{{margin:0;font-size:var(--tsa-fs-h2);letter-spacing:-.01em;color:var(--tsa-text-primary)}}
+.sec-sub{{margin:0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary)}}
+.sec-no{{display:inline-block;margin-right:8px;padding:1px 6px;border:1px solid var(--tsa-border-strong);border-radius:var(--tsa-radius-sm);font-family:var(--tsa-font-mono);font-size:11px;font-weight:700;color:var(--tsa-primary);background:var(--tsa-bg-subtle);vertical-align:1px}}
+.h2-tail{{display:inline-block;margin-left:8px;font-size:var(--tsa-fs-xs);font-weight:400;color:var(--tsa-text-secondary)}}
 
 /* ---------- controls ---------- */
-.controls{{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:10px}}
-.ctrl-grp{{display:flex;flex-wrap:wrap;gap:5px}}
-.pill{{background:var(--bg);color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:4px 9px;font-size:.78rem;font-family:inherit;cursor:pointer;min-height:30px}}
-.pill:hover{{border-color:var(--primary);color:var(--text)}}
-.pill.active{{background:var(--primary);border-color:var(--primary);color:var(--bg);font-weight:700}}
-.search-in{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 9px;font-size:.8rem;font-family:inherit;width:170px;min-height:30px}}
-.chk-lbl{{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text);cursor:pointer;min-height:30px}}
-.legend{{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:.75rem;color:var(--text2);margin:0 0 10px}}
+.controls{{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;margin-bottom:8px}}
+.ctrl-grp{{display:flex;flex-wrap:wrap;gap:4px}}
+.pill{{background:var(--tsa-bg-subtle);color:var(--tsa-text-secondary);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-md);padding:4px 9px;font-size:var(--tsa-fs-xs);font-family:inherit;cursor:pointer;min-height:30px;transition:border-color .15s}}
+.pill:hover{{border-color:var(--tsa-primary);color:var(--tsa-text-primary);background:var(--tsa-bg-hover)}}
+.pill.active{{background:var(--tsa-primary);border-color:var(--tsa-primary);color:var(--tsa-primary-fg);font-weight:700}}
+.search-in{{background:var(--tsa-bg-subtle);color:var(--tsa-text-primary);border:1px solid var(--tsa-border-strong);border-radius:var(--tsa-radius-md);padding:4px 10px;font-size:var(--tsa-fs-xs);font-family:inherit;width:176px;height:30px}}
+.search-in::placeholder{{color:var(--tsa-text-muted)}}
+.search-in:focus{{outline:none;border-color:var(--tsa-primary)}}
+.chk-lbl{{display:inline-flex;align-items:center;gap:6px;font-size:var(--tsa-fs-xs);color:var(--tsa-text-primary);cursor:pointer;height:30px}}
+.legend{{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);margin:0 0 8px}}
 .dot{{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}}
+.dot-g{{background:var(--tsa-success)}}
+.dot-w{{background:var(--tsa-warning)}}
+.dot-r{{background:var(--tsa-danger)}}
 
 /* ---------- main table ---------- */
-.tw{{overflow:auto;max-height:74vh;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card);overscroll-behavior:contain}}
-table.vt{{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:12px;line-height:1.3;--hdr-h:31px}}
-table.vt th{{background:var(--bg-card);color:var(--text2);font-size:11.5px;font-weight:600;padding:7px 9px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);text-align:center;white-space:nowrap;position:sticky;top:0;z-index:3}}
-table.vt th.yr-hdr{{color:var(--text);font-size:12px;letter-spacing:.04em;text-align:left;padding-left:10px}}
-table.vt tr.sub-hdr th{{top:var(--hdr-h,31px);z-index:2;background:var(--bg-alt);font-size:11px;color:var(--text2);border-bottom:2px solid var(--border)}}
-table.vt th.sticky-col{{left:0;z-index:7;background:var(--bg-card);color:var(--primary);text-align:left;font-family:var(--font-mono);font-size:11.5px;border-right:2px solid var(--border)}}
-table.vt td{{padding:5px 9px;text-align:center;border-right:1px solid var(--border);border-bottom:1px solid var(--border);white-space:nowrap;font-size:12px}}
-table.vt td.sticky-col{{position:sticky;left:0;z-index:1;background:var(--bg-card);text-align:left;font-family:var(--font-mono);font-weight:600;color:var(--text);border-right:2px solid var(--border)}}
-table.vt tr.b15 td.sticky-col,table.vt tr.b5 td.sticky-col{{color:var(--text2);font-weight:400}}
-table.vt tbody tr:nth-child(6n+4) td,table.vt tbody tr:nth-child(6n+5) td,table.vt tbody tr:nth-child(6n+6) td{{background:var(--bg-alt)}}
-table.vt tbody tr:hover td{{background:var(--bg-hover)}}
-table.vt tr.grp-end td{{border-bottom:1px solid var(--text2)}}
+.tw{{overflow:auto;max-height:74vh;border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-lg);background:var(--tsa-bg-surface);overscroll-behavior:contain}}
+table.vt{{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:var(--tsa-fs-table);line-height:1.3}}
+table.vt th{{background:var(--tsa-bg-subtle);color:var(--tsa-text-secondary);font-size:var(--tsa-fs-xs);font-weight:600;padding:6px 9px;border-right:1px solid var(--tsa-border);border-bottom:1px solid var(--tsa-border);text-align:center;white-space:nowrap;position:sticky;top:0;z-index:12}}
+table.vt th.yr-hdr{{color:var(--tsa-text-primary);font-size:var(--tsa-fs-xs);letter-spacing:.04em;text-align:left;padding-left:10px}}
+table.vt tr.sub-hdr th{{top:30px;z-index:11;background:var(--tsa-bg-surface);font-size:11.5px;color:var(--tsa-text-secondary);border-bottom:2px solid var(--tsa-border-strong)}}
+table.vt th.sticky-col{{left:0;top:0;z-index:20;background:var(--tsa-bg-subtle);color:var(--tsa-primary);text-align:left;font-family:var(--tsa-font-mono);font-size:var(--tsa-fs-xs);border-right:2px solid var(--tsa-border-strong)}}
+table.vt td{{padding:5px 9px;text-align:center;border-right:1px solid var(--tsa-border);border-bottom:1px solid var(--tsa-border);white-space:nowrap;font-size:var(--tsa-fs-table);background:var(--tsa-bg-surface);color:var(--tsa-text-primary)}}
+table.vt td.sticky-col{{position:sticky;left:0;z-index:6;background:var(--tsa-bg-surface);text-align:left;font-family:var(--tsa-font-mono);font-weight:600;color:var(--tsa-text-primary);border-right:2px solid var(--tsa-border-strong)}}
+table.vt tr.b15 td.sticky-col,table.vt tr.b5 td.sticky-col{{color:var(--tsa-text-secondary);font-weight:400}}
+table.vt tbody tr:nth-child(6n+4) td,table.vt tbody tr:nth-child(6n+5) td,table.vt tbody tr:nth-child(6n+6) td{{background:var(--tsa-bg-subtle)}}
+table.vt tbody tr:nth-child(6n+4) td.sticky-col,table.vt tbody tr:nth-child(6n+5) td.sticky-col,table.vt tbody tr:nth-child(6n+6) td.sticky-col{{background:var(--tsa-bg-subtle)}}
+table.vt tbody tr:hover td,table.vt tbody tr:hover td.sticky-col{{background:var(--tsa-bg-hover)}}
+table.vt tr.grp-end td{{border-bottom:1px solid var(--tsa-border-strong)}}
 table.vt td.cell-ok{{cursor:pointer}}
-table.vt td.cell-ok:hover{{outline:1px solid var(--accent);outline-offset:-1px}}
-table.vt td.cell-na{{color:var(--text2);opacity:.72;cursor:pointer}}
-[data-theme="light"] table.vt td.cell-na{{opacity:1}}
-.m{{font-family:var(--font-mono);font-variant-numeric:tabular-nums}}
-.g{{color:var(--green)}}.w{{color:var(--yellow)}}.r{{color:var(--red)}}
-.pt-mark{{color:var(--yellow);font-weight:700;margin-left:2px}}
-.new-tag{{background:var(--accent);color:#0f1520;font-size:.65rem;padding:0 4px;border-radius:3px;font-weight:700;vertical-align:middle}}
-.ex-ref{{display:none;font-size:10.5px;color:var(--text2);opacity:.85}}
+table.vt td.cell-ok:hover{{box-shadow:inset 0 0 0 1px var(--tsa-primary)}}
+table.vt td.cell-selected{{box-shadow:inset 0 0 0 2px var(--tsa-primary)!important;background:var(--tsa-bg-hover)!important}}
+table.vt td.cell-na{{color:var(--tsa-text-muted);cursor:pointer}}
+.m{{font-family:var(--tsa-font-mono);font-variant-numeric:tabular-nums lining-nums}}
+.g{{color:var(--tsa-success);font-weight:600}}
+.w{{color:var(--tsa-warning);font-weight:600}}
+.r{{color:var(--tsa-danger);font-weight:700}}
+.pt-mark{{color:var(--tsa-warning);font-weight:700;margin-left:2px}}
+.new-tag{{background:var(--tsa-primary);color:var(--tsa-primary-fg);font-size:10.5px;padding:1px 4px;border-radius:var(--tsa-radius-sm);font-weight:700;vertical-align:middle}}
+.ex-ref{{display:none;font-size:10.5px;color:var(--tsa-text-secondary)}}
 body.show-excel .ex-ref{{display:block}}
 .hidden-col{{display:none!important}}
 .hidden-row{{display:none!important}}
 
 /* ---------- detail ---------- */
-.detail-box{{margin-top:14px;background:var(--bg-card);border:1px solid var(--border);border-left:3px solid var(--primary);border-radius:var(--radius);padding:14px 16px;scroll-margin-top:64px}}
-.detail-box h3{{margin:0 0 8px;font-size:.92rem;color:var(--text)}}
-.detail-hint{{margin:-2px 0 8px;font-size:.76rem;color:var(--text2)}}
-#detailContent{{font-size:.82rem}}
-#detailContent b{{color:var(--text)}}
+.detail-box{{margin-top:12px;border-left:3px solid var(--tsa-primary);scroll-margin-top:60px}}
+.detail-box h3{{margin:0 0 6px;font-size:var(--tsa-fs-body);color:var(--tsa-text-primary)}}
+.detail-hint{{margin:0 0 8px;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary)}}
+.detail-content{{font-size:var(--tsa-fs-table);color:var(--tsa-text-secondary)}}
+.detail-content b{{color:var(--tsa-text-primary)}}
 
 /* ---------- mini tables (compare / ranking / detail) ---------- */
-table.mini{{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;line-height:1.35}}
-table.mini th,table.mini td{{border-bottom:1px solid var(--border);padding:6px 9px;text-align:right;white-space:nowrap}}
-table.mini th{{background:var(--bg-alt);color:var(--text2);text-align:center;font-size:11.5px;font-weight:600;position:sticky;top:0;z-index:2}}
+table.mini{{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--tsa-fs-table);line-height:1.35;font-variant-numeric:tabular-nums}}
+table.mini th,table.mini td{{border-bottom:1px solid var(--tsa-border);padding:6px 9px;text-align:right;white-space:nowrap}}
+table.mini th{{background:var(--tsa-bg-subtle);color:var(--tsa-text-secondary);text-align:center;font-size:var(--tsa-fs-xs);font-weight:600;position:sticky;top:0;z-index:4}}
+table.mini td{{color:var(--tsa-text-primary)}}
 table.mini td:first-child{{text-align:left}}
-table.mini tbody tr:hover td{{background:var(--bg-hover)}}
+table.mini tbody tr:hover td{{background:var(--tsa-bg-hover)}}
 table.mini tbody tr:last-child td{{border-bottom:0}}
+.tw-flat{{max-height:none}}
+.tw-mt{{max-height:none;margin-top:8px}}
 
 /* ---------- compare ---------- */
-.cmp-box{{margin:0;min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;scroll-margin-top:56px}}
-.cmp-box h2{{margin:0 0 12px;font-size:1.08rem;color:var(--text);letter-spacing:-.01em}}
-.cmp-bar{{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--border)}}
-.cmp-bar label{{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;font-size:.78rem;color:var(--text2)}}
-.cmp-in{{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:.8rem;font-family:inherit;min-height:32px;max-width:100%}}
-.cmp-in[type="date"]{{flex:0 1 132px;min-width:118px}}
-.cmp-btn{{background:var(--primary);color:var(--bg);border:1px solid var(--primary);border-radius:6px;padding:6px 12px;font-size:.8rem;font-weight:700;font-family:inherit;cursor:pointer;min-height:32px}}
-.cmp-btn:hover{{opacity:.9}}
+.cmp-box{{margin:0;min-width:0;scroll-margin-top:52px}}
+.cmp-box h2{{margin:0 0 12px;font-size:var(--tsa-fs-h2);color:var(--tsa-text-primary);letter-spacing:-.01em}}
+.cmp-bar{{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--tsa-border)}}
+.cmp-bar label{{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary)}}
+.cmp-in{{background:var(--tsa-bg-subtle);color:var(--tsa-text-primary);border:1px solid var(--tsa-border-strong);border-radius:var(--tsa-radius-md);padding:4px 8px;font-size:var(--tsa-fs-xs);font-family:inherit;height:32px;max-width:100%}}
+.cmp-in[type="date"]{{flex:0 1 134px;min-width:120px;font-family:var(--tsa-font-mono)}}
+.cmp-btn{{background:var(--tsa-primary);color:var(--tsa-primary-fg);border:1px solid var(--tsa-primary);border-radius:var(--tsa-radius-md);padding:0 12px;font-size:var(--tsa-fs-xs);font-weight:700;font-family:inherit;cursor:pointer;height:32px;transition:opacity .15s}}
+.cmp-btn:hover{{opacity:.92}}
 .cmp-actions{{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}}
-.cmp-btn.sec{{background:var(--bg);color:var(--text);border-color:var(--border);font-weight:500}}
-.cmp-btn.sec:hover{{border-color:var(--primary)}}
-#cmpResult{{font-size:.82rem;color:var(--text2);min-width:0}}
-#cmpResult .tw{{max-height:none}}
-.cmp-meta{{margin-top:8px;font-size:.74rem;line-height:1.6;color:var(--text2)}}
-.delta-up{{color:var(--red);font-weight:600}}
-.delta-dn{{color:var(--green);font-weight:600}}
-.delta-eq{{color:var(--text2)}}
+.cmp-btn.sec{{background:var(--tsa-bg-subtle);color:var(--tsa-text-primary);border-color:var(--tsa-border-strong);font-weight:600}}
+.cmp-btn.sec:hover{{border-color:var(--tsa-primary);background:var(--tsa-bg-hover)}}
+.cmp-res{{font-size:var(--tsa-fs-table);color:var(--tsa-text-secondary);min-width:0}}
+.cmp-res .tw{{max-height:none}}
+.cmp-meta{{margin-top:8px;font-size:var(--tsa-fs-xs);line-height:1.6;color:var(--tsa-text-secondary)}}
+.cmp-head-info{{margin-bottom:8px;color:var(--tsa-text-primary)}}
+.cmp-tf-cell{{text-align:center!important;font-weight:700;color:var(--tsa-primary);font-family:var(--tsa-font-mono)}}
+.cmp-grp-end td{{border-bottom:2px solid var(--tsa-border-strong)!important}}
+.txt-muted{{color:var(--tsa-text-muted)}}
+.txt-sec{{color:var(--tsa-text-secondary)}}
+.txt-left{{text-align:left!important}}
+.txt-center{{text-align:center!important}}
+.delta-up{{color:var(--tsa-danger);font-weight:600}}
+.delta-dn{{color:var(--tsa-success);font-weight:600}}
+.delta-eq{{color:var(--tsa-text-secondary)}}
 
 /* ---------- ranking ---------- */
-.rk-box{{margin:0;min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;scroll-margin-top:56px}}
-.rk-box h2{{margin:0 0 12px;font-size:1.08rem;color:var(--text);letter-spacing:-.01em}}
+.rk-box{{margin:0;min-width:0;scroll-margin-top:52px}}
+.rk-box h2{{margin:0 0 12px;font-size:var(--tsa-fs-h2);color:var(--tsa-text-primary);letter-spacing:-.01em}}
 .rk-grid{{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}}
-.rk-panel{{min-width:0;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px}}
-.rk-panel h3{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;margin:0 0 10px;font-size:.86rem;color:var(--text)}}
-.rk-panel h3 span:last-child{{font-family:var(--font-mono);font-size:.7rem;font-weight:400;color:var(--text2)}}
-.rk-panel.gold-panel{{border-top:2px solid var(--yellow)}}
-.rk-panel.gold-panel h3{{color:var(--text)}}
-.rk-scroll{{max-height:380px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}}
+.rk-panel{{min-width:0;background:var(--tsa-bg-subtle);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-lg);padding:12px}}
+.rk-panel h3{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;margin:0 0 10px;font-size:var(--tsa-fs-body);color:var(--tsa-text-primary)}}
+.rk-meta{{font-family:var(--tsa-font-mono);font-size:var(--tsa-fs-xs);font-weight:400;color:var(--tsa-text-secondary)}}
+.rk-panel.gold-panel{{border-top:2px solid var(--tsa-warning)}}
+.rk-scroll{{max-height:380px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--tsa-bg-surface);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-md)}}
 .rk-scroll table.mini{{min-width:520px}}
 .rk-bar-wrap{{display:inline-flex;align-items:center;gap:6px;min-width:110px;justify-content:flex-end}}
-.rk-bar{{display:inline-block;height:7px;border-radius:4px;background:var(--primary);min-width:3px}}
-.rk-bar.gold{{background:var(--yellow)}}
-.rk-badge{{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:.72rem;padding:1px 4px;border-radius:4px;font-family:var(--font-mono)}}
-.rk-1{{background:#f59e0b;color:#0f1520}}
-.rk-2{{background:#94a3b8;color:#0f1520}}
-.rk-3{{background:#b45309;color:#fff}}
+.rk-bar{{display:inline-block;height:7px;border-radius:var(--tsa-radius-sm);background:var(--tsa-primary);min-width:3px}}
+.rk-bar.gold{{background:var(--tsa-warning)}}
+.rk-badge{{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:11.5px;padding:1px 5px;border-radius:var(--tsa-radius-sm);font-family:var(--tsa-font-mono);color:var(--tsa-text-secondary);background:var(--tsa-bg-subtle)}}
+.rk-1{{background:var(--tsa-warning);color:var(--tsa-primary-fg)}}
+.rk-2{{background:var(--tsa-text-secondary);color:var(--tsa-bg-surface)}}
+.rk-3{{background:color-mix(in srgb,var(--tsa-warning) 58%,var(--tsa-danger));color:var(--tsa-bg-surface)}}
+.rk-na-row{{opacity:.5}}
 
 /* ---------- method ---------- */
-.method-box{{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}}
-.method-box>summary{{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:14px 18px;font-size:.95rem;font-weight:700;cursor:pointer;list-style:none}}
+.method-box{{background:var(--tsa-bg-surface);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-lg);overflow:hidden;box-shadow:var(--tsa-shadow-card)}}
+.method-box>summary{{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:12px 16px;font-size:var(--tsa-fs-body);font-weight:700;cursor:pointer;list-style:none;color:var(--tsa-text-primary)}}
 .method-box>summary::-webkit-details-marker{{display:none}}
-.method-box>summary::after{{content:"▾";margin-left:auto;color:var(--text2);font-size:.8rem;transition:transform .15s}}
+.method-box>summary::after{{content:"▾";margin-left:auto;color:var(--tsa-text-secondary);font-size:var(--tsa-fs-xs);transition:transform .15s}}
 .method-box[open]>summary::after{{transform:rotate(180deg)}}
-.sum-hint{{font-size:.74rem;font-weight:400;color:var(--text2)}}
-.method-body{{padding:0 18px 16px;border-top:1px solid var(--border);padding-top:14px}}
-.method-body .detail-box{{margin:0;padding:0;background:transparent;border:0;border-radius:0}}
-.method-body .detail-box h3{{font-size:.88rem}}
-.method-body .details-table{{margin-top:10px}}
-.method-body .note{{margin:16px 0 0;padding:14px 0 0;background:transparent;border:0;border-top:1px solid var(--border);border-radius:0;font-size:.8rem;line-height:1.75;color:var(--text2)}}
-.note a{{color:var(--primary)}}
+.sum-hint{{font-size:var(--tsa-fs-xs);font-weight:400;color:var(--tsa-text-secondary)}}
+.method-body{{padding:14px 16px 16px;border-top:1px solid var(--tsa-border)}}
+.method-subcard h3{{margin:0 0 10px;font-size:var(--tsa-fs-body);color:var(--tsa-text-primary)}}
+.method-body .note{{margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--tsa-border);font-size:var(--tsa-fs-xs);line-height:1.75;color:var(--tsa-text-secondary)}}
+.note b{{color:var(--tsa-text-primary)}}
 
 /* ---------- responsive ---------- */
 @media(max-width:980px){{
-  .page{{padding:22px 20px 60px}}
-  .kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .page{{padding:18px 16px 56px}}
   .rk-grid{{grid-template-columns:minmax(0,1fr)}}
   .secnav-hint{{display:none}}
 }}
-@media(max-width:640px){{
-  body{{font-size:14px}}
-  .page{{padding:16px 14px 48px}}
-  .hero{{padding-bottom:14px;margin-bottom:14px}}
-  h1{{font-size:1.4rem}}
-  .lede{{font-size:.86rem}}
-  .meta{{font-size:.68rem;gap:5px}}
-  .kpis{{grid-template-columns:minmax(0,1fr);gap:7px;margin-bottom:14px}}
-  .kpi{{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px}}
-  .kpi .k{{flex:1 1 auto;min-width:0;font-size:.72rem}}
-  .kpi .v{{flex:0 0 auto;margin-top:0;font-size:.86rem;text-align:right;white-space:nowrap;overflow:visible;text-overflow:clip}}
-  .secnav{{margin-bottom:14px;padding:6px 0}}
-  .secnav a{{min-height:34px;padding:6px 11px;font-size:.76rem}}
-  .controls{{padding:9px 10px;gap:8px}}
-  .ctrl-grp{{gap:2px}}
-  .pill{{min-height:32px;padding:4px 5px;font-size:.71rem}}
-  .search-in{{width:100%;min-height:34px}}
-  .cmp-box,.rk-box{{padding:14px 12px}}
+@media(max-width:768px){{
+  .page{{padding:52px 12px 48px}}
+  h1 .h1-tail{{display:block;margin-left:0;margin-top:4px}}
+  .search-in{{width:100%}}
   .cmp-bar label{{width:100%}}
   .cmp-in[type="date"]{{flex:1 1 120px}}
-  .cmp-btn{{min-height:34px;flex:1 1 auto}}
+  .cmp-actions{{width:100%;margin-left:0}}
+  .cmp-btn{{flex:1 1 auto}}
   .tw{{max-height:68vh}}
-  table.vt th,table.vt td{{padding-left:8px;padding-right:8px}}
-  .rk-scroll{{max-height:60vh}}
-  .method-box>summary{{padding:12px 14px;font-size:.9rem}}
-  .method-body{{padding:0 14px 14px}}
 }}
 
 /* ---------- print ---------- */
 @media print{{
-  :root{{--bg:#fff;--bg-card:#fff;--bg-alt:#fff;--bg-hover:#fff;--text:#000;--text2:#333;--border:#999;--primary:#000;--accent:#000;--green:#000;--red:#000;--yellow:#000}}
-  body{{background:#fff;color:#000;padding:0}}
+  body{{background:white;color:black;padding:0}}
   body.has-sidebar{{margin-left:0!important}}
-  #tsa-sidebar,.sidebar,.sidebar-toggle,.sidebar-overlay,.secnav,.skip-link,.secnav-hint{{display:none!important}}
+  .sidebar,.sidebar-toggle,.sidebar-overlay,.secnav,.skip-link,.secnav-hint{{display:none!important}}
   .page{{max-width:none;padding:0}}
-  .kpi,.cmp-box,.rk-box,.detail-box,.method-box,.note{{box-shadow:none!important;break-inside:avoid}}
+  .tsa-card,.tsa-kpi,.method-box{{box-shadow:none!important;break-inside:avoid;background:white!important;color:black!important;border-color:silver!important}}
   .tw,.rk-scroll{{max-height:none!important;overflow:visible!important}}
-  table.vt th,table.vt th.sticky-col,table.vt td.sticky-col,table.mini th{{position:static!important}}
+  table.vt th,table.vt th.sticky-col,table.vt td.sticky-col,table.mini th{{position:static!important;background:white!important;color:black!important;border-color:silver!important}}
+  table.vt td,table.mini td{{background:white!important;color:black!important;border-color:silver!important}}
   table.vt{{font-size:8.5pt}}
-  a{{color:#000;text-decoration:underline}}
+  a{{color:black;text-decoration:underline}}
 }}
 @media(prefers-reduced-motion:reduce){{html{{scroll-behavior:auto}}}}
 </style>
@@ -777,140 +774,164 @@ table.mini tbody tr:last-child td{{border-bottom:0}}
 
 <body>
 <a class="skip-link" href="#sec-main">跳到波幅表</a>
-<div class="page">
+<div class="page tsa-page">
   <header class="hero">
-    <p class="eyebrow">TSA · MT5 波幅資料</p>
-    <h1>波幅表<span class="h1-tail">33 隻商品 × 2020–2026 × 6 個週期（M5–D1）</span></h1>
-    <p class="asof" id="data-as-of">數據截至：{as_of_date}</p>
-    <p class="lede">MT5 原始燭資料重算：主表逐格 80%／15%／5% 邊界，另設時段 A/B 對比與排名；缺料如實標示。</p>
-    <p class="meta"><span>卡 #113</span><span>單位：pips</span><span>資料生成 {report['generated_at']}</span><span>模擬原 Excel 格式</span><span>已移除人名欄</span></p>
+    <div class="hero-top">
+      <div class="hero-main">
+        <p class="eyebrow">TSA · MT5 VOLATILITY ENGINE</p>
+        <h1>波幅表<span class="h1-tail">33 隻商品 × 2020–2026 × 6 個週期（M5–D1）</span></h1>
+        <p class="lede">MT5 原始燭資料重算：主表逐格 80%／15%／5% 邊界，另設時段 A/B 對比與 FX/XAU 獨立排名；缺料如實標示。</p>
+      </div>
+      <div class="meta">
+        <span class="asof-chip" id="data-as-of">數據截至：{as_of_date}</span>
+        <span>單位：pips</span>
+        <span>生成 {report['generated_at']}</span>
+        <span>卡號 113</span>
+      </div>
+    </div>
   </header>
 
-  <div class="kpis" aria-label="關鍵指標">
-    <div class="kpi"><div class="k">數據來源（純唯讀）</div><div class="v">{src['server']}</div></div>
-    <div class="kpi"><div class="k">演算法參數</div><div class="v">ZZ 12/5/3 · Merge 35%</div></div>
-    <div class="kpi"><div class="k">總格數覆蓋（33×7×6）</div><div class="v">{cov['ok_full']} 完整 / {cov['ok_partial']} 部分 / {cov['na']} 缺料</div></div>
-    <div class="kpi"><div class="k">與原 Excel 80% 上界中位差</div><div class="v">{par['median_abs_pct_diff_80_hi'] if par['median_abs_pct_diff_80_hi'] is not None else '—'}%（{par['comparable_full_cells']} 格）</div></div>
+  <div class="tsa-kpi-strip" aria-label="關鍵指標">
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">數據來源（純唯讀）</div>
+      <div class="tsa-kpi-val">{src['server']}</div>
+      <div class="kpi-sub"><span>MT5 copy_rates_range</span></div>
+    </div>
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">波段演算法口徑</div>
+      <div class="tsa-kpi-val">ZZ 12/5/3 · Merge 35%</div>
+      <div class="kpi-sub"><span class="tsa-badge tsa-badge-green">80% / 15% / 5% 分桶</span></div>
+    </div>
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">總格數覆蓋（33×7×6）</div>
+      <div class="tsa-kpi-val">{cov['ok_full']} 完整</div>
+      <div class="kpi-sub"><span class="tsa-badge tsa-badge-yellow">{cov['ok_partial']} 部分</span><span class="txt-sec">{cov['na']} 缺料</span></div>
+    </div>
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">原 Excel 80% 上界中位差</div>
+      <div class="tsa-kpi-val">{med_diff_str}</div>
+      <div class="kpi-sub"><span>{par['comparable_full_cells']} 完整格對照</span></div>
+    </div>
   </div>
 
   <nav class="secnav" aria-label="分段導覽">
-    <a href="#sec-main">波幅表</a>
+    <a href="#sec-main" aria-current="true">波幅表</a>
     <a href="#sec-compare">時段對比</a>
-    <a href="#sec-ranking">排名</a>
+    <a href="#sec-ranking">分組排名</a>
     <a href="#sec-method">方法與限制</a>
-    <span class="secnav-hint">點擊表格格位可看 Scan Summary</span>
+    <span class="secnav-hint">點擊主表格位即時檢視 Scan Summary</span>
   </nav>
 
   <section class="section" id="sec-main">
     <div class="sec-head">
       <h2><span class="sec-no" aria-hidden="true">01</span>波幅表</h2>
-      <p class="sec-sub">每隻商品 3 行一組：80%／15%／5%；主表首欄與表頭凍結。</p>
+      <p class="sec-sub">每隻商品 3 行一組：80%／15%／5%；主表首欄與雙層表頭凍結。</p>
     </div>
-<div class="controls" role="group" aria-label="主表篩選">
-  <div class="ctrl-grp" id="yrBtns">{yr_btns}</div>
-  <div class="ctrl-grp" id="tfBtns">{tf_btns}</div>
-  <input id="symSearch" class="search-in" type="text" placeholder="篩選貨幣（如 EUR）">
-  <label class="chk-lbl"><input id="chkExcel" type="checkbox"> 顯示原 Excel 對照（Ex:）</label>
-</div>
+    <div class="controls tsa-card" role="group" aria-label="主表篩選">
+      <div class="ctrl-grp" id="yrBtns">{yr_btns}</div>
+      <div class="ctrl-grp" id="tfBtns">{tf_btns}</div>
+      <input id="symSearch" class="search-in" type="search" placeholder="篩選商品（如 EUR、XAU）">
+      <label class="chk-lbl"><input id="chkExcel" type="checkbox"> 顯示原 Excel 對照（Ex:）</label>
+      <button id="btnResetVtFilter" class="tsa-btn tsa-btn-ghost" type="button">重置篩選</button>
+    </div>
 
-<div class="legend">
-  <span><span class="dot" style="background:var(--green)"></span>該欄細波幅（80% 檔）</span>
-  <span><span class="dot" style="background:var(--yellow)"></span>中等</span>
-  <span><span class="dot" style="background:var(--red)"></span>大波幅</span>
-  <span class="m">三行一組：80% (Normal) → 15% (Medium) → 5% (Crazy)</span>
-  <span><span class="pt-mark">*</span>＝該年燭數未滿全年（部分覆蓋）｜<code>—</code>＝MT5 10 萬燭上限或品種未上市，如實標空</span>
-</div>
+    <div class="legend">
+      <span><span class="dot dot-g"></span>該欄細波幅（80% 檔）</span>
+      <span><span class="dot dot-w"></span>中等</span>
+      <span><span class="dot dot-r"></span>大波幅</span>
+      <span class="m">三行一組：80% (Normal) → 15% (Medium) → 5% (Crazy)</span>
+      <span><span class="pt-mark">*</span>＝該年燭數未滿全年（部分覆蓋）｜<code>—</code>＝MT5 10 萬燭上限或品種未上市，如實標空</span>
+    </div>
 
-<div class="tw table-wrap" role="region" aria-label="波幅表，可橫向及縱向捲動" tabindex="0">
-<table class="vt" id="vtTable">
-  <thead>
-    <tr><th rowspan="2" class="sticky-col">CCY</th>{yr_headers}</tr>
-    <tr class="sub-hdr">{tf_headers}</tr>
-  </thead>
-  <tbody>
-    {''.join(body_rows)}
-  </tbody>
-</table>
-</div>
+    <div class="tw table-wrap" role="region" aria-label="波幅表，可橫向及縱向捲動" tabindex="0">
+      <table class="vt" id="vtTable">
+        <thead>
+          <tr><th rowspan="2" class="sticky-col">CCY</th>{yr_headers}</tr>
+          <tr class="sub-hdr">{tf_headers}</tr>
+        </thead>
+        <tbody>
+          {''.join(body_rows)}
+        </tbody>
+      </table>
+    </div>
 
-<div class="detail-box" id="detailBox">
-  <h3><span class="sec-no" aria-hidden="true">↳</span>格位 Scan Summary 詳情</h3><p class="detail-hint">點擊主表任何一格，即可睇該格嘅段數、Total／Average／Longest／Shortest（Bars 與 pips）及原 Excel 對照。</p>
-  <div id="detailContent" aria-live="polite" style="color:var(--text2)">點擊任意「貨幣 × 年份(週期)」格位，即可顯示 Normal（80%）／Medium（15%）／Crazy（5%）嘅段數、Total、Average、Longest、Shortest（同時列出 Bars 與 pips），以及原 Excel 數值對照。</div>
-</div>
-
+    <div class="detail-box tsa-card" id="detailBox">
+      <h3><span class="sec-no" aria-hidden="true">↳</span>格位 Scan Summary 詳情</h3>
+      <p class="detail-hint">點擊主表任何一格，即可檢視該格嘅段數、Total／Average／Longest／Shortest（Bars 與 pips）及原 Excel 對照。</p>
+      <div id="detailContent" class="detail-content" aria-live="polite">點擊任意「貨幣 × 年份(週期)」格位，即可顯示 Normal（80%）／Medium（15%）／Crazy（5%）嘅段數、Total、Average、Longest、Shortest（同時列出 Bars 與 pips），以及原 Excel 數值對照。</div>
+    </div>
   </section>
 
   <section class="section" id="sec-compare">
-<div class="cmp-box" id="cmpBox">
-  <h2><span class="sec-no" aria-hidden="true">02</span>指定時段波幅對比<span class="h2-tail">時段 A vs 時段 B</span></h2>
-  <div class="cmp-bar">
-    <label>商品 <select id="cmpSym" class="cmp-in">{sym_opts}</select></label>
-    <label>週期 <select id="cmpTf" class="cmp-in">{cmp_tf_opts}</select></label>
-    <label>時段 A <input id="cmpA1" class="cmp-in" type="date" value="2025-06-01"> 至 <input id="cmpA2" class="cmp-in" type="date" value="2025-08-30"></label>
-    <label>時段 B <input id="cmpB1" class="cmp-in" type="date" value="2026-06-01"> 至 <input id="cmpB2" class="cmp-in" type="date" value="2026-08-30"></label>
-    <span class="cmp-actions"><button class="cmp-btn sec" id="btnNextYr" type="button">B＝A 同期下一年</button>
-    <button class="cmp-btn sec" id="btnPrevYr" type="button">B＝A 同期上一年</button>
-    <button class="cmp-btn" id="btnRunCmp" type="button">立即對比</button></span>
-  </div>
-  <div id="cmpResult" style="color:var(--text2);font-size:0.82rem">正在載入預設對比（AUDCAD：2025-06-01～2025-08-30 vs 2026-06-01～2026-08-30）...</div>
-</div>
-
+    <div class="cmp-box tsa-card" id="cmpBox">
+      <h2><span class="sec-no" aria-hidden="true">02</span>指定時段波幅對比<span class="h2-tail">時段 A vs 時段 B</span></h2>
+      <div class="cmp-bar">
+        <label>商品 <select id="cmpSym" class="cmp-in">{sym_opts}</select></label>
+        <label>週期 <select id="cmpTf" class="cmp-in">{cmp_tf_opts}</select></label>
+        <label>時段 A <input id="cmpA1" class="cmp-in" type="date" value="2025-06-01"> 至 <input id="cmpA2" class="cmp-in" type="date" value="2025-08-30"></label>
+        <label>時段 B <input id="cmpB1" class="cmp-in" type="date" value="2026-06-01"> 至 <input id="cmpB2" class="cmp-in" type="date" value="2026-08-30"></label>
+        <span class="cmp-actions">
+          <button class="cmp-btn sec" id="btnNextYr" type="button">B＝A 同期下一年</button>
+          <button class="cmp-btn sec" id="btnPrevYr" type="button">B＝A 同期上一年</button>
+          <button class="cmp-btn" id="btnRunCmp" type="button">立即對比</button>
+        </span>
+      </div>
+      <div id="cmpResult" class="cmp-res">正在載入預設對比（AUDCAD：2025-06-01～2025-08-30 vs 2026-06-01～2026-08-30）…</div>
+    </div>
   </section>
 
   <section class="section" id="sec-ranking">
-<div class="rk-box" id="rkBox">
-  <h2><span class="sec-no" aria-hidden="true">03</span>Volatility Ranking<span class="h2-tail">外匯 28 隻 vs 黃金 5 隻，獨立分組</span></h2>
-  <div class="cmp-bar">
-    <label>年份 <select id="rkYr" class="cmp-in">{rk_yr_opts}</select></label>
-    <label>週期 <select id="rkTf" class="cmp-in">{rk_tf_opts}</select></label>
-    <label>排序依據 <select id="rkMetric" class="cmp-in">
-      <option value="hi80" selected>80% 上限（pips）</option>
-      <option value="hi15">15% 上限（pips）</option>
-      <option value="hi5">5% 上限（pips）</option>
-      <option value="avg80">80% 平均幅（pips）</option>
-    </select></label>
-    <label>順序 <select id="rkDir" class="cmp-in">
-      <option value="desc" selected>大 → 小（最波動排頭）</option>
-      <option value="asc">小 → 大（最平穩排頭）</option>
-    </select></label>
-  </div>
-  <div class="rk-grid">
-    <div class="rk-panel">
-      <h3><span>外匯貨幣對排名（28 隻 FX）</span><span id="rkFxMeta" style="font-size:0.74rem;color:var(--text2);font-weight:400"></span></h3>
-      <div class="rk-scroll" id="rkFxWrap">載入中...</div>
+    <div class="rk-box tsa-card" id="rkBox">
+      <h2><span class="sec-no" aria-hidden="true">03</span>Volatility Ranking<span class="h2-tail">外匯 28 隻 vs 黃金 5 隻，獨立分組</span></h2>
+      <div class="cmp-bar">
+        <label>年份 <select id="rkYr" class="cmp-in">{rk_yr_opts}</select></label>
+        <label>週期 <select id="rkTf" class="cmp-in">{rk_tf_opts}</select></label>
+        <label>排序依據 <select id="rkMetric" class="cmp-in">
+          <option value="hi80" selected>80% 上限（pips）</option>
+          <option value="hi15">15% 上限（pips）</option>
+          <option value="hi5">5% 上限（pips）</option>
+          <option value="avg80">80% 平均幅（pips）</option>
+        </select></label>
+        <label>順序 <select id="rkDir" class="cmp-in">
+          <option value="desc" selected>大 → 小（最波動排頭）</option>
+          <option value="asc">小 → 大（最平穩排頭）</option>
+        </select></label>
+      </div>
+      <div class="rk-grid">
+        <div class="rk-panel">
+          <h3><span>外匯貨幣對排名（28 隻 FX）</span><span id="rkFxMeta" class="rk-meta"></span></h3>
+          <div class="rk-scroll" id="rkFxWrap">載入中…</div>
+        </div>
+        <div class="rk-panel gold-panel">
+          <h3><span>黃金商品獨立排名（5 隻 XAU）</span><span id="rkXauMeta" class="rk-meta"></span></h3>
+          <div class="rk-scroll" id="rkXauWrap">載入中…</div>
+        </div>
+      </div>
     </div>
-    <div class="rk-panel gold-panel">
-      <h3><span>黃金商品獨立排名（5 隻 XAU）</span><span id="rkXauMeta" style="font-size:0.74rem;color:var(--text2);font-weight:400"></span></h3>
-      <div class="rk-scroll" id="rkXauWrap">載入中...</div>
-    </div>
-  </div>
-</div>
-
   </section>
 
   <section class="section" id="sec-method">
     <details class="method-box" open>
       <summary><span class="sec-no" aria-hidden="true">04</span>方法與限制<span class="sum-hint">料源、演算法、覆蓋率與誤差</span></summary>
       <div class="method-body">
-<div class="detail-box">
-  <h3>各週期覆蓋率與原 Excel（Volatility TableR1.xlsx）逐格誤差摘要</h3>
-  <div class="tw" style="max-height:none">
-    <table class="mini">
-      <thead><tr><th>週期</th><th>完整年份格</th><th>部分年份格</th><th>缺料格（N/A）</th><th>可對照完整格數</th><th>80%上界中位差</th><th>15%上界中位差</th><th>5%上界中位差</th></tr></thead>
-      <tbody>{tf_cov_rows}</tbody>
-    </table>
-  </div>
-</div>
+        <div class="method-subcard">
+          <h3>各週期覆蓋率與原 Excel（Volatility TableR1.xlsx）逐格誤差摘要</h3>
+          <div class="tw tw-flat">
+            <table class="mini">
+              <thead><tr><th>週期</th><th>完整年份格</th><th>部分年份格</th><th>缺料格（N/A）</th><th>可對照完整格數</th><th>80%上界中位差</th><th>15%上界中位差</th><th>5%上界中位差</th></tr></thead>
+              <tbody>{tf_cov_rows}</tbody>
+            </table>
+          </div>
+        </div>
 
-<div class="note">
-  <b>料源與演算法聲明（如實記錄，絕不造數）</b><br>
-  · 數據來源：本機 <code>{src['terminal']}</code>（伺服器 <code>{src['server']}</code>）純唯讀 <code>copy_rates_range</code>，涵蓋 33 隻商品 × 2020–2026 日曆年 × 6 個週期（M5／M15／M30／H1／H4／D1）。<br>
-  · 演算法：<code>engine/zigzag.py</code>（Depth 12／Deviation 5 points／Backstep 3）→ <code>engine/merge.py</code>（Merge Percentage 35%, <code>drop_next</code>）→ <code>engine/buckets.py</code>（按段數排序切分 80%／15%／5%，顯示邊界取 <code>floor</code>）。<br>
-  · 點值換算：{src['pip_rule']}。<br>
-  · 缺料說明：MT5 終端預設「圖表最大柱數」為 100,000 燭，故 M5 覆蓋約 2025 中至 2026 全年、M15 覆蓋約 2022 尾至 2026 全年，而 M30／H1／H4／D1 全覆蓋 2020–2026（部分黃金交叉如 XAUGBP 視 Broker 上市年份）。所有不足門檻格位一律如實標 <code>—</code>。若將 MT5 圖表最大柱數調至 Unlimited 後重跑 <code>scripts/build_volatility_table_mt5.py</code>，即可自動補齊更早 M5／M15 年份。<br>
-  · 數據 JSON：<a href="volatility_table_mt5.json"><code>volatility_table_mt5.json</code></a>（已省略人名欄，含全部 33 隻商品之 Scan Summary 與原 Excel 對照值）。
-</div>
-
+        <div class="note">
+          <b>料源與演算法聲明（如實記錄，絕不造數）</b><br>
+          · 數據來源：本機 <code>{src['terminal']}</code>（伺服器 <code>{src['server']}</code>）純唯讀 <code>copy_rates_range</code>，涵蓋 33 隻商品 × 2020–2026 日曆年 × 6 個週期（M5／M15／M30／H1／H4／D1）。<br>
+          · 演算法：<code>engine/zigzag.py</code>（Depth 12／Deviation 5 points／Backstep 3）→ <code>engine/merge.py</code>（Merge Percentage 35%, <code>drop_next</code>）→ <code>engine/buckets.py</code>（按段數排序切分 80%／15%／5%，顯示邊界取 <code>floor</code>）。<br>
+          · 點值換算：{src['pip_rule']}。<br>
+          · 缺料說明：MT5 終端預設「圖表最大柱數」為 100,000 燭，故 M5 覆蓋約 2025 中至 2026 全年、M15 覆蓋約 2022 尾至 2026 全年，而 M30／H1／H4／D1 全覆蓋 2020–2026（部分黃金交叉如 XAUGBP 視 Broker 上市年份）。所有不足門檻格位一律如實標 <code>—</code>。若將 MT5 圖表最大柱數調至 Unlimited 後重跑 <code>scripts/build_volatility_table_mt5.py</code>，即可自動補齊更早 M5／M15 年份。<br>
+          · 數據 JSON：<a href="volatility_table_mt5.json"><code>volatility_table_mt5.json</code></a>（已省略人名欄，含全部 33 隻商品之 Scan Summary 與原 Excel 對照值）。
+        </div>
       </div>
     </details>
   </section>
@@ -970,14 +991,29 @@ document.getElementById('symSearch').addEventListener('input', e => {{
 document.getElementById('chkExcel').addEventListener('change', e => {{
   document.body.classList.toggle('show-excel', e.target.checked);
 }});
+const btnResetVt = document.getElementById('btnResetVtFilter');
+if (btnResetVt) {{
+  btnResetVt.addEventListener('click', () => {{
+    curYr = 'ALL';
+    curTf = 'ALL';
+    curQ = '';
+    const sIn = document.getElementById('symSearch');
+    if (sIn) sIn.value = '';
+    document.querySelectorAll('#yrBtns .pill').forEach(x => x.classList.toggle('active', x.dataset.fyr === 'ALL'));
+    document.querySelectorAll('#tfBtns .pill').forEach(x => x.classList.toggle('active', x.dataset.ftf === 'ALL'));
+    applyFilters();
+  }});
+}}
 
 document.getElementById('vtTable').addEventListener('click', e => {{
   const td = e.target.closest('td[data-ck]');
   if (!td) return;
+  document.querySelectorAll('table.vt td.cell-selected').forEach(el => el.classList.remove('cell-selected'));
+  td.classList.add('cell-selected');
   const sym = td.dataset.sym, ck = td.dataset.ck;
   const [yr, tf] = ck.split('_');
   const box = document.getElementById('detailContent');
-  box.textContent = '載入 ' + sym + ' ' + yr + '(' + tf + ') Scan Summary 中...';
+  box.textContent = '載入 ' + sym + ' ' + yr + '(' + tf + ') Scan Summary 中…';
   loadVT().then(vt => {{
     const srec = vt.data[sym], cell = srec.cells[ck];
     if (!cell || cell.status !== 'OK') {{
@@ -998,7 +1034,7 @@ document.getElementById('vtTable').addEventListener('click', e => {{
         + '<td>' + b.shortest_bars + ' / ' + b.shortest_pips + '</td></tr>';
     }});
     box.innerHTML = '<div><b>' + sym + ' ' + yr + '(' + tf + ')</b>｜燭數：<b>' + cell.bars + '</b>（' + cell.first_date + ' → ' + cell.last_date + '，' + (cell.coverage === 'full' ? '完整年份' : '部分覆蓋') + '）｜波段數：原 ' + cell.raw_swings + ' → Merge 35% 後 <b>' + cell.merged_swings + '</b>｜1 pip = ' + srec.pip_size + '</div>'
-      + '<div class="tw" style="max-height:none;margin-top:8px"><table class="mini"><thead><tr><th>級別</th><th>MT5 計算區間 (pips)</th><th>原 Excel</th><th>段數</th><th>Total (Bars / pips)</th><th>Average (Bars / pips)</th><th>Longest (Bars / pips)</th><th>Shortest (Bars / pips)</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      + '<div class="tw tw-mt"><table class="mini"><thead><tr><th>級別</th><th>MT5 計算區間 (pips)</th><th>原 Excel</th><th>段數</th><th>Total (Bars / pips)</th><th>Average (Bars / pips)</th><th>Longest (Bars / pips)</th><th>Shortest (Bars / pips)</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }}).catch(err => {{
     box.textContent = '無法載入 volatility_table_mt5.json（' + err.message + '）；請經由 HTTP／GitHub Pages 開啟頁面。';
   }});
@@ -1146,7 +1182,7 @@ function runPeriodCompare() {{
     out.innerHTML = '<span class="delta-up">日期格式無效或起始日期大於結束日期，請檢查輸入。</span>';
     return;
   }}
-  out.textContent = '載入 ' + sym + ' 連續波段數據中...';
+  out.textContent = '載入 ' + sym + ' 連續波段數據中…';
   loadWaves(sym).then(wobj => {{
     const targetTfs = tfSel === 'ALL' ? ALL_TFS : [tfSel];
     let rows = '';
@@ -1158,30 +1194,30 @@ function runPeriodCompare() {{
       const spTxt = (tfData && tfData.span) ? (tfData.span[0] + '→' + tfData.span[1]) : '無';
       notes.push(tf + ' 可用範圍：' + spTxt + '（A ' + (resA.n || 0) + ' 段 / B ' + (resB.n || 0) + ' 段）');
       if (!resA.ok && !resB.ok) {{
-        rows += '<tr><td><b>' + tf + '</b></td><td colspan="8" style="text-align:left;color:var(--text2)">時段 A：' + resA.reason + '｜時段 B：' + resB.reason + '</td></tr>';
+        rows += '<tr><td><b>' + tf + '</b></td><td colspan="8" class="txt-left txt-sec">時段 A：' + resA.reason + '｜時段 B：' + resB.reason + '</td></tr>';
         return;
       }}
       for (let bi = 0; bi < 3; bi++) {{
         const ba = resA.ok ? resA.bands[bi] : null;
         const bb = resB.ok ? resB.bands[bi] : null;
-        const tfCell = bi === 0 ? '<td rowspan="3" style="text-align:center;font-weight:700;color:var(--primary)">' + tf + '</td>' : '';
+        const tfCell = bi === 0 ? '<td rowspan="3" class="cmp-tf-cell">' + tf + '</td>' : '';
         const lbl = ['Normal (80%)', 'Medium (15%)', 'Crazy (5%)'][bi];
-        const rA = ba ? ba.range : '<span style="color:var(--text2)">N/A</span>';
-        const rB = bb ? bb.range : '<span style="color:var(--text2)">N/A</span>';
+        const rA = ba ? ba.range : '<span class="txt-muted">N/A</span>';
+        const rB = bb ? bb.range : '<span class="txt-muted">N/A</span>';
         const dHi = (ba && bb) ? fmtDelta(ba.hi, bb.hi) : '—';
         const cnt = (ba ? ba.count : '—') + ' vs ' + (bb ? bb.count : '—');
         const avgP = (ba ? ba.avgPips : '—') + ' vs ' + (bb ? bb.avgPips : '—');
         const avgB = (ba ? ba.avgBars : '—') + ' vs ' + (bb ? bb.avgBars : '—');
         const lng = (ba ? (ba.longBars + 'b/' + ba.longPips + 'p') : '—') + ' vs ' + (bb ? (bb.longBars + 'b/' + bb.longPips + 'p') : '—');
-        const rowStyle = bi === 2 ? ' style="border-bottom:2px solid var(--primary)"' : '';
-        rows += '<tr' + rowStyle + '>' + tfCell + '<td style="text-align:left">' + lbl + '</td>'
+        const rowCls = bi === 2 ? ' class="cmp-grp-end"' : '';
+        rows += '<tr' + rowCls + '>' + tfCell + '<td class="txt-left">' + lbl + '</td>'
           + '<td class="m">' + rA + '</td><td class="m">' + rB + '</td>'
           + '<td class="m">' + dHi + '</td>'
           + '<td>' + cnt + '</td><td>' + avgP + '</td><td>' + avgB + '</td><td class="m">' + lng + '</td></tr>';
       }}
     }});
-    out.innerHTML = '<div style="margin-bottom:6px"><b>' + sym + '</b>｜時段 A：<code>' + a1s + ' → ' + a2s + '</code> vs 時段 B：<code>' + b1s + ' → ' + b2s + '</code>（上限變化：紅色＝B 較 A 放大、綠色＝B 較 A 收窄）</div>'
-      + '<div class="tw" style="max-height:none"><table class="mini"><thead><tr><th>週期</th><th>級別</th><th>時段 A (pips)</th><th>時段 B (pips)</th><th>上限變化 (B−A)</th><th>段數 (A vs B)</th><th>平均幅 pips (A vs B)</th><th>平均燭數 (A vs B)</th><th>最長段 (A vs B)</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    out.innerHTML = '<div class="cmp-head-info"><b>' + sym + '</b>｜時段 A：<code>' + a1s + ' → ' + a2s + '</code> vs 時段 B：<code>' + b1s + ' → ' + b2s + '</code>（上限變化：紅色＝B 較 A 放大、綠色＝B 較 A 收窄）</div>'
+      + '<div class="tw tw-flat"><table class="mini"><thead><tr><th>週期</th><th>級別</th><th>時段 A (pips)</th><th>時段 B (pips)</th><th>上限變化 (B−A)</th><th>段數 (A vs B)</th><th>平均幅 pips (A vs B)</th><th>平均燭數 (A vs B)</th><th>最長段 (A vs B)</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       + '<div class="cmp-meta">' + notes.join(' ｜ ') + '</div>';
   }}).catch(err => {{
     out.textContent = '無法載入 waves/' + sym + '.json（' + err.message + '）；請經由 HTTP／GitHub Pages 開啟頁面。';
@@ -1253,16 +1289,16 @@ function renderRankingTable(res, isGold) {{
     const rank = i + 1;
     const bCls = rank <= 3 ? ('rk-badge rk-' + rank) : 'rk-badge';
     const wPct = Math.max(4, Math.round((r.val / res.maxVal) * 76));
-    body += '<tr><td style="text-align:center"><span class="' + bCls + '">' + rank + '</span></td>'
-      + '<td class="m" style="text-align:left;font-weight:600">' + r.sym + '</td>'
+    body += '<tr><td class="txt-center"><span class="' + bCls + '">' + rank + '</span></td>'
+      + '<td class="m txt-left"><b>' + r.sym + '</b></td>'
       + '<td class="m"><span class="rk-bar-wrap"><b>' + r.val + 'p</b><span class="' + barCls + '" style="width:' + wPct + 'px"></span></span></td>'
       + '<td class="m">' + r.r80 + '</td><td class="m">' + r.r15 + '</td><td class="m">' + r.r5 + '</td>'
-      + '<td class="m">' + r.avg80 + 'p</td><td style="color:var(--text2)">' + r.info + '</td></tr>';
+      + '<td class="m">' + r.avg80 + 'p</td><td class="txt-sec">' + r.info + '</td></tr>';
   }});
   res.naRows.forEach(r => {{
-    body += '<tr style="opacity:0.45"><td style="text-align:center">—</td><td class="m" style="text-align:left">' + r.sym + '</td><td colspan="6" style="text-align:center">無足夠歷史料</td></tr>';
+    body += '<tr class="rk-na-row"><td class="txt-center">—</td><td class="m txt-left">' + r.sym + '</td><td colspan="6" class="txt-center">無足夠歷史料</td></tr>';
   }});
-  return '<table class="mini"><thead><tr><th>#</th><th>商品</th><th>排序值</th><th>80% (pips)</th><th>15% (pips)</th><th>5% (pips)</th><th>80%均幅</th><th>樣本</th></tr></thead><tbody>' + body + '</tbody></table>';
+  return '<table class="mini"><thead><tr><th>排名</th><th>商品</th><th>排序值</th><th>80% (pips)</th><th>15% (pips)</th><th>5% (pips)</th><th>80%均幅</th><th>樣本</th></tr></thead><tbody>' + body + '</tbody></table>';
 }}
 
 function runVolatilityRanking() {{
@@ -1297,7 +1333,10 @@ runVolatilityRanking();
   function sync(){{
     var row=t.tHead&&t.tHead.rows[0];
     var h=row?row.getBoundingClientRect().height:0;
-    if(h>0) t.style.setProperty('--hdr-h',Math.round(h)+'px');
+    if(h>0){{
+      var subThs=t.querySelectorAll('tr.sub-hdr th');
+      for(var i=0;i<subThs.length;i++) subThs[i].style.top=Math.round(h)+'px';
+    }}
   }}
   sync();
   if(window.ResizeObserver&&t.tHead){{new ResizeObserver(sync).observe(t.tHead);}}
@@ -1329,7 +1368,7 @@ document.getElementById('vtTable').addEventListener('click',function(e){{
 </body>
 </html>
 """
-    return ensure_responsive(html)
+    return html
 
 
 def main():

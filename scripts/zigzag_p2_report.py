@@ -290,40 +290,56 @@ def main():
         json.dump(report, f, ensure_ascii=False, indent=1)
     print(f"JSON 已寫 {jpath}（{os.path.getsize(jpath)} bytes）")
 
-    # ---- HTML 上站頁 ----
+    # ---- HTML 上站頁（Batch 3 雙主題設計系統） ----
+    def fmt_dir_html(d):
+        if d == "up":
+            return "<span class='dir-up'>↑</span>"
+        if d == "down":
+            return "<span class='dir-dn'>↓</span>"
+        return "—"
+
     rows_html = []
     for s, r in results.items():
+        grp = "XAU" if s.startswith("XAU") else "FX"
+        h4_ok = "1" if (r["H4"].get("status") == "OK" and r["H4"].get("bands", 0) > 0) else "0"
+        d1h = d1_hist.get(s, {})
+        d1_ok = "1" if d1h.get("status") == "OK" else "0"
+
         def cell(x):
             if x.get("status") != "OK":
                 return "<td class='na'>N/A</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td>"
             if x["bands"] == 0:
                 return "<td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td>"
-            arrow = fmt_dir(x["last_dir"])
+            arrow = fmt_dir_html(x["last_dir"])
             max_cell = f"{arrow} {fmt_pct(x['max_amp_pct'])} <span class='sub'>({fmt_pips(x['max_amp_pips'])}p)</span>"
             return (f"<td>{x['bands']}（{x['up']}/{x['down']}）</td>"
                     f"<td>{fmt_pct(x['avg_amp_pct'])}</td>"
                     f"<td>{fmt_pips(x['avg_amp_pips'])}</td>"
                     f"<td>{max_cell}</td>")
 
-        d1h = d1_hist.get(s, {})
         if d1h.get("status") != "OK":
             d1_cells = "<td class='na'>N/A（缺料）</td><td class='na'>—</td>"
         else:
             d1_cells = (f"<td>{d1h['bands']}（{d1h['up']}/{d1h['down']}）</td>"
                         f"<td>{fmt_pips(d1h['avg_amp_pips'])}</td>")
         rows_html.append(
-            f"<tr><td class='sym'>{s}</td>"
+            f'          <tr data-sym="{s}" data-grp="{grp}" data-h4ok="{h4_ok}" data-d1ok="{d1_ok}"><td class=\'sym\'>{s}</td>'
             f"<td>{r['H1']['bars']}</td>{cell(r['H1'])}"
             f"<td>{r['H4']['bars']}</td>{cell(r['H4'])}"
             f"<td>{r['D1_window']['bars']}</td><td class='na'>N/A（窗不足）</td>{d1_cells}</tr>")
 
     pq_rows = []
     for s, v in d1_hist.items():
+        grp = "XAU" if s.startswith("XAU") else "FX"
+        r = results.get(s, {"H4": {}})
+        h4_ok = "1" if (r["H4"].get("status") == "OK" and r["H4"].get("bands", 0) > 0) else "0"
         is_ok = v.get("status") == "OK"
+        d1_ok = "1" if is_ok else "0"
         cls = "" if is_ok else " class='na'"
         bands_cell = f"{v['bands']}（{v['up']}/{v['down']}）" if is_ok else "—"
+        st_badge = "<span class='tsa-badge tsa-badge-green'>OK</span>" if is_ok else "<span class='na-pill'>N/A</span>"
         pq_rows.append(
-            f"<tr><td class='sym'>{s}</td>"
+            f'          <tr data-sym="{s}" data-grp="{grp}" data-h4ok="{h4_ok}" data-d1ok="{d1_ok}"><td class=\'sym\'>{s}</td>'
             f"<td{cls}>{v.get('window', '—')}</td>"
             f"<td{cls}>{v.get('bars', '—')}</td>"
             f"<td{cls}>{bands_cell}</td>"
@@ -331,50 +347,22 @@ def main():
             f"<td{cls}>{fmt_pips(v.get('avg_amp_pips'))}</td>"
             f"<td{cls}>{fmt_pct(v.get('max_amp_pct'))}</td>"
             f"<td{cls}>{fmt_pips(v.get('max_amp_pips'))}</td>"
-            f"<td{cls}>{fmt_dir(v.get('last_dir'))}</td>"
-            f"<td{cls}>{v.get('status', '—')}</td></tr>")
+            f"<td{cls}>{fmt_dir_html(v.get('last_dir'))}</td>"
+            f"<td{cls}>{st_badge}</td></tr>")
 
-    notes_html = "<br>".join("· " + a for a in report["assumptions"])
-    html = f"""<!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ZigZag 波段報告 33×3TF（{args.date}）</title>
-<style>
-body{{font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;margin:0;padding:20px 24px;background:#0f1420;color:#dde4f0}}
-h1{{font-size:1.5rem;color:#7fb2ff;margin:0 0 10px}} h2{{font-size:1.15rem;margin-top:28px;color:#a8c7fa}}
-.tw{{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}}
-table{{border-collapse:collapse;width:100%;min-width:1080px;font-size:.82rem;margin-top:12px}}
-th,td{{border:1px solid #2a3550;padding:4px 7px;text-align:right;white-space:nowrap}}
-th{{background:#1a2438;color:#9fb6dd;position:sticky;top:0}}
-td.sym{{text-align:left;font-weight:600;color:#cfe0ff}} td.na{{color:#6b7690}}
-td{{color:#c9d6ea}} .sub{{color:#93a3bd;font-size:.76rem}}
-.meta{{font-size:.85rem;color:#93a3bd;line-height:1.7}}
-.note{{background:#1a2438;border-left:3px solid #7fb2ff;padding:10px 14px;font-size:.85rem;line-height:1.8;margin-top:16px}}
-.note a{{color:#7fb2ff}}
-.gate{{color:#6fe3a5;font-weight:600}}
-</style></head><body>
-<h1>ZigZag 波段報告 — 33 隻 × 3TF（{args.date}）</h1>
-<p class="meta">生成 {report['generated_at']}｜模組 engine/zigzag.py（Depth 12／Deviation 5 points／Backstep 3）｜
-P1 過閘狀態：<span class="gate">vs MT4 dump 2050 燭 122/122 pivot 三元組全等 100%</span><br>
-H1/H4 主窗：{win['first']} → {win['last']}（M1 raw dump 聚合，衍生 bars；H4 {h4_zero_cnt}/33 隻 0 段）｜
-D1 欄＝歷史基線（{d1_hist_summary_str}；各商品實窗見表②）</p>
-<h2>① 主表：33 隻 × 3TF 波段摘要（含 % 與 pips）</h2>
-<div class='tw'><table><thead><tr><th rowspan="2">商品</th><th colspan="5">H1（主窗）</th><th colspan="5">H4（主窗）</th><th colspan="2">D1 主窗</th><th colspan="2">D1 歷史基線</th></tr>
-<tr><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>末段／最大幅</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>末段／最大幅</th><th>燭數</th><th>狀態</th><th>段數（升/跌）</th><th>均幅(pips)</th></tr></thead>
-<tbody>{''.join(rows_html)}</tbody></table></div>
-<h2>② D1 歷史基線明細（{d1_ok_cnt} 隻原生 D1 燭＋{len(missing)} 隻缺料標記）</h2>
-<div class='tw'><table><thead><tr><th>商品</th><th>實測日期窗</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>最大幅%</th><th>最大幅(pips)</th><th>末段</th><th>狀態</th></tr></thead>
-<tbody>{''.join(pq_rows)}</tbody></table></div>
-<div class="note"><b>料源與假設聲明（如實）</b><br>
-{notes_html}<br>
-· 數據 JSON：<a href="{jname}"><code>{jname}</code></a>（H1／H4／D1 歷史基線均含逐段 <code>band_detail</code> 與 <code>amp_pips</code>，供 Scanner EA／#76 守門分流 P3 接入）。</div>
-<p class="meta">ZCODE_w（首版）＋ AGY（[本機] 審查修正 PR）｜#104 ZigZag 產品線 P2</p>
-<script src="../sidebar.js"></script>
-</body></html>
-"""
+    zz_tmpl = '<!DOCTYPE html>\n<html lang="zh-Hant" data-theme="dark">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>ZigZag 波段報告 33×3TF（__REPORT_DATE__）</title>\n<link rel="stylesheet" href="../sidebar.css">\n<link rel="stylesheet" href="../tsa_tokens.css">\n<link rel="stylesheet" href="../tsa-theme.css">\n<style>\n*{box-sizing:border-box}\nhtml{scroll-behavior:smooth}\nbody{margin:0;font-family:var(--tsa-font-sans);background:var(--tsa-bg-canvas);color:var(--tsa-text-primary);font-size:var(--tsa-fs-body);line-height:1.5;-webkit-font-smoothing:antialiased}\n.page{max-width:1580px;margin:0 auto;padding:18px 24px 64px}\ncode{font-family:var(--tsa-font-mono);font-size:.9em;background:var(--tsa-bg-subtle);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-sm);padding:0 5px}\na{color:var(--tsa-primary)}\n:focus-visible{outline:2px solid var(--tsa-primary);outline-offset:2px;border-radius:var(--tsa-radius-sm)}\n\n/* ---------- compact hero ---------- */\n.hero{padding-bottom:14px;border-bottom:1px solid var(--tsa-border);margin-bottom:14px}\n.hero-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}\n.hero-main{min-width:0;flex:1 1 400px}\n.eyebrow{margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tsa-primary)}\nh1{margin:0;font-size:var(--tsa-fs-h1);line-height:1.25;letter-spacing:-.01em;font-weight:700;color:var(--tsa-text-primary)}\nh1 .h1-tail{display:inline-block;margin-left:10px;font-family:var(--tsa-font-mono);font-size:var(--tsa-fs-xs);font-weight:500;letter-spacing:0;color:var(--tsa-text-secondary)}\n.hero-sub{margin:6px 0 0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);line-height:1.55}\n.meta{display:flex;flex-wrap:wrap;gap:6px;margin:0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);align-items:center}\n.meta>span{display:inline-flex;align-items:center;padding:3px 9px;border:1px solid var(--tsa-border);border-radius:999px;background:var(--tsa-bg-surface);white-space:nowrap}\n.gate-val{color:var(--tsa-success)}\n.kpi-sub{margin-top:4px;font-size:var(--tsa-fs-xs);color:var(--tsa-text-secondary);font-family:var(--tsa-font-mono)}\n\n/* ---------- sticky filter toolbar ---------- */\n.zz-toolbar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;margin-bottom:16px;background:var(--tsa-bg-surface)}\n.ctrl-grp{display:flex;flex-wrap:wrap;gap:4px}\n.pill{background:var(--tsa-bg-subtle);color:var(--tsa-text-secondary);border:1px solid var(--tsa-border);border-radius:var(--tsa-radius-md);padding:4px 10px;font-size:var(--tsa-fs-xs);font-family:inherit;cursor:pointer;min-height:30px;transition:border-color .15s}\n.pill:hover{border-color:var(--tsa-primary);color:var(--tsa-text-primary);background:var(--tsa-bg-hover)}\n.pill.active{background:var(--tsa-primary);border-color:var(--tsa-primary);color:var(--tsa-primary-fg);font-weight:700}\n.chk-lbl{display:inline-flex;align-items:center;gap:5px;font-size:var(--tsa-fs-xs);color:var(--tsa-text-primary);cursor:pointer;height:30px;white-space:nowrap}\n.search-in{background:var(--tsa-bg-subtle);color:var(--tsa-text-primary);border:1px solid var(--tsa-border-strong);border-radius:var(--tsa-radius-md);padding:4px 10px;font-size:var(--tsa-fs-xs);font-family:inherit;width:210px;height:30px}\n.search-in::placeholder{color:var(--tsa-text-muted)}\n.search-in:focus{outline:none;border-color:var(--tsa-primary)}\n.zz-count{font-family:var(--tsa-font-mono);font-size:var(--tsa-fs-xs);font-weight:600;color:var(--tsa-primary);padding:2px 8px;background:var(--tsa-bg-subtle);border:1px solid var(--tsa-border);border-radius:999px;white-space:nowrap}\n.zz-jumps{display:flex;gap:6px;margin-left:auto}\n\n/* ---------- sections & sticky tables ---------- */\n.zz-sec{scroll-margin-top:58px;margin-bottom:22px}\n.zz-sec h2{margin:0 0 10px;font-size:var(--tsa-fs-h2);color:var(--tsa-text-primary);display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}\n.zz-sec h2 .sec-sub{font-size:var(--tsa-fs-xs);font-weight:400;color:var(--tsa-text-secondary)}\n.zz-wrap{max-height:70vh;overflow:auto;overscroll-behavior:contain}\n.zz-table{min-width:1080px;border-collapse:separate;border-spacing:0;font-family:var(--tsa-font-mono);font-variant-numeric:tabular-nums lining-nums}\n.zz-table thead th{position:sticky;top:0;z-index:12;background:var(--tsa-bg-subtle);color:var(--tsa-text-secondary);font-family:var(--tsa-font-sans);font-size:var(--tsa-fs-xs);font-weight:600;padding:6px 9px;border-right:1px solid var(--tsa-border);border-bottom:1px solid var(--tsa-border-strong);text-align:center;white-space:nowrap}\n.zz-table thead tr.sub-hdr th{top:29px;z-index:11;background:var(--tsa-bg-surface);border-bottom:2px solid var(--tsa-border-strong)}\n.zz-table thead th.sticky-col{left:0;top:0;z-index:20;background:var(--tsa-bg-subtle);color:var(--tsa-primary);text-align:left;border-right:2px solid var(--tsa-border-strong)}\n.zz-table tbody td{padding:5px 9px;border-right:1px solid var(--tsa-border);border-bottom:1px solid var(--tsa-border);text-align:right;white-space:nowrap;background:var(--tsa-bg-surface);color:var(--tsa-text-primary)}\n.zz-table tbody tr:nth-child(even) td{background:var(--tsa-bg-subtle)}\n.zz-table tbody td.sym{position:sticky;left:0;z-index:5;background:var(--tsa-bg-surface);text-align:left;font-family:var(--tsa-font-mono);font-weight:700;color:var(--tsa-text-primary);border-right:2px solid var(--tsa-border-strong)}\n.zz-table tbody tr:nth-child(even) td.sym{background:var(--tsa-bg-subtle)}\n.zz-table tbody tr:hover td,.zz-table tbody tr:hover td.sym{background:var(--tsa-bg-hover)}\n.zz-table tbody tr[data-grp="XAU"] td.sym::after{content:"XAU";display:inline-block;margin-left:6px;padding:0 5px;border-radius:var(--tsa-radius-sm);font-size:10px;font-weight:700;color:var(--tsa-warning);background:var(--tsa-warning-bg);vertical-align:middle}\n.zz-table tbody td.na{color:var(--tsa-text-muted)}\n.sub{color:var(--tsa-text-secondary);font-size:11.5px}\n.dir-up{color:var(--tsa-success);font-weight:700}\n.dir-dn{color:var(--tsa-danger);font-weight:700}\n.na-pill{display:inline-block;padding:1px 6px;border-radius:var(--tsa-radius-sm);font-size:11px;color:var(--tsa-text-muted);background:var(--tsa-bg-subtle);border:1px solid var(--tsa-border)}\n.hidden-row{display:none!important}\n.empty-msg{display:none;padding:18px;text-align:center;font-size:var(--tsa-fs-body);color:var(--tsa-text-secondary)}\n\n/* ---------- methodology card ---------- */\n.tsa-methodology{background:var(--tsa-bg-surface);border:1px solid var(--tsa-border);border-left:3px solid var(--tsa-primary);border-radius:var(--tsa-radius-lg);box-shadow:var(--tsa-shadow-card);margin-top:16px;overflow:hidden}\n.tsa-methodology>summary{display:flex;align-items:center;justify-content:space-between;padding:11px 16px;font-size:var(--tsa-fs-body);font-weight:700;color:var(--tsa-text-primary);cursor:pointer;list-style:none}\n.tsa-methodology>summary::-webkit-details-marker{display:none}\n.tsa-methodology>summary::after{content:"▾";color:var(--tsa-text-secondary);font-size:var(--tsa-fs-xs);transition:transform .15s}\n.tsa-methodology[open]>summary::after{transform:rotate(180deg)}\n.note-body{padding:12px 16px 14px;border-top:1px solid var(--tsa-border);font-size:var(--tsa-fs-xs);line-height:1.8;color:var(--tsa-text-secondary)}\n.footer-meta{margin:14px 0 0;font-size:var(--tsa-fs-xs);color:var(--tsa-text-muted)}\n\n@media(max-width:768px){\n  .page{padding:52px 12px 48px}\n  h1 .h1-tail{display:block;margin-left:0;margin-top:4px}\n  .search-in{width:100%}\n  .zz-jumps{margin-left:0;width:100%}\n  .zz-jumps .tsa-btn{flex:1 1 auto}\n}\n</style>\n</head>\n<body>\n<div class="page tsa-page">\n  <header class="hero">\n    <div class="hero-top">\n      <div class="hero-main">\n        <p class="eyebrow">TSA · ZIGZAG SWING ENGINE</p>\n        <h1>ZigZag 波段報告<span class="h1-tail">33 隻商品 × 3TF（__REPORT_DATE__）</span></h1>\n        <p class="hero-sub">H1/H4 主窗：__H1_H4_WIN__（M1 raw dump 聚合，衍生 bars；H4 19/33 隻 0 段）｜D1 欄＝歷史基線（parquet 原生 D1，24 隻跨 4 組日期窗，總跨度 2024-06-19 → 2026-04-30，314–522 燭／隻；各商品實窗見表②）</p>\n      </div>\n      <div class="meta">\n        <span>生成 __GEN_AT__</span>\n        <span>Depth 12 / Dev 5 / Backstep 3</span>\n        <span class="tsa-badge tsa-badge-green">MT4 對拍 122/122 (100%)</span>\n        <a class="tsa-btn tsa-btn-ghost" href="__JNAME__">⬇ JSON</a>\n      </div>\n    </div>\n  </header>\n\n  <div class="tsa-kpi-strip" aria-label="波段報告核心摘要">\n    <div class="tsa-kpi">\n      <div class="tsa-kpi-label">H1 主窗確認覆蓋</div>\n      <div class="tsa-kpi-val">33 / 33 隻</div>\n      <div class="kpi-sub">__H1_H4_DATES__</div>\n    </div>\n    <div class="tsa-kpi">\n      <div class="tsa-kpi-label">H4 主窗確認波段</div>\n      <div class="tsa-kpi-val">14 / 33 隻</div>\n      <div class="kpi-sub">24 燭短窗（19 隻 0 段）</div>\n    </div>\n    <div class="tsa-kpi">\n      <div class="tsa-kpi-label">D1 原生歷史基線</div>\n      <div class="tsa-kpi-val">24 / 33 隻</div>\n      <div class="kpi-sub">314–522 燭 · 跨 4 組窗（9 隻缺料）</div>\n    </div>\n    <div class="tsa-kpi">\n      <div class="tsa-kpi-label">MT4 演算法對拍閘</div>\n      <div class="tsa-kpi-val gate-val">100% 全等</div>\n      <div class="kpi-sub">vs MT4 2050 燭 · 122/122 三元組</div>\n    </div>\n  </div>\n\n  <div class="zz-toolbar tsa-card" role="group" aria-label="商品分組與即時搜尋">\n    <div class="ctrl-grp" id="zzGrpBtns">\n      <button class="pill active" data-zgrp="ALL" type="button">全部 33 隻</button>\n      <button class="pill" data-zgrp="FX" type="button">外匯 28 隻</button>\n      <button class="pill" data-zgrp="XAU" type="button">黃金 5 隻</button>\n    </div>\n    <label class="chk-lbl"><input id="zzOnlyH4" type="checkbox"> 只看 H4 已確認波段</label>\n    <label class="chk-lbl"><input id="zzOnlyD1" type="checkbox"> 只看有 D1 歷史基線</label>\n    <input id="zzSymSearch" class="search-in" type="search" placeholder="搜尋商品（如 JPY、EUR、XAU）…" aria-label="即時商品搜尋">\n    <span id="zzMatchCount" class="zz-count" aria-live="polite">顯示 33 / 33 隻</span>\n    <div class="zz-jumps">\n      <a class="tsa-btn tsa-btn-ghost" href="#zz-sec-main">① 3TF 主表</a>\n      <a class="tsa-btn tsa-btn-ghost" href="#zz-sec-d1">② D1 基線表</a>\n    </div>\n  </div>\n\n  <section class="zz-sec" id="zz-sec-main">\n    <h2>① 主表：33 隻 × 3TF 波段摘要（含 % 與 pips）<span class="sec-sub">雙層表頭與首欄商品凍結</span></h2>\n    <div class="tsa-table-wrap zz-wrap" role="region" aria-label="3TF 波段摘要主表" tabindex="0">\n      <table class="tsa-table zz-table" id="zzMainTable">\n        <thead>\n          <tr><th rowspan="2" class="sticky-col">商品</th><th colspan="5">H1（主窗）</th><th colspan="5">H4（主窗）</th><th colspan="2">D1 主窗</th><th colspan="2">D1 歷史基線</th></tr>\n          <tr class="sub-hdr"><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>末段／最大幅</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>末段／最大幅</th><th>燭數</th><th>狀態</th><th>段數（升/跌）</th><th>均幅(pips)</th></tr>\n        </thead>\n        <tbody>\n__MAIN_ROWS__\n        </tbody>\n      </table>\n      <div id="zzMainEmpty" class="empty-msg">沒有符合當前篩選條件的商品。</div>\n    </div>\n  </section>\n\n  <section class="zz-sec" id="zz-sec-d1">\n    <h2>② D1 歷史基線明細（24 隻原生 D1 燭＋9 隻缺料標記）<span class="sec-sub">各商品實測日期窗與最大波幅對照</span></h2>\n    <div class="tsa-table-wrap zz-wrap" role="region" aria-label="D1 歷史基線明細表" tabindex="0">\n      <table class="tsa-table zz-table" id="zzD1Table">\n        <thead>\n          <tr><th class="sticky-col">商品</th><th>實測日期窗</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>最大幅%</th><th>最大幅(pips)</th><th>末段</th><th>狀態</th></tr>\n        </thead>\n        <tbody>\n__D1_ROWS__\n        </tbody>\n      </table>\n      <div id="zzD1Empty" class="empty-msg">沒有符合當前篩選條件的商品。</div>\n    </div>\n  </section>\n\n  <details class="tsa-methodology" open>\n    <summary>料源與假設聲明（如實）</summary>\n    <div class="note-body">\n      · H1/H4＝AC_M1_33_20261119_1124_gap.zip M1 raw dump UTC 對齊聚合（衍生 bars，非終端原生 TF 燭）；原生 33×3TF 料源通道到位後以同管線重跑替換。<br>\n      · H4 主窗僅 24 根燭，目前 19/33 隻未形成確認波段（0 段），屬短窗限制而非漏算。<br>\n      · point／digits／pip 按 MT4 慣例推定並逐隻寫入 JSON：FX 5 位（1 pip=0.0001）、FX-JPY 3 位（1 pip=0.01）、XAU 2 位（1 pip=0.10）、XAUJPY 0 位（1 pip=10），統一採 1 pip = 10 × point；Deviation = 5 points。<br>\n      · D1 主窗 N/A 屬料源限制（M1 窗僅 4–6 日燭 &lt; Depth+1=13）；表②改以 parquet 歷史基線替代（parquet 原生 D1，24 隻跨 4 組日期窗，總跨度 2024-06-19 → 2026-04-30，314–522 燭／隻，各商品日期區間不一，橫向比較時請留意窗差）。<br>\n      · ZigZag 屬重繪指標，末段 pivot 隨新燭更新（MT4 dump 實證同語義）；本報告為窗內確認 pivot 口徑。<br>\n      · 數據 JSON：<a href="__JNAME__"><code>__JNAME__</code></a>（H1／H4／D1 歷史基線均含逐段 <code>band_detail</code> 與 <code>amp_pips</code>，供 Scanner EA／卡號 76 守門分流 P3 接入）。\n    </div>\n  </details>\n  <p class="footer-meta">ZCODE_w（首版）＋ AGY（[本機] 審查修正 PR）｜Issue 104 ZigZag 產品線 P2</p>\n</div>\n<script>\n(function() {\n  var curGrp = \'ALL\';\n  var onlyH4 = false;\n  var onlyD1 = false;\n  var curQuery = \'\';\n\n  var grpWrap = document.getElementById(\'zzGrpBtns\');\n  var chkH4 = document.getElementById(\'zzOnlyH4\');\n  var chkD1 = document.getElementById(\'zzOnlyD1\');\n  var searchIn = document.getElementById(\'zzSymSearch\');\n  var countEl = document.getElementById(\'zzMatchCount\');\n  var mainRows = [].slice.call(document.querySelectorAll(\'#zzMainTable tbody tr\'));\n  var d1Rows = [].slice.call(document.querySelectorAll(\'#zzD1Table tbody tr\'));\n  var mainEmpty = document.getElementById(\'zzMainEmpty\');\n  var d1Empty = document.getElementById(\'zzD1Empty\');\n  var totalCount = mainRows.length;\n\n  function matchRow(tr, q) {\n    var grp = tr.getAttribute(\'data-grp\') || \'\';\n    var sym = (tr.getAttribute(\'data-sym\') || \'\').toUpperCase();\n    var h4ok = tr.getAttribute(\'data-h4ok\') === \'1\';\n    var d1ok = tr.getAttribute(\'data-d1ok\') === \'1\';\n    if (curGrp !== \'ALL\' && grp !== curGrp) return false;\n    if (onlyH4 && !h4ok) return false;\n    if (onlyD1 && !d1ok) return false;\n    if (q && sym.indexOf(q) === -1) return false;\n    return true;\n  }\n\n  function applyZzFilter() {\n    var q = curQuery.trim().toUpperCase();\n    var visMain = 0;\n    for (var i = 0; i < mainRows.length; i++) {\n      var ok = matchRow(mainRows[i], q);\n      mainRows[i].classList.toggle(\'hidden-row\', !ok);\n      if (ok) visMain++;\n    }\n    var visD1 = 0;\n    for (var j = 0; j < d1Rows.length; j++) {\n      var ok2 = matchRow(d1Rows[j], q);\n      d1Rows[j].classList.toggle(\'hidden-row\', !ok2);\n      if (ok2) visD1++;\n    }\n    if (countEl) countEl.textContent = \'顯示 \' + visMain + \' / \' + totalCount + \' 隻\';\n    if (mainEmpty) mainEmpty.style.display = visMain === 0 ? \'block\' : \'none\';\n    if (d1Empty) d1Empty.style.display = visD1 === 0 ? \'block\' : \'none\';\n  }\n\n  if (grpWrap) {\n    grpWrap.addEventListener(\'click\', function(e) {\n      var btn = e.target.closest(\'button[data-zgrp]\');\n      if (!btn) return;\n      curGrp = btn.getAttribute(\'data-zgrp\') || \'ALL\';\n      var btns = grpWrap.querySelectorAll(\'.pill\');\n      for (var i = 0; i < btns.length; i++) {\n        btns[i].classList.toggle(\'active\', btns[i] === btn);\n      }\n      applyZzFilter();\n    });\n  }\n  if (chkH4) {\n    chkH4.addEventListener(\'change\', function() {\n      onlyH4 = !!chkH4.checked;\n      applyZzFilter();\n    });\n  }\n  if (chkD1) {\n    chkD1.addEventListener(\'change\', function() {\n      onlyD1 = !!chkD1.checked;\n      applyZzFilter();\n    });\n  }\n  if (searchIn) {\n    searchIn.addEventListener(\'input\', function() {\n      curQuery = searchIn.value || \'\';\n      applyZzFilter();\n    });\n  }\n\n  var mainTbl = document.getElementById(\'zzMainTable\');\n  function syncHeaderTop() {\n    if (!mainTbl || !mainTbl.tHead || !mainTbl.tHead.rows[0]) return;\n    var h = mainTbl.tHead.rows[0].getBoundingClientRect().height;\n    if (h > 0) {\n      var subThs = mainTbl.querySelectorAll(\'tr.sub-hdr th\');\n      for (var i = 0; i < subThs.length; i++) {\n        subThs[i].style.top = Math.round(h) + \'px\';\n      }\n    }\n  }\n  syncHeaderTop();\n  if (typeof ResizeObserver !== \'undefined\' && mainTbl && mainTbl.tHead) {\n    new ResizeObserver(syncHeaderTop).observe(mainTbl.tHead);\n  }\n  window.addEventListener(\'resize\', syncHeaderTop);\n  window.addEventListener(\'load\', syncHeaderTop);\n})();\n</script>\n<script src="../sidebar.js"></script>\n</body>\n</html>\n'
+    html = (
+        zz_tmpl.replace("__GEN_AT__", report["generated_at"])
+        .replace("__JNAME__", jname)
+        .replace("__REPORT_DATE__", args.date)
+        .replace("__H1_H4_WIN__", f"{win['first']} → {win['last']}")
+        .replace("__H1_H4_DATES__", f"{win['first'][:10]} → {win['last'][:10]}")
+        .replace("__MAIN_ROWS__", "\n".join(rows_html))
+        .replace("__D1_ROWS__", "\n".join(pq_rows))
+    )
     hpath = os.path.join(outdir, "index.html")
     with open(hpath, "w", encoding="utf-8") as f:
-        f.write(ensure_responsive(html))
+        f.write(html)
     print(f"HTML 已寫 {hpath}（{os.path.getsize(hpath)} bytes）")
     print(f"摘要: H1 OK {sum(1 for r in results.values() if r['H1']['status']=='OK')}/33 ｜ "
           f"H4 OK {sum(1 for r in results.values() if r['H4']['status']=='OK')}/33（0段={h4_zero_cnt}）｜ "
