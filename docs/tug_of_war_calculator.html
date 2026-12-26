@@ -1,216 +1,209 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="dark">
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1.0">
- <title>「拔河」策略計算機 v2 - TSA</title>
- <style>
- /* === TSA token palette（2026-11-08 tug 重造樣板 v1：forex_news 家族規格）=== */
- :root{--font-main:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang TC','Microsoft JhengHei',sans-serif;--radius:8px;--shadow:0 2px 8px rgba(0,0,0,0.12)}
- [data-theme="dark"]{--bg:#0F1520;--bg-card:#161E2E;--bg-hover:#1C2638;--text:#E6EDF5;--text2:#A8B4C4;--primary:#5CA8FF;--accent:#38BDF8;--green:#22C55E;--red:#EF4444;--yellow:#EAB308;--orange:#F97316;--border:#2A3650}
- [data-theme="light"]{--bg:#F1F5F9;--bg-card:#ffffff;--bg-hover:#E2E8F0;--text:#1E293B;--text2:#64748B;--primary:#2563EB;--accent:#0EA5E9;--green:#16A34A;--red:#DC2626;--yellow:#CA8A04;--orange:#F97316;--border:#CBD5E1}
- .theme-toggle:hover{background:var(--bg-hover);transform:scale(1.1)}
- body {
- font-family: var(--font-main);
- background-color: var(--bg);
- color: var(--text);
- .container {
- max-width: 900px;
- margin: 0 auto;
- background: var(--bg-card);
- padding: 20px;
- border-radius: var(--radius);
- box-shadow: var(--shadow);
- }
- h2 { text-align: center; color: var(--primary); margin-bottom: 5px; font-size: 24px; }
- .subtitle { text-align: center; color: var(--text2); font-size: 14px; margin-bottom: 25px; }
-
- .form-group { margin-bottom: 18px; }
- label { display: block; margin-bottom: 6px; font-weight: 600; color: var(--text); }
- select, input[type="number"] {
- width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px;
- font-size: 16px; box-sizing: border-box; background-color: var(--bg-card);
- }
- select:focus, input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2); }
- .row { display: flex; gap: 15px; }
- .row .form-group { flex: 1; }
- .profit-group { display: flex; gap: 10px; }
- .profit-group input { flex: 2; }
- .profit-group select { flex: 1; }
-
- /* Margin 計算區 */
- .margin-section {
- background: rgba(245,158,11,0.10); border: 2px solid rgba(245,158,11,0.45); border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
- }
- .margin-section h3 { margin: 0 0 15px 0; color: var(--yellow); font-size: 18px; }
- .margin-result {
- background: rgba(251,191,36,0.10); border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 15px; margin-top: 12px;
- font-size: 14px; color: var(--text);
- }
- .margin-warn {
- background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.5); border-radius: 6px; padding: 12px; margin-top: 10px;
- font-size: 13px; color: var(--red); font-weight: 600; display: none;
- }
- .margin-ok {
- background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.5); border-radius: 6px; padding: 12px; margin-top: 10px;
- font-size: 13px; color: var(--green); font-weight: 600; display: none;
- }
-
- .slider-section {
- background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
- }
- .slider-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
- .price-input-box { width: 130px; text-align: center; font-weight: bold; color: #a78bfa; border: 2px solid rgba(139,92,246,0.7) !important; background: rgba(139,92,246,0.12) !important; }
-
- .slider-wrapper { display: flex; align-items: center; gap: 15px; margin-top: 10px; }
- .order-badge { font-size: 14px; font-weight: bold; padding: 6px 12px; border-radius: 8px; white-space: nowrap; border: 1px solid transparent; box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: all 0.2s; }
- .buy-badge { color: var(--green); background-color: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.4); }
- .sell-badge { color: var(--red); background-color: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.4); }
-
- .slider-container { position: relative; flex: 1; height: 60px; }
- .slider-track { position: absolute; top: 20px; left: 0; right: 0; height: 4px; background: var(--border); border-radius: 2px; z-index: 1; }
- .slider-zero-line { position: absolute; top: 5px; bottom: 15px; width: 2px; background: var(--text2); z-index: 2; transform: translateX(-50%); }
- .slider-zero-label { position: absolute; top: -15px; font-size: 12px; color: var(--text2); transform: translateX(-50%); font-weight: bold; }
-
- .tick { position: absolute; top: 12px; width: 3px; height: 20px; z-index: 2; transform: translateX(-50%); border-radius: 2px; }
- .tick.buy { background-color: #22c55e; }
- .tick.sell { background-color: #ef4444; }
- .tick.future { background-color: var(--border); height: 12px; top: 16px; }
-
- .slider-edge-label {
- position: absolute; top: 38px; font-size: 11px; font-weight: bold;
- transform: translateX(-50%); background: var(--bg-card); padding: 2px 6px;
- border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
- z-index: 3; border: 1px solid var(--border); white-space: nowrap;
- }
-
- input[type="range"] {
- -webkit-appearance: none; appearance: none; width: 100%; background: transparent; position: absolute; top: 12px; z-index: 5; margin: 0;
- }
- input[type="range"]::-webkit-slider-thumb {
- -webkit-appearance: none; height: 26px; width: 26px; border-radius: 50%; background: #6d28d9; cursor: pointer; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4); margin-top: -11px;
- }
- input[type="range"]::-moz-range-thumb {
- height: 26px; width: 26px; border-radius: 50%; background: #6d28d9; cursor: pointer; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
- }
-
- button {
- width: 100%; padding: 14px; background-color: var(--primary); color: white; border: none; border-radius: 6px;
- font-size: 16px; font-weight: bold; cursor: pointer; transition: background-color 0.2s; margin-bottom: 25px;
- }
- button:hover { background-color: var(--primary); filter: brightness(0.88); }
-
- .results-wrapper { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; display: none; }
-
-/* === Mobile Responsive === */
-@media (max-width: 640px) {
- body { padding: 8px; font-size: 14px; }
- .container { padding: 12px; border-radius: 8px; }
- h2 { font-size: 18px; }
- .subtitle { font-size: 12px; margin-bottom: 15px; }
- /* Stack ALL rows vertically - no side-by-side on mobile */
- .row { flex-direction: column !important; gap: 0 !important; }
- .row .form-group { flex: none !important; width: 100% !important; }
- /* Select text: let it show fully */
- select { width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
- /* Results grid → single column */
- .results-wrapper { grid-template-columns: 1fr !important; }
- /* Profit group → stack */
- .profit-group { flex-direction: column !important; gap: 6px !important; }
- .profit-group input, .profit-group select { width: 100%; flex: none; }
- /* Margin section tighter */
- .margin-section { padding: 12px; }
- .margin-section h3 { font-size: 15px; }
- .margin-result { padding: 10px; font-size: 13px; }
- /* Slider adjustments */
- .slider-header { flex-wrap: wrap; gap: 8px; }
- .order-badge { font-size: 11px; padding: 4px 8px; }
- /* Result cards tighter */
- .result-card { padding: 12px; }
- .card-title { font-size: 15px; }
- /* Tables */
- .margin-result table { font-size: 12px; }
- /* Inputs */
- select, input[type="number"] { padding: 8px; font-size: 14px; }
- /* Inline style overrides */
- .form-group[style*="flex"] { flex: none !important; width: 100% !important; }
-}
- .result-card { padding: 20px; border-radius: var(--radius); border-top: 5px solid var(--border); }
- .up-card { background-color: rgba(34,197,94,0.08); border-top-color: var(--green); }
- .down-card { background-color: rgba(239,68,68,0.08); border-top-color: var(--red); }
- .card-title { font-weight: bold; font-size: 18px; margin-bottom: 10px; }
- .up-title { color: var(--green); }
- .down-title { color: var(--red); }
- .value-highlight { font-size: 24px; font-weight: bold; margin: 5px 0; }
- .dd-highlight { font-size: 16px; font-weight: bold; color: var(--yellow); background-color: rgba(245,158,11,0.12); padding: 6px 12px; border-radius: 4px; display: inline-block; margin: 5px 0 10px 0; border: 1px solid rgba(245,158,11,0.35); }
- .details { font-size: 13px; color: var(--text); background: var(--bg-card); padding: 12px; border-radius: 6px; margin-top: 8px; border: 1px solid var(--border); }
-
- .breakdown-panel {
- background-color: var(--bg); color: var(--text); padding: 20px; border-radius: var(--radius);
- font-family: 'Courier New', Courier, monospace; font-size: 14px; display: none;
- border: 1px solid var(--border); box-shadow: 0 4px 6px rgba(0,0,0,0.05);
- }
- .breakdown-title { font-size: 16px; font-weight: bold; color: var(--primary); margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
- .bd-list { list-style: none; padding: 0; margin: 0 0 15px 0; }
- .bd-list li { margin-bottom: 6px; display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding-bottom: 4px; }
- .bd-list li:last-child { border-bottom: none; }
- .bd-pos { color: var(--green); font-weight: bold; }
- .bd-neg { color: var(--red); font-weight: bold; }
- .bd-subtotal { text-align: right; font-weight: bold; padding-top: 8px; border-top: 2px solid var(--border); margin-bottom: 20px; }
- .bd-grandtotal {
- text-align: center; font-size: 18px; font-weight: bold; padding: 15px;
- background: var(--bg-hover); border-radius: 6px; border: 1px solid var(--border); color: var(--text);
- margin-bottom: 20px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.05);
- }
- .sim-tag { font-size: 11px; background: var(--bg-hover); padding: 2px 5px; border-radius: 4px; color: var(--text2); margin-left: 5px; }
-
-/* ==== TSA 標準 NAV BAR 48px sticky（方案 C·forex_news 同款；2026-11-08 tug 重造樣板 v1）==== */
-.nav{position:sticky;top:0;z-index:50;display:flex;align-items:stretch;height:48px;background:#161E2E;border-bottom:1px solid #2A3650;padding:0 24px;overflow-x:auto;overflow-y:hidden}
-.nav a{display:inline-flex;align-items:center;padding:0 12px;color:#A8B4C4;font-size:14px;font-weight:500;white-space:nowrap;text-decoration:none;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
-.nav a:hover{color:#E6EDF5}
-.nav a[aria-current="page"]{color:#5CA8FF;font-weight:700;border-bottom-color:#5CA8FF}
-.navdrawer{position:fixed;inset:0;z-index:220;background:rgba(10,14,22,.72);display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:32px}
-.navdrawer[hidden]{display:none}
-.navdrawer nav{display:flex;flex-direction:column;gap:8px;max-width:420px;margin:0 auto;width:100%}
-.navdrawer a{display:flex;align-items:center;height:56px;padding:0 16px;background:#161E2E;border:1px solid #2A3650;border-radius:6px;color:#E6EDF5;font-size:16px;font-weight:500;text-decoration:none}
-.navdrawer a[aria-current="page"]{color:#5CA8FF;font-weight:700;border-color:#5CA8FF}
-.navdrawer-x{position:absolute;top:16px;right:16px;width:44px;height:44px;border:1px solid #2A3650;border-radius:6px;background:#161E2E;color:#E6EDF5;font-size:18px;cursor:pointer}
-.burger{display:none}
-@media (max-width:767px){
-  .nav{display:none}
-  .burger{display:block;position:fixed;top:8px;right:10px;z-index:60;width:40px;height:40px;border:1px solid #2A3650;border-radius:8px;background:#161E2E;color:#E6EDF5;font-size:18px;cursor:pointer}
-}
- </style>
-<script>
-(function(){
-  const saved=localStorage.getItem('tsa-theme');
-  const t=saved||'dark';
-  document.documentElement.setAttribute('data-theme',t);
-  document.addEventListener('DOMContentLoaded',function(){
-    const btn=document.getElementById('theme-toggle');
-    if(btn)btn.textContent=t==='dark'?'☀️':'🌙';
-  });
-})();
-function toggleTheme(){
-  const cur=document.documentElement.getAttribute('data-theme');
-  const next=cur==='dark'?'light':'dark';
-  document.documentElement.setAttribute('data-theme',next);
-  localStorage.setItem('tsa-theme',next);
-  const btn=document.getElementById('theme-toggle');
-  if(btn)btn.textContent=next==='dark'?'☀️':'🌙';
-}
-</script>
-
-<link rel="stylesheet" href="tsa_tokens.css">
-<!-- W-FINAL（2026-11-19）：NAV 三件 1——sidebar.css（1115 十八頁一律注入，老闆 11-18 11:06「一律要 sidebar」無豁免） -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚔️ 「拔河」策略計算機 v2 — TSA</title>
 <link rel="stylesheet" href="./sidebar.css">
+<link rel="stylesheet" href="./tsa_tokens.css">
+<link rel="stylesheet" href="./tsa-theme.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--tsa-bg-canvas); color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-sans); font-size: var(--tsa-fs-body); line-height: 1.55;
+}
+.tsa-page { max-width: 1120px; margin: 0 auto; padding: 20px 24px 56px; }
+.container {
+  background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-lg); padding: 20px 22px; box-shadow: var(--tsa-shadow-card);
+}
+.eyebrow {
+  display: block; font-family: var(--tsa-font-mono); font-size: 11px;
+  font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--tsa-primary); margin-bottom: 4px;
+}
+h1 {
+  margin: 0 0 4px; font-size: var(--tsa-fs-h1); font-weight: 700;
+  color: var(--tsa-text-primary); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.subtitle {
+  color: var(--tsa-text-secondary); font-size: var(--tsa-fs-xs);
+  margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--tsa-border);
+}
+.tsa-methodology {
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md); padding: 8px 12px; margin-bottom: 16px;
+  font-size: var(--tsa-fs-xs); color: var(--tsa-text-secondary);
+}
+.tsa-methodology summary { cursor: pointer; font-weight: 600; color: var(--tsa-text-primary); list-style: none; }
+.tsa-methodology summary::-webkit-details-marker { display: none; }
+.tsa-methodology summary::before { content: "▸ "; color: var(--tsa-primary); }
+.tsa-methodology[open] summary::before { content: "▾ "; }
+.method-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--tsa-border); line-height: 1.65; }
+.form-group { margin-bottom: 14px; min-width: 0; }
+label { display: block; margin-bottom: 5px; font-size: var(--tsa-fs-xs); font-weight: 600; color: var(--tsa-text-secondary); }
+select, input[type="number"] {
+  width: 100%; height: 36px; padding: 0 10px;
+  border: 1px solid var(--tsa-border-strong); border-radius: var(--tsa-radius-md);
+  background: var(--tsa-bg-subtle); color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-mono); font-variant-numeric: tabular-nums lining-nums; font-size: 13.5px; outline: none;
+}
+select { font-family: var(--tsa-font-sans); }
+select:focus, input[type="number"]:focus { border-color: var(--tsa-primary); }
+.row { display: flex; gap: 14px; }
+.row .form-group { flex: 1; }
+.profit-group { display: flex; gap: 10px; }
+.profit-group input { flex: 2; }
+.profit-group select { flex: 1; }
+.margin-section {
+  background: var(--tsa-bg-subtle);
+  border: 1px solid color-mix(in srgb, var(--tsa-warning) 45%, var(--tsa-border));
+  border-left: 3px solid var(--tsa-warning);
+  border-radius: var(--tsa-radius-lg); padding: 16px 18px; margin-bottom: 18px;
+}
+.margin-section h3 { margin: 0 0 12px; font-size: var(--tsa-fs-h2); color: var(--tsa-warning); }
+.margin-result {
+  background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md); padding: 12px 14px; margin-top: 10px;
+  font-size: 13px; color: var(--tsa-text-primary); line-height: 1.65;
+}
+.margin-warn {
+  background: var(--tsa-danger-bg); border: 1px solid var(--tsa-danger);
+  border-radius: var(--tsa-radius-md); padding: 10px 12px; margin-top: 10px;
+  font-size: 13px; color: var(--tsa-danger); font-weight: 600; display: none;
+}
+.margin-ok {
+  background: var(--tsa-success-bg); border: 1px solid var(--tsa-success);
+  border-radius: var(--tsa-radius-md); padding: 10px 12px; margin-top: 10px;
+  font-size: 13px; color: var(--tsa-success); font-weight: 600; display: none;
+}
+.calc-run-btn { width: 100%; height: 42px; font-size: 15px; margin-bottom: 18px; }
+.slider-section {
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-lg); padding: 16px 18px; margin-bottom: 18px;
+}
+.slider-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
+.price-input-box {
+  width: 130px !important; text-align: center; font-weight: 700;
+  color: var(--tsa-primary) !important; border: 2px solid var(--tsa-primary) !important;
+  background: color-mix(in srgb, var(--tsa-primary) 12%, var(--tsa-bg-surface)) !important;
+}
+.slider-wrapper { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.order-badge {
+  font-family: var(--tsa-font-mono); font-size: 12.5px; font-weight: 700;
+  padding: 6px 10px; border-radius: var(--tsa-radius-md); white-space: nowrap; border: 1px solid var(--tsa-border);
+}
+.buy-badge { color: var(--tsa-success); background: var(--tsa-success-bg); border-color: color-mix(in srgb, var(--tsa-success) 45%, transparent); }
+.sell-badge { color: var(--tsa-danger); background: var(--tsa-danger-bg); border-color: color-mix(in srgb, var(--tsa-danger) 45%, transparent); }
+.slider-container { position: relative; flex: 1; height: 62px; min-width: 120px; }
+.slider-track { position: absolute; top: 20px; left: 0; right: 0; height: 4px; background: var(--tsa-border-strong); border-radius: 2px; z-index: 1; }
+.slider-zero-line { position: absolute; top: 5px; bottom: 15px; width: 2px; background: var(--tsa-text-secondary); z-index: 2; transform: translateX(-50%); }
+.slider-zero-label { position: absolute; top: -14px; font-size: 11px; font-family: var(--tsa-font-mono); color: var(--tsa-text-secondary); transform: translateX(-50%); font-weight: 700; }
+.tick { position: absolute; top: 12px; width: 3px; height: 20px; z-index: 2; transform: translateX(-50%); border-radius: 2px; }
+.tick.buy { background: var(--tsa-success); }
+.tick.sell { background: var(--tsa-danger); }
+.tick.future { background: var(--tsa-border-strong); height: 12px; top: 16px; }
+.slider-edge-label {
+  position: absolute; top: 38px; font-size: 11px; font-weight: 700;
+  font-family: var(--tsa-font-mono); transform: translateX(-50%);
+  background: var(--tsa-bg-surface); padding: 2px 6px; border-radius: var(--tsa-radius-sm);
+  z-index: 3; border: 1px solid var(--tsa-border); white-space: nowrap;
+}
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; position: absolute; top: 12px; z-index: 5; margin: 0; }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%;
+  background: var(--tsa-primary); cursor: pointer; border: 3px solid var(--tsa-bg-surface);
+  box-shadow: var(--tsa-shadow-card); margin-top: -10px;
+}
+input[type="range"]::-moz-range-thumb {
+  height: 24px; width: 24px; border-radius: 50%;
+  background: var(--tsa-primary); cursor: pointer; border: 3px solid var(--tsa-bg-surface);
+  box-shadow: var(--tsa-shadow-card);
+}
+.results-wrapper { display: none; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+.result-card {
+  padding: 16px 18px; border-radius: var(--tsa-radius-lg);
+  border: 1px solid var(--tsa-border); border-top: 4px solid var(--tsa-border);
+  background: var(--tsa-bg-subtle);
+}
+.up-card { border-top-color: var(--tsa-success); }
+.down-card { border-top-color: var(--tsa-danger); }
+.card-title { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+.up-title { color: var(--tsa-success); }
+.down-title { color: var(--tsa-danger); }
+.value-highlight {
+  font-family: var(--tsa-font-mono); font-variant-numeric: tabular-nums lining-nums;
+  font-size: 24px; font-weight: 700; margin: 4px 0 6px;
+}
+.val-up { color: var(--tsa-success); }
+.val-down { color: var(--tsa-danger); }
+.val-muted { color: var(--tsa-text-muted); }
+.dd-highlight {
+  font-family: var(--tsa-font-mono); font-variant-numeric: tabular-nums lining-nums;
+  font-size: 14px; font-weight: 700; color: var(--tsa-warning); background: var(--tsa-warning-bg);
+  padding: 5px 10px; border-radius: var(--tsa-radius-sm); display: inline-block; margin: 4px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--tsa-warning) 40%, transparent);
+}
+.details {
+  font-size: 12.5px; color: var(--tsa-text-primary); background: var(--tsa-bg-surface);
+  padding: 10px 12px; border-radius: var(--tsa-radius-md); margin-top: 8px;
+  border: 1px solid var(--tsa-border); line-height: 1.65;
+}
+.breakdown-panel {
+  background: var(--tsa-bg-subtle); color: var(--tsa-text-primary); padding: 16px 18px;
+  border-radius: var(--tsa-radius-lg); font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums; font-size: 13px; display: none;
+  border: 1px solid var(--tsa-border); overflow-x: auto;
+}
+.breakdown-title {
+  font-family: var(--tsa-font-sans); font-size: 14.5px; font-weight: 700;
+  color: var(--tsa-primary); margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--tsa-border);
+}
+.bd-list { list-style: none; padding: 0; margin: 0 0 12px; }
+.bd-list li {
+  margin-bottom: 5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+  border-bottom: 1px dashed var(--tsa-border); padding-bottom: 4px;
+}
+.bd-list li:last-child { border-bottom: none; }
+.bd-pos { color: var(--tsa-success); font-weight: 700; }
+.bd-neg { color: var(--tsa-danger); font-weight: 700; }
+.bd-subtotal { text-align: right; font-weight: 700; padding-top: 8px; border-top: 2px solid var(--tsa-border-strong); margin-bottom: 14px; }
+.bd-grandtotal {
+  text-align: center; font-size: 16px; font-weight: 700; padding: 12px;
+  background: var(--tsa-bg-surface); border-radius: var(--tsa-radius-md);
+  border: 1px solid var(--tsa-border-strong); color: var(--tsa-text-primary); margin-bottom: 16px;
+}
+.sim-tag {
+  font-family: var(--tsa-font-sans); font-size: 11px; background: var(--tsa-bg-hover);
+  padding: 1px 6px; border-radius: var(--tsa-radius-sm); color: var(--tsa-text-secondary); margin-left: 5px;
+}
+.tug-note { margin-top: 14px; font-size: var(--tsa-fs-xs); color: var(--tsa-text-secondary); line-height: 1.6; }
+@media (max-width: 768px) {
+  .tsa-page { padding: 56px 12px 44px; }
+  .container { padding: 14px; }
+  .row { flex-direction: column; gap: 0; }
+  .row .form-group { flex: none !important; width: 100%; }
+  .profit-group { flex-direction: column; gap: 6px; }
+  .results-wrapper { grid-template-columns: 1fr; }
+  .slider-wrapper { flex-wrap: wrap; }
+  .slider-container { order: 3; flex: 1 1 100%; }
+}
+</style>
 </head>
 <body>
-<!-- W-FINAL：NAV 之 #sidebar-container -->
 <div id="sidebar-container"></div>
-
-<div class="container">
- <h2>「拔河」策略計算機 v2</h2>
+<div class="tsa-page">
+  <div class="container">
+    <details class="tsa-methodology">
+      <summary>計算模型與風控口徑說明（雙向網格間距 D · 點差 S · 最大夾倉 Max DD · 保證金預警）</summary>
+      <div class="method-body">
+        本工具全程於瀏覽器本機即時運算，針對 10 大常見 CFD 品種（黃金、比特幣與主要指數）模擬「雙向網格拔河」於不同價格坐標下的逐單浮動盈虧、向上／向下逃生所需點數、途中最遠反向單最大夾倉（Max DD）及極限加倉保證金佔用。若保證金使用率超過 70% 或超出可用保證金，系統會亮起黃燈／紅燈預警；實盤下單前仍請以券商 MT4/MT5 合約規格為準。
+      </div>
+    </details>
+    
+ <span class="eyebrow">TSA · GRID &amp; HEDGING RISK SIMULATOR</span>
+<h1>⚔️ 「拔河」雙向網格逃生與保證金計算機 <span class="tsa-badge tsa-badge-green">v2</span></h1>
  <div class="subtitle">Original by FF 男神 Derrick | 改良 by FF48 Alvin (2026.07.18) | 多國匯率 + Margin 計算版</div>
 
  <div class="row">
@@ -261,7 +254,7 @@ function toggleTheme(){
  </div>
  </div>
 
- <div class="row" style="background-color: var(--bg); padding: 15px; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 20px;">
+ <div class="row" style="background-color: var(--tsa-bg-subtle); padding: 15px; border-radius: var(--tsa-radius-md); border: 1px solid var(--tsa-border); margin-bottom: 20px;">
  <div class="form-group" style="margin-bottom: 0;">
  <label>已有 Buy 數量:</label>
  <input type="number" id="buyOrders" value="0" min="0" oninput="onGridChange()">
@@ -325,13 +318,13 @@ function toggleTheme(){
  </div>
  <!-- ====== End Margin 區 ====== -->
 
- <button onclick="runOscillationSimulation()">🚀 計算逃生路線及 Max DD</button>
+ <button type="button" class="tsa-btn tsa-btn-primary calc-run-btn" onclick="runOscillationSimulation()">🚀 計算逃生路線及 Max DD</button>
 
  <div class="slider-section">
  <div class="slider-header">
  <div>
- <label style="color: #a78bfa; font-size: 18px; margin:0;">📍 互動拖曳 - 現時價格位置</label>
- <div style="font-size: 12px; color: var(--text2);">拖拉出歷史邊界，系統會自動模擬「未來加倉」結算</div>
+ <label style="color: var(--tsa-primary); font-size: 18px; margin:0;">📍 互動拖曳 - 現時價格位置</label>
+ <div style="font-size: 12px; color: var(--tsa-text-secondary);">拖拉出歷史邊界，系統會自動模擬「未來加倉」結算</div>
  </div>
  <input type="number" id="currentPriceInput" value="0" class="price-input-box" oninput="syncFromInput()">
  </div>
@@ -360,7 +353,7 @@ function toggleTheme(){
  <div>⚠️ 途中最大夾倉 (Max DD)：</div>
  <div id="upMaxDD" class="dd-highlight">--</div>
  <div id="upDetails" class="details"></div>
- <div id="upMarginInfo" class="details" style="display:none; border-color:rgba(251,191,36,0.35); background:rgba(251,191,36,0.10);"></div>
+ <div id="upMarginInfo" class="details" style="display:none; border-color:var(--tsa-warning); background:var(--tsa-warning-bg);"></div>
  </div>
 
  <div class="result-card down-card">
@@ -371,7 +364,7 @@ function toggleTheme(){
  <div>⚠️ 途中最大夾倉 (Max DD)：</div>
  <div id="downMaxDD" class="dd-highlight">--</div>
  <div id="downDetails" class="details"></div>
- <div id="downMarginInfo" class="details" style="display:none; border-color:rgba(251,191,36,0.35); background:rgba(251,191,36,0.10);"></div>
+ <div id="downMarginInfo" class="details" style="display:none; border-color:var(--tsa-warning); background:var(--tsa-warning-bg);"></div>
  </div>
  </div>
 
@@ -380,8 +373,10 @@ function toggleTheme(){
  <div id="breakdownContent"></div>
  </div>
 
-</div>
 
+    <p class="tug-note">💡 提示：拖曳現價游標拉桿即可即時檢視未來預測加倉後之總浮盈虧與保證金壓力。</p>
+  </div>
+</div>
 <script>
 window.onload = function() {
  onSymbolChange();
@@ -569,7 +564,7 @@ function updateMarginDisplay() {
  let html = `
  <div style="font-size:15px; margin-bottom:8px;">
  <strong>每張單 Margin:</strong> $${marginPerOrder.toFixed(2)} USD<br>
- <span style="font-size:12px; color:var(--yellow);">(Notional: $${mc.notionalUSD.toFixed(2)} ÷ Leverage 1:${mp.leverage} × ${mp.lotSize} lot)</span>
+ <span style="font-size:12px; color:var(--tsa-warning);">(Notional: $${mc.notionalUSD.toFixed(2)} ÷ Leverage 1:${mp.leverage} × ${mp.lotSize} lot)</span>
  </div>
  <div style="font-size:15px; margin-bottom:8px;">
  <strong>當前持倉 (${totalOrders} 張) Margin:</strong> $${totalMargin.toFixed(2)} USD
@@ -586,7 +581,7 @@ function updateMarginDisplay() {
 
  // 計算最多可以加幾多張單
  const maxNewOrders = marginPerOrder > 0 ? Math.floor(remaining / marginPerOrder) : 0;
- html += `<div style="font-size:14px; color:var(--yellow);"><strong>最多可再加倉:</strong> ${maxNewOrders} 張</div>`;
+ html += `<div style="font-size:14px; color:var(--tsa-warning);"><strong>最多可再加倉:</strong> ${maxNewOrders} 張</div>`;
 
  if (totalMargin > mp.freeMargin) {
  document.getElementById('marginWarn').style.display = 'block';
@@ -594,7 +589,7 @@ function updateMarginDisplay() {
  } else if (utilizationPct > 70) {
  document.getElementById('marginWarn').style.display = 'none';
  document.getElementById('marginOk').style.display = 'none';
- html += `<div style="margin-top:8px; padding:8px; background:rgba(245,158,11,0.12); border-radius:4px; font-size:12px; color:var(--yellow);">⚠️ Margin 使用率超過 70%，請注意風險。</div>`;
+ html += `<div style="margin-top:8px; padding:8px; background:var(--tsa-warning-bg); border-radius:4px; font-size:12px; color:var(--tsa-warning);">⚠️ Margin 使用率超過 70%，請注意風險。</div>`;
  } else {
  document.getElementById('marginWarn').style.display = 'none';
  document.getElementById('marginOk').style.display = 'block';
@@ -673,7 +668,7 @@ function drawTicks(p, min, max) {
  if (p.N > 0 && i < p.N) {
  tickContainer.innerHTML += `<div class="tick buy" style="left: ${percent}%;" title="已有 Buy ${i+1} (${pos})"></div>`;
  if (i === p.N - 1) {
- tickContainer.innerHTML += `<div class="slider-edge-label" style="left: ${percent}%; color: var(--green);">+${pos} Pts</div>`;
+ tickContainer.innerHTML += `<div class="slider-edge-label" style="left: ${percent}%; color: var(--tsa-success);">+${pos} Pts</div>`;
  }
  } else {
  let displayIndex = i + 1;
@@ -690,7 +685,7 @@ function drawTicks(p, min, max) {
  if (p.M > 0 && j < p.M) {
  tickContainer.innerHTML += `<div class="tick sell" style="left: ${percent}%;" title="已有 Sell ${j+1} (${pos})"></div>`;
  if (j === p.M - 1) {
- tickContainer.innerHTML += `<div class="slider-edge-label" style="left: ${percent}%; color: var(--red);">${pos} Pts</div>`;
+ tickContainer.innerHTML += `<div class="slider-edge-label" style="left: ${percent}%; color: var(--tsa-danger);">${pos} Pts</div>`;
  }
  } else {
  let displayIndex = j + 1;
@@ -723,7 +718,7 @@ function updateBreakdown(p) {
  const pv = cConfig.usdMultiplier;
  const { effectiveBuys, effectiveSells } = getEffectiveOrders(p);
 
- const lotDisplay = `<span style="color: #a78bfa; font-weight: bold;">${p.lotSize} lot(s)</span>`;
+ const lotDisplay = `<span style="color: var(--tsa-primary); font-weight: bold;">${p.lotSize} lot(s)</span>`;
  const currency = cConfig.currency;
 
  document.getElementById('dynamicSellCount').innerText = `🔴 Sell: ${effectiveSells} 張`;
@@ -745,7 +740,7 @@ function updateBreakdown(p) {
  let localValue = Math.abs(pnl * cConfig.localMultiplier);
  buyHtml += `<li><span>Buy ${i+1} (${openPos} Pts)${tag}:</span> <span>${p.P} - ${openPos}(Grid) - ${p.S}(Spread) = <span class="${pClass}">${fmtPts(pnl)} Pts</span> x ${lotDisplay} = <span class="${pClass}">${sign}${currency}$ ${fmtVol(localValue)}</span></span></li>`;
  }
- if(effectiveBuys === 0) buyHtml += `<li style="color:var(--text2);">無訂單</li>`;
+ if(effectiveBuys === 0) buyHtml += `<li style="color:var(--tsa-text-secondary);">無訂單</li>`;
  buyHtml += `</ul>`;
 
  let sellTotal = 0;
@@ -761,7 +756,7 @@ function updateBreakdown(p) {
  let localValue = Math.abs(pnl * cConfig.localMultiplier);
  sellHtml += `<li><span>Sell ${j+1} (${openPos} Pts)${tag}:</span> <span>${openPos}(Grid) - (${p.P}) - ${p.S}(Spread) = <span class="${pClass}">${fmtPts(pnl)} Pts</span> x ${lotDisplay} = <span class="${pClass}">${sign}${currency}$ ${fmtVol(localValue)}</span></span></li>`;
  }
- if(effectiveSells === 0) sellHtml += `<li style="color:var(--text2);">無訂單</li>`;
+ if(effectiveSells === 0) sellHtml += `<li style="color:var(--tsa-text-secondary);">無訂單</li>`;
  sellHtml += `</ul>`;
 
  let grandTotal = buyTotal + sellTotal;
@@ -776,21 +771,21 @@ function updateBreakdown(p) {
  `(= ${currency}$ ${fmtVol(localGrandValue)} ≈ USD$ ${Math.abs(usdTotal).toLocaleString(undefined, {minimumFractionDigits:2})})`;
 
  let html = '';
- html += `<div class="bd-grandtotal">總浮動盈虧 (Total): <span class="${gClass}">${fmtPts(grandTotal)} Pts</span> x ${lotDisplay} = <span class="${gClass}">${gSign}${currency}$ ${fmtVol(localGrandValue)}</span> <span style="font-size:14px; color:var(--text2); font-family:sans-serif;">${currencyDisplay}</span></div>`;
+ html += `<div class="bd-grandtotal">總浮動盈虧 (Total): <span class="${gClass}">${fmtPts(grandTotal)} Pts</span> x ${lotDisplay} = <span class="${gClass}">${gSign}${currency}$ ${fmtVol(localGrandValue)}</span> <span style="font-size:14px; color:var(--tsa-text-secondary); font-family:sans-serif;">${currencyDisplay}</span></div>`;
 
- html += `<div style="color:var(--green); font-weight:bold; margin-bottom:10px;">🟢 Buy 訂單 (${effectiveBuys} 張)</div>`;
+ html += `<div style="color:var(--tsa-success); font-weight:bold; margin-bottom:10px;">🟢 Buy 訂單 (${effectiveBuys} 張)</div>`;
  html += buyHtml;
  let bClass = buyTotal >= 0 ? 'bd-pos' : 'bd-neg';
  let bSign = buyTotal >= 0 ? '+' : '-';
  let localBuyValue = Math.abs(buyTotal * cConfig.localMultiplier);
- html += `<div class="bd-subtotal" style="color:var(--green);">Buy 單 Sub-total: <span class="${bClass}">${fmtPts(buyTotal)} Pts</span> x ${lotDisplay} = <span class="${bClass}">${bSign}${currency}$ ${fmtVol(localBuyValue)}</span></div>`;
+ html += `<div class="bd-subtotal" style="color:var(--tsa-success);">Buy 單 Sub-total: <span class="${bClass}">${fmtPts(buyTotal)} Pts</span> x ${lotDisplay} = <span class="${bClass}">${bSign}${currency}$ ${fmtVol(localBuyValue)}</span></div>`;
 
- html += `<div style="color:var(--red); font-weight:bold; margin-bottom:10px; margin-top:20px;">🔴 Sell 訂單 (${effectiveSells} 張)</div>`;
+ html += `<div style="color:var(--tsa-danger); font-weight:bold; margin-bottom:10px; margin-top:20px;">🔴 Sell 訂單 (${effectiveSells} 張)</div>`;
  html += sellHtml;
  let sClass = sellTotal >= 0 ? 'bd-pos' : 'bd-neg';
  let sSign = sellTotal >= 0 ? '+' : '-';
  let localSellValue = Math.abs(sellTotal * cConfig.localMultiplier);
- html += `<div class="bd-subtotal" style="color:var(--red);">Sell 單 Sub-total: <span class="${sClass}">${fmtPts(sellTotal)} Pts</span> x ${lotDisplay} = <span class="${sClass}">${sSign}${currency}$ ${fmtVol(localSellValue)}</span></div>`;
+ html += `<div class="bd-subtotal" style="color:var(--tsa-danger);">Sell 單 Sub-total: <span class="${sClass}">${fmtPts(sellTotal)} Pts</span> x ${lotDisplay} = <span class="${sClass}">${sSign}${currency}$ ${fmtVol(localSellValue)}</span></div>`;
 
  document.getElementById('breakdownContent').innerHTML = html;
  document.getElementById('breakdownPanel').style.display = 'block';
@@ -885,8 +880,8 @@ function runOscillationSimulation() {
  // 上升結果
  const upValueEl = document.getElementById('upValue');
  if (foundUp) {
- upValueEl.innerText = `+${upDelta.toLocaleString()} Points`; upValueEl.style.color = "#22c55e";
- document.getElementById('upProfit').innerHTML = `目標獲利: <strong style="color:var(--green);">${profitDisplay}</strong>`;
+ upValueEl.innerText = `+${upDelta.toLocaleString()} Points`; upValueEl.className = "value-highlight val-up";
+ document.getElementById('upProfit').innerHTML = `目標獲利: <strong style="color:var(--tsa-success);">${profitDisplay}</strong>`;
  document.getElementById('upMaxDD').innerHTML = formatDD(maxDDPointsUp, maxDDPointsUp * pv, maxDDPointsUp * cConfig.localMultiplier);
 
  let ddAnchorText = effectiveSells > 0 ? `最遠反向開單 (第 ${effectiveSells} 張 Sell 單 @ ${extremeSellPos.toLocaleString()} Pts)` : `無反向訂單，開局直接起飛`;
@@ -899,17 +894,17 @@ function runOscillationSimulation() {
  upMarginEl.style.display = 'block';
  upMarginEl.innerHTML = `🔒 <strong>Margin 分析 (上升路線):</strong><br>
  • 加倉到最盡: ${upMaxOrders} 張 × $${marginPerOrder.toFixed(2)}/張 = <strong>$${upMaxMargin.toFixed(2)} USD</strong><br>` +
- (mp.freeMargin > 0 ? `• 可用 Margin: $${mp.freeMargin.toFixed(2)} | ` + (upMaxMargin > mp.freeMargin ? `<span style="color:var(--red); font-weight:bold;">❌ 超出 $${(upMaxMargin - mp.freeMargin).toFixed(2)} — 有爆倉風險！</span>` : `<span style="color:var(--green);">✅ 夠用</span>`) : '');
+ (mp.freeMargin > 0 ? `• 可用 Margin: $${mp.freeMargin.toFixed(2)} | ` + (upMaxMargin > mp.freeMargin ? `<span style="color:var(--tsa-danger); font-weight:bold;">❌ 超出 $${(upMaxMargin - mp.freeMargin).toFixed(2)} — 有爆倉風險！</span>` : `<span style="color:var(--tsa-success);">✅ 夠用</span>`) : '');
  } else {
- upValueEl.innerText = "波幅不足或無限夾倉"; upValueEl.style.color = "#94a3b8";
+ upValueEl.innerText = "波幅不足或無限夾倉"; upValueEl.className = "value-highlight val-muted";
  document.getElementById('upMarginInfo').style.display = 'none';
  }
 
  // 下跌結果
  const downValueEl = document.getElementById('downValue');
  if (foundDown) {
- downValueEl.innerText = `-${downDelta.toLocaleString()} Points`; downValueEl.style.color = "#ef4444";
- document.getElementById('downProfit').innerHTML = `目標獲利: <strong style="color:var(--green);">${profitDisplay}</strong>`;
+ downValueEl.innerText = `-${downDelta.toLocaleString()} Points`; downValueEl.className = "value-highlight val-down";
+ document.getElementById('downProfit').innerHTML = `目標獲利: <strong style="color:var(--tsa-success);">${profitDisplay}</strong>`;
  document.getElementById('downMaxDD').innerHTML = formatDD(maxDDPointsDown, maxDDPointsDown * pv, maxDDPointsDown * cConfig.localMultiplier);
 
  let ddAnchorText = effectiveBuys > 0 ? `最遠反向開單 (第 ${effectiveBuys} 張 Buy 單 @ ${extremeBuyPos.toLocaleString()} Pts)` : `無反向訂單，開局直接起飛`;
@@ -922,16 +917,14 @@ function runOscillationSimulation() {
  downMarginEl.style.display = 'block';
  downMarginEl.innerHTML = `🔒 <strong>Margin 分析 (下跌路線):</strong><br>
  • 加倉到最盡: ${downMaxOrders} 張 × $${marginPerOrder.toFixed(2)}/張 = <strong>$${downMaxMargin.toFixed(2)} USD</strong><br>` +
- (mp.freeMargin > 0 ? `• 可用 Margin: $${mp.freeMargin.toFixed(2)} | ` + (downMaxMargin > mp.freeMargin ? `<span style="color:var(--red); font-weight:bold;">❌ 超出 $${(downMaxMargin - mp.freeMargin).toFixed(2)} — 有爆倉風險！</span>` : `<span style="color:var(--green);">✅ 夠用</span>`) : '');
+ (mp.freeMargin > 0 ? `• 可用 Margin: $${mp.freeMargin.toFixed(2)} | ` + (downMaxMargin > mp.freeMargin ? `<span style="color:var(--tsa-danger); font-weight:bold;">❌ 超出 $${(downMaxMargin - mp.freeMargin).toFixed(2)} — 有爆倉風險！</span>` : `<span style="color:var(--tsa-success);">✅ 夠用</span>`) : '');
  } else {
- downValueEl.innerText = "波幅不足或無限夾倉"; downValueEl.style.color = "#94a3b8";
+ downValueEl.innerText = "波幅不足或無限夾倉"; downValueEl.className = "value-highlight val-muted";
  document.getElementById('downMarginInfo').style.display = 'none';
  }
 }
-</script>
 
-<script>(function(){var d=document.getElementById('navDrawer'),b=document.getElementById('burgerBtn'),x=document.getElementById('navDrawerClose');if(!d||!b||!x)return;var bar=[].map.call(document.querySelectorAll('.nav>a'),function(a){return a.getAttribute('href')});var dr=[].map.call(document.querySelectorAll('.navdrawer nav>a'),function(a){return a.getAttribute('href')});if(JSON.stringify(bar)!==JSON.stringify(dr))console.error('[nav] bar/drawer 清單唔一致',bar,dr);function open(){d.hidden=false;b.setAttribute('aria-expanded','true');x.focus()}function close(){d.hidden=true;b.setAttribute('aria-expanded','false');b.focus()}b.addEventListener('click',open);x.addEventListener('click',close);d.addEventListener('click',function(e){if(e.target===d)close()});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!d.hidden)close()});})();</script>
-<!-- W-FINAL：NAV 三件 3——sidebar.js -->
+</script>
 <script src="./sidebar.js"></script>
 </body>
 </html>
