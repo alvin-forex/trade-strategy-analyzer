@@ -180,6 +180,7 @@
   function currentHashForState() {
     if (drawerOpen) {
       if (activeSubTab === 'chart') return '#sec-chart';
+      if (activeSubTab === 'analytics') return '#sec-analytics';
       if (activeSubTab === 'defense') return '#sec-defense';
       if (activeSubTab === 'raw') return '#sec-raw';
       return '#sec-lineage';
@@ -203,6 +204,7 @@
   function detectInitialSubTab() {
     var h = location.hash || '';
     if (S.basket || h === '#sec-chart') return 'chart';
+    if (h === '#sec-analytics') return 'analytics';
     if (h === '#sec-defense') return 'defense';
     if (h === '#sec-raw') return 'raw';
     return 'lineage';
@@ -881,7 +883,7 @@
   }
 
   function switchSubTab(subTab, resetScroll, skipWrite) {
-    if (['lineage', 'chart', 'defense', 'raw'].indexOf(subTab) < 0) subTab = 'lineage';
+    if (['lineage', 'chart', 'analytics', 'defense', 'raw'].indexOf(subTab) < 0) subTab = 'lineage';
     activeSubTab = subTab;
 
     var btns = document.querySelectorAll('#dw-subtabs .wb-subtab');
@@ -894,6 +896,7 @@
     var panes = {
       lineage: $('sec-lineage'),
       chart: $('sec-chart'),
+      analytics: $('sec-analytics'),
       defense: $('sec-defense'),
       raw: $('sec-raw')
     };
@@ -908,6 +911,8 @@
 
     if (drawerOpen && subTab === 'chart') {
       wakeChartCanvas();
+    } else if (drawerOpen && subTab === 'analytics' && S.run && window.BT_ENTRY_ANALYTICS && window.BT_ENTRY_ANALYTICS.onRun) {
+      window.BT_ENTRY_ANALYTICS.onRun(S.run);
     }
   }
 
@@ -1034,11 +1039,15 @@
       renderRaw(rid);
       if (S.basket) selectBasket(S.basket, true);
       if (drawerOpen && activeSubTab === 'chart') wakeChartCanvas();
+      if (drawerOpen && activeSubTab === 'analytics' && window.BT_ENTRY_ANALYTICS && window.BT_ENTRY_ANALYTICS.onRun) {
+        window.BT_ENTRY_ANALYTICS.onRun(rid);
+      }
     }).catch(function () {
       if (S.run !== rid) return;
       setStatus('chart-body', '呢個回測冇常駐公開明細（只有觀察名單回測附帶逐筆明細與籃子清單）。');
       setStatus('raw-body', '呢個回測冇常駐公開明細（只有觀察名單回測附帶逐筆明細與指標快照）。');
       if (window.BT_CHART && window.BT_CHART.onRun) window.BT_CHART.onRun(rid, '');
+      if (window.BT_ENTRY_ANALYTICS && window.BT_ENTRY_ANALYTICS.onRun) window.BT_ENTRY_ANALYTICS.onRun(rid);
     });
   }
 
@@ -1651,7 +1660,19 @@
   window.BT_ON_THEME_CHANGE = onThemeChange;
   window.BT_GET_INDEX = function () { return D.index; };
   window.BT_GET_RUN = function (rid) { return D.runsById[rid] || null; };
+  window.BT_GET_RUN_DETAIL = function (rid) { return D.runDetail[rid] || null; };
+  window.BT_LOAD_SET = loadSet;
+  window.BT_GET_BASKET_TRADES = function (rid, bid) {
+    var d = D.runDetail[rid];
+    if (!d || !Array.isArray(d.trades)) return [];
+    return d.trades.filter(function (t) { return t.basket_id === bid; });
+  };
   window.BT_SELECT_BASKET = selectBasket;
+  window.BT_OPEN_BASKET_CHART = function (bid) {
+    if (!bid || !S.run) return;
+    switchSubTab('chart', true, false);
+    selectBasket(bid, false);
+  };
   window.BT_STATE = S;
 
   // ---------- 排行榜頁籤綁定與啟動 ----------
