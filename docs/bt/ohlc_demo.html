@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案 A 實測原型：共用純數字 K 線庫 ＋ 前端即時指標運算 — TSA</title>
+<link rel="stylesheet" href="../sidebar.css">
+<link rel="stylesheet" href="../tsa_tokens.css">
+<link rel="stylesheet" href="../tsa-theme.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--tsa-bg-canvas);
+  color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-sans);
+  font-size: var(--tsa-fs-body);
+  line-height: 1.5;
+}
+.tsa-page { max-width: 1380px; margin: 0 auto; padding: 18px 22px 48px; }
+.eyebrow {
+  display: block; font-family: var(--tsa-font-mono); font-size: 11px;
+  font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--tsa-primary); margin-bottom: 3px;
+}
+h1 { margin: 0 0 6px; font-size: var(--tsa-fs-h1); font-weight: 700; }
+.sub { margin: 0 0 14px; color: var(--tsa-text-secondary); font-size: var(--tsa-fs-xs); }
+.kpi-sub { margin-top: 3px; font-size: var(--tsa-fs-xs); color: var(--tsa-text-secondary); font-family: var(--tsa-font-mono); }
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin-bottom: 12px;
+}
+select {
+  height: 32px; padding: 0 10px;
+  background: var(--tsa-bg-subtle); color: var(--tsa-text-primary);
+  border: 1px solid var(--tsa-border-strong); border-radius: var(--tsa-radius-md);
+  font-family: var(--tsa-font-mono); font-size: 12.5px; max-width: 100%;
+}
+.chk {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: var(--tsa-fs-xs); color: var(--tsa-text-primary); cursor: pointer;
+}
+.chart-box {
+  background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-lg); padding: 12px; margin-bottom: 12px;
+}
+#main-chart { width: 100%; height: 420px; }
+.sub-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.sub-card {
+  background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-lg); padding: 8px 10px;
+}
+.sub-title {
+  font-family: var(--tsa-font-mono); font-size: 11.5px; font-weight: 700;
+  color: var(--tsa-text-secondary); margin-bottom: 4px;
+}
+.sub-canvas { width: 100%; height: 150px; }
+.status-line {
+  font-family: var(--tsa-font-mono); font-size: 12px; color: var(--tsa-primary);
+  margin-bottom: 10px;
+}
+@media (max-width: 900px) { .sub-grid { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .tsa-page { padding: 56px 12px 44px; } }
+</style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+<div class="tsa-page">
+  <header>
+    <span class="eyebrow">TSA · PLAN A PROTOTYPE · SHARED OHLC ENGINE</span>
+    <h1>⚡ 方案 A 實測原型：共用純數字 K 線庫 ＋ 瀏覽器即時畫圖</h1>
+    <p class="sub">全站 132 份 AUDCAD 回測共用<strong>同一份 186 KB 壓縮 K 線檔</strong>（<code>docs/data/bt_ohlc/AUDCAD_M5.json.gz</code>，62,827 根 M5 燭）；點選下方任何一個籃子，由瀏覽器 JS 毫秒級即時算出均線、保力加通道、BE 打和價及 STC／RSI／MACD／ADX 副圖。</p>
+  </header>
+
+  <div class="tsa-kpi-strip" aria-label="方案 A 效能實測指標">
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">共用 K 線檔體積（62,827 根 M5）</div>
+      <div class="tsa-kpi-val" id="kpi-size">186.0 KB</div>
+      <div class="kpi-sub">比舊版每回測 1.07 MB 省下 >95%</div>
+    </div>
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">瀏覽器下載＋解壓耗時</div>
+      <div class="tsa-kpi-val" id="kpi-load-ms">—</div>
+      <div class="kpi-sub">原生 DecompressionStream gzip</div>
+    </div>
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">單籃全指標 JS 即時運算耗時</div>
+      <div class="tsa-kpi-val" id="kpi-calc-ms">—</div>
+      <div class="kpi-sub">SMA/BB/RSI/MACD/ADX/ATR/STC/BE</div>
+    </div>
+    <div class="tsa-kpi">
+      <div class="tsa-kpi-label">此回測可即點畫圖籃子數</div>
+      <div class="tsa-kpi-val" id="kpi-baskets">—</div>
+      <div class="kpi-sub">涵蓋 2025-03-31 → 2026-01-30</div>
+    </div>
+  </div>
+
+  <div class="tsa-card toolbar">
+    <button type="button" class="tsa-btn tsa-btn-ghost" id="btn-prev">◀ 上一籃</button>
+    <select id="basket-sel" aria-label="選擇籃子"></select>
+    <button type="button" class="tsa-btn tsa-btn-ghost" id="btn-next">下一籃 ▶</button>
+    <label class="chk"><input type="checkbox" id="chk-ma" checked> 均線 20/50</label>
+    <label class="chk"><input type="checkbox" id="chk-bb" checked> 保力加通道</label>
+    <label class="chk"><input type="checkbox" id="chk-be" checked> BE 打和價</label>
+  </div>
+  <div class="status-line" id="status-line">正在載入共用 AUDCAD M5 壓縮 K 線庫…</div>
+
+  <div class="chart-box">
+    <div id="main-chart"></div>
+  </div>
+  <div class="sub-grid">
+    <div class="sub-card"><div class="sub-title">STC (10, 23, 50) — %K / %D</div><div id="sub-stc" class="sub-canvas"></div></div>
+    <div class="sub-card"><div class="sub-title">RSI (14)</div><div id="sub-rsi" class="sub-canvas"></div></div>
+    <div class="sub-card"><div class="sub-title">MACD (12, 26, 9) — DIF / Signal</div><div id="sub-macd" class="sub-canvas"></div></div>
+    <div class="sub-card"><div class="sub-title">ADX (14) / +DI / -DI</div><div id="sub-adx" class="sub-canvas"></div></div>
+  </div>
+</div>
+
+<script src="../sidebar.js"></script>
+<script src="../js/vendor/lightweight-charts.standalone.production.js"></script>
+<script src="bt_indicators.js"></script>
+<script>
+(function () {
+  'use strict';
+  var RUN_ID = '12090828_AUDCAD_M5_DW_V3_5MA_AUDCAD_H1_VO1_5000USD_1796835511771';
+  var OHLC_URL = '../data/bt_ohlc/AUDCAD_M5.json.gz';
+  var RUN_JSON = '../data/bt_registry/runs/' + RUN_ID + '.json';
+
+  var store = null, baskets = [], tradesByBasket = {}, mainChart = null, subCharts = [];
+
+  function rowsOf(blk) {
+    var cols = blk.cols, out = [];
+    for (var i = 0; i < blk.rows.length; i++) {
+      var o = {};
+      for (var j = 0; j < cols.length; j++) o[cols[j]] = blk.rows[i][j];
+      out.push(o);
+    }
+    return out;
+  }
+
+  function themePalette() {
+    var dark = (document.documentElement.getAttribute('data-theme') || 'dark') === 'dark';
+    return {
+      bg: dark ? '#131B2B' : '#FFFFFF',
+      text: dark ? '#E6EDF5' : '#0F172A',
+      grid: dark ? '#1F2C44' : '#E2E8F0',
+      border: dark ? '#35486B' : '#CBD5E1',
+      up: dark ? '#22C55E' : '#16A34A',
+      down: dark ? '#EF4444' : '#DC2626',
+      primary: dark ? '#38BDF8' : '#0284C7',
+      accent: dark ? '#60A5FA' : '#2563EB',
+      warn: dark ? '#F59E0B' : '#D97706'
+    };
+  }
+
+  function destroyCharts() {
+    if (mainChart) { mainChart.remove(); mainChart = null; }
+    subCharts.forEach(function (c) { c.remove(); });
+    subCharts = [];
+  }
+
+  function baseOpts(el, p, height) {
+    return {
+      width: el.clientWidth || 600,
+      height: height,
+      layout: { background: { color: p.bg }, textColor: p.text },
+      grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
+      rightPriceScale: { borderColor: p.border },
+      timeScale: { borderColor: p.border, timeVisible: true, secondsVisible: false }
+    };
+  }
+
+  function renderSelected() {
+    var sel = document.getElementById('basket-sel');
+    var idx = Number(sel.value);
+    var b = baskets[idx];
+    if (!store || !b) return;
+
+    var t0 = performance.now();
+    var slice = window.TSA_OHLC.buildBasketSlice(store, b.open_time, b.close_time, tradesByBasket[b.basket_id] || []);
+    var calcMs = performance.now() - t0;
+    if (!slice) {
+      document.getElementById('status-line').textContent = '籃子 ' + b.basket_id + ' 超出目前 M5 歷史窗範圍';
+      return;
+    }
+    document.getElementById('kpi-calc-ms').textContent = calcMs.toFixed(2) + ' ms';
+    document.getElementById('status-line').textContent =
+      '籃子 #' + b.basket_id.split(':').pop() + '｜' + b.direction.toUpperCase() + '｜' + b.n_orders + ' 單｜淨利 $' +
+      Number(b.net_profit).toFixed(2) + '｜' + b.open_time + ' → ' + b.close_time + '｜即時渲染 ' + slice.bars.length + ' 根 M5 燭';
+
+    destroyCharts();
+    var p = themePalette();
+    var mainEl = document.getElementById('main-chart');
+    mainChart = LightweightCharts.createChart(mainEl, baseOpts(mainEl, p, 420));
+    var candle = mainChart.addCandlestickSeries({
+      upColor: p.up, downColor: p.down, borderUpColor: p.up, borderDownColor: p.down, wickUpColor: p.up, wickDownColor: p.down,
+      priceFormat: { type: 'price', precision: slice.digits, minMove: Math.pow(10, -slice.digits) }
+    });
+    candle.setData(slice.bars);
+    candle.setMarkers(slice.markers);
+
+    if (document.getElementById('chk-ma').checked) {
+      var sF = mainChart.addLineSeries({ color: p.primary, lineWidth: 1.5, priceLineVisible: false });
+      sF.setData(slice.overlays.ov_ma_fast);
+      var sS = mainChart.addLineSeries({ color: p.warn, lineWidth: 1.5, priceLineVisible: false });
+      sS.setData(slice.overlays.ov_ma_slow);
+    }
+    if (document.getElementById('chk-bb').checked) {
+      ['ov_bb_upper', 'ov_bb_basis', 'ov_bb_lower'].forEach(function (k, i) {
+        var ln = mainChart.addLineSeries({ color: p.accent, lineWidth: 1, lineStyle: i === 1 ? 0 : 2, priceLineVisible: false });
+        ln.setData(slice.overlays[k]);
+      });
+    }
+    if (document.getElementById('chk-be').checked && slice.beLine.length) {
+      var be = mainChart.addLineSeries({ color: p.warn, lineWidth: 2, lineStyle: 1, title: 'BE' });
+      be.setData(slice.beLine);
+    }
+    mainChart.timeScale().fitContent();
+
+    function addSub(elId, defs) {
+      var el = document.getElementById(elId);
+      var ch = LightweightCharts.createChart(el, baseOpts(el, p, 150));
+      defs.forEach(function (d) {
+        var ls = ch.addLineSeries({ color: d[1], lineWidth: 1.4, priceLineVisible: false });
+        ls.setData(slice.subs[d[0]]);
+      });
+      ch.timeScale().fitContent();
+      subCharts.push(ch);
+    }
+    addSub('sub-stc', [['stc_k', p.primary], ['stc_d', p.warn]]);
+    addSub('sub-rsi', [['rsi', p.accent]]);
+    addSub('sub-macd', [['macd', p.primary], ['macd_signal', p.down]]);
+    addSub('sub-adx', [['adx', p.primary], ['plus_di', p.up], ['minus_di', p.down]]);
+  }
+
+  function init() {
+    var tStart = performance.now();
+    Promise.all([
+      window.TSA_OHLC.loadSharedOHLC(OHLC_URL),
+      fetch(RUN_JSON).then(function (r) { return r.json(); }).then(function (head) {
+        var jobs = (head.trades_parts || []).map(function (pt) {
+          return fetch('../data/bt_registry/' + pt).then(function (r) { return r.json(); });
+        });
+        return Promise.all(jobs).then(function (blocks) {
+          var trades = [];
+          blocks.forEach(function (bl) { trades = trades.concat(rowsOf(bl)); });
+          return { head: head, trades: trades };
+        });
+      })
+    ]).then(function (res) {
+      var loadMs = performance.now() - tStart;
+      store = res[0];
+      var head = res[1].head;
+      var trades = res[1].trades;
+      document.getElementById('kpi-load-ms').textContent = loadMs.toFixed(0) + ' ms';
+
+      trades.forEach(function (tr) {
+        var bid = tr.basket_id;
+        if (!tradesByBasket[bid]) tradesByBasket[bid] = [];
+        tradesByBasket[bid].push(tr);
+      });
+
+      var minT = store.times[0];
+      var maxT = store.times[store.n - 1];
+      baskets = rowsOf(head.baskets).filter(function (b) {
+        var to = window.TSA_OHLC.isoToEpochMin(b.open_time);
+        var tc = window.TSA_OHLC.isoToEpochMin(b.close_time);
+        return to >= minT && tc <= maxT;
+      });
+      // 優先將多單數（最值得覆盤的馬丁籃子）排前展示
+      baskets.sort(function (a, b) { return (b.n_orders || 0) - (a.n_orders || 0); });
+      document.getElementById('kpi-baskets').textContent = baskets.length + ' / ' + head.baskets.rows.length;
+
+      var sel = document.getElementById('basket-sel');
+      sel.innerHTML = baskets.map(function (b, i) {
+        return '<option value="' + i + '">#' + b.basket_id.split(':').pop() + ' · ' + b.direction.toUpperCase() +
+          ' · ' + b.n_orders + '單 · $' + Number(b.net_profit).toFixed(2) + ' (' + b.open_time + ')</option>';
+      }).join('');
+      sel.addEventListener('change', renderSelected);
+      document.getElementById('btn-prev').addEventListener('click', function () {
+        if (sel.selectedIndex > 0) { sel.selectedIndex--; renderSelected(); }
+      });
+      document.getElementById('btn-next').addEventListener('click', function () {
+        if (sel.selectedIndex < baskets.length - 1) { sel.selectedIndex++; renderSelected(); }
+      });
+      ['chk-ma', 'chk-bb', 'chk-be'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', renderSelected);
+      });
+      window.addEventListener('tsa-theme-change', renderSelected);
+      if (typeof MutationObserver !== 'undefined') {
+        new MutationObserver(renderSelected).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      }
+      renderSelected();
+    }).catch(function (err) {
+      document.getElementById('status-line').textContent = '載入失敗：' + err.message;
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

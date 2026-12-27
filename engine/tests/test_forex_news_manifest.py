@@ -51,20 +51,22 @@ def _script_block() -> str:
 
 HARNESS = r"""
 const fs = require("fs"), vm = require("vm");
-const [blockPath, scenario, manifestPath, indexPath] = process.argv.slice(2);
+const [blockPath, scenario, manifestPath, indexPath, extraPath] = process.argv.slice(2);
 const block = fs.readFileSync(blockPath, "utf8");
 const real = { "./forex_reports/manifest.json": fs.readFileSync(manifestPath, "utf8"),
                "./forex_reports/index.html": fs.readFileSync(indexPath, "utf8") };
 const log = { fetches: [], syntax: null, errors: [] };
-const els = {};
+const els = {}, hooks = {};                 // hooks: event listeners the page registers on load
 function el(id) {
   return els[id] || (els[id] = { id, style: {}, textContent: "", innerHTML: "", title: "", src: "", dataset: {},
-                                 classList: { toggle() {}, add() {}, remove() {} } });
+                                 classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {} });
 }
 const notFound = () => ({ ok: false, status: 404, text: () => Promise.reject(new Error("no body")), json: () => Promise.reject(new Error("no body")) });
 const ctx = {
-  document: { getElementById: el, querySelectorAll: () => [], addEventListener: (ev) => { log.domReadyHooked = ev; } },
-  window: { open() {} },
+  document: { documentElement: { getAttribute: () => "light" }, getElementById: el, querySelectorAll: () => [],
+              addEventListener: (ev, fn) => { hooks[ev] = fn; log.domReadyHooked = ev; } },
+  window: { open() {}, addEventListener: (ev, fn) => { hooks[ev] = fn; } },
+  __hooks: hooks,
   fetch: function (url, opts) {
     const u = String(url), method = (opts && opts.method) || "GET";
     log.fetches.push({ url: u, method });
@@ -87,20 +89,30 @@ setImmediate(() => {
   log.frameSrc = el("viewerFrame").src;
   log.firstItem = (el("reportItems").innerHTML.match(/data-file="([^"]+)"/) || [])[1] || null;
   log.listError = /載入失敗/.test(el("reportItems").innerHTML) ? el("reportItems").innerHTML.replace(/<[^>]+>/g, "").trim().slice(0, 80) : null;
+  // optional: expressions to run in the page after the list has loaded (returns a JSON-able object)
+  if (extraPath) {
+    try { log.extra = JSON.parse(JSON.stringify(vm.runInContext("(" + fs.readFileSync(extraPath, "utf8") + ")()", ctx))); }
+    catch (e) { log.errors.push("extra threw " + e); }
+  }
   console.log(JSON.stringify(log));
 });
 """
 
 
-def _run(scenario: str, manifest_text: str | None = None) -> dict:
+def _run(scenario: str, manifest_text: str | None = None, extra: str | None = None) -> dict:
     with tempfile.TemporaryDirectory() as d:
         paths = {}
         for name, text in (("block.js", _script_block()), ("harness.js", HARNESS), ("index.html", LEGACY_INDEX),
-                           ("manifest.json", MANIFEST.read_text(encoding="utf-8") if manifest_text is None else manifest_text)):
+                           ("manifest.json", MANIFEST.read_text(encoding="utf-8") if manifest_text is None else manifest_text),
+                           ("extra.js", extra)):
+            if text is None:
+                continue
             paths[name] = str(Path(d) / name)
             Path(paths[name]).write_text(text, encoding="utf-8", newline="\n")
-        p = subprocess.run([NODE, paths["harness.js"], paths["block.js"], scenario, paths["manifest.json"], paths["index.html"]],
-                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+        argv = [NODE, paths["harness.js"], paths["block.js"], scenario, paths["manifest.json"], paths["index.html"]]
+        if extra is not None:
+            argv.append(paths["extra.js"])
+        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=60)
     if p.returncode != 0:
         raise AssertionError("node harness failed (rc=%d):\n%s\n%s" % (p.returncode, p.stdout, p.stderr))
     return json.loads(p.stdout.strip())
@@ -131,6 +143,20 @@ class TestForexNewsPage(unittest.TestCase):
         self.assertIn(".catch(() => loadLegacyRegistry())", s)
         self.assertIn("function loadLegacyRegistry()", s)
         self.assertTrue(MANIFEST.is_file(), "generator contract v1: docs/forex_reports/manifest.json must exist")
+
+    def test_manifest_list_keeps_the_batch4_filter_and_theme_features(self):
+        """#173 同主線 Batch 4（PR #181）合併後嘅契約：清單由 manifest 嚟，篩選／搜尋／主題同步照舊喺度。"""
+        s = PAGE.read_text(encoding="utf-8")
+        script = _script_block()
+        for fn in ("function filteredReports()", "function syncFrameTheme()", "function stepReport(delta)"):
+            self.assertIn(fn, script, fn)
+        self.assertIn("addEventListener('tsa-theme-change', syncFrameTheme)", script)
+        self.assertIn("attributeFilter: ['data-theme']", script)
+        self.assertRegex(script, r"addEventListener\('DOMContentLoaded'[\s\S]*loadRegistry\(\);")   # load still starts on DOM ready
+        for element_id in ('id="reportSearch"', 'id="reportTypeFilter"', 'id="viewerFrame"', 'id="reportCount"'):
+            self.assertIn(element_id, s, element_id)
+        self.assertIn('<script src="./sidebar.js"></script>', s)
+        self.assertIn('href="./tsa-theme.css"', s)
 
     def test_l21_gate_real_manifest_is_clean(self):
         lc = _load_link_check()
@@ -217,6 +243,48 @@ class TestForexNewsPageRunsInNode(unittest.TestCase):
         self.assertIsNotNone(out["listError"], out)
         self.assertIn("載入失敗", out["listError"])
         self.assertEqual(out["errors"], [], out)
+
+    def test_batch4_filters_and_stepping_run_on_the_manifest_list(self):
+        """Batch 4 嘅類型篩選／搜尋／上一份下一份，行喺 manifest 畀嘅清單上面（真行腳本，唔係字串比對）。"""
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        files = _expected_order(manifest)
+        oldest = min(r["date"] for r in manifest["reports"])
+        extra = """function () {
+          var r = {};
+          curTypeFilter = 'evening'; r.evening = filteredReports().map(function (x) { return x.file; }); curTypeFilter = 'ALL';
+          curSearch = %s; r.searched = filteredReports().map(function (x) { return x.file; }); curSearch = '';
+          curTypeFilter = 'morning'; r.morningHidden = filteredReports().every(function (x) { return x.type === 'morning'; }); curTypeFilter = 'ALL';
+          r.stepped = (function () { stepReport(1); return currentFile; })();
+          return r;
+        }""" % json.dumps(oldest)
+        out = _run("ok", extra=extra)
+        self.assertEqual(out["errors"], [], out)
+        self.assertEqual(out["reports"], files)
+        got = out["extra"]
+        self.assertEqual(got["evening"], [f for f in files if "forex_evening_report_" in f])
+        self.assertEqual(got["searched"], [f for f in files if oldest in f])
+        self.assertTrue(got["searched"], "oldest date must still have reports in the manifest")
+        self.assertTrue(got["morningHidden"])
+        self.assertEqual(got["stepped"], files[1])            # 下一份：由最新嗰份去清單第二份
+
+    def test_batch4_load_hook_wires_theme_sync_and_registry(self):
+        extra = """function () {
+          var r = {};
+          r.domReadyHooked = typeof __hooks.DOMContentLoaded === 'function';
+          __hooks.DOMContentLoaded();                          // what the browser runs on DOMContentLoaded
+          r.themeHooked = typeof __hooks['tsa-theme-change'] === 'function';
+          var frame = document.getElementById('viewerFrame');
+          frame.contentDocument = { documentElement: { a: {}, setAttribute: function (k, v) { this.a[k] = v; },
+                                                       getAttribute: function (k) { return this.a[k]; } } };
+          r.frameThemeBefore = frame.contentDocument.documentElement.a['data-theme'] || null;
+          __hooks['tsa-theme-change']();
+          r.frameThemeAfter = frame.contentDocument.documentElement.a['data-theme'];
+          return r;
+        }"""
+        out = _run("ok", extra=extra)
+        self.assertEqual(out["errors"], [], out)
+        self.assertEqual(out["extra"], {"domReadyHooked": True, "themeHooked": True, "frameThemeBefore": None,
+                                        "frameThemeAfter": "light"})       # the stub page theme is "light"
 
 
 if __name__ == "__main__":

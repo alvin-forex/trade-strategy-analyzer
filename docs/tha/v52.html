@@ -1,74 +1,250 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>THA — 交易紀錄分析（v4）</title>
-<style>
-:root{--bg:#0f1720;--card:#17222e;--line:#243343;--ink:#e6eef7;--mut:#8fa4b8;--good:#39b785;--bad:#d9534f;--acc:#5aa9e6;--warn:#e0a13c}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif}
-.wrap{max-width:1300px;margin:0 auto;padding:18px}
-h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:0 0 10px;color:var(--acc)}
-h3{font-size:13px;margin:12px 0 6px;color:var(--mut)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;font-variant-numeric:tabular-nums}
-th{color:var(--mut);font-size:12px}.n{text-align:right}
-.pos{color:var(--good)}.neg{color:var(--bad)}
-.drop{border:2px dashed #3a4c60;border-radius:10px;padding:16px;text-align:center;color:var(--mut)}
-.kpis{display:flex;gap:8px;flex-wrap:wrap}
-.kpi{flex:1;min-width:128px;background:#0f1a24;border:1px solid var(--line);border-radius:8px;padding:9px}
-.kpi b{display:block;font-size:17px}.kpi span{font-size:11px;color:var(--mut)}
-.tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:700;color:#08131c;background:var(--warn)}
-input[type=number],select{background:#0f1a24;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 8px}
-button{background:var(--acc);border:0;color:#08131c;font-weight:700;border-radius:6px;padding:6px 12px;cursor:pointer}
-.mut{color:var(--mut);font-size:12px}
-.pills{display:inline-flex;gap:6px}
-.pill{background:#0f1a24;border:1px solid #243343;color:#8fa4b8;border-radius:16px;padding:5px 14px;font-size:12px;cursor:pointer}
-.pill.on{background:#5aa9e6;color:#08131c;border-color:#5aa9e6;font-weight:700}
-.nav{position:sticky;top:0;z-index:9;background:#0f1720;border-bottom:1px solid #243343;padding:8px 0;margin-bottom:10px;display:flex;gap:14px;flex-wrap:wrap}
-.nav a{color:#8fa4b8;text-decoration:none;font-size:13px}.nav a:hover{color:#5aa9e6}
-.card{scroll-margin-top:54px}
-table.heat td{text-align:center;font-size:12px;border:1px solid #1d2a38}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:900px){.grid2{grid-template-columns:1fr}}
-.scroll{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px}
-</style>
+<title>🧮 THA — 交易紀錄深度分析工作台（v5.2） · TSA</title>
 <link rel="stylesheet" href="../sidebar.css">
+<link rel="stylesheet" href="../tsa_tokens.css">
+<link rel="stylesheet" href="../tsa-theme.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--tsa-bg-canvas);
+  color: var(--tsa-text-primary);
+  font-family: var(--tsa-font-sans);
+  font-size: var(--tsa-fs-body);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.tsa-page { max-width: 1320px; margin: 0 auto; padding: 20px 24px 56px; }
+.eyebrow {
+  display: block; font-family: var(--tsa-font-mono); font-size: 11px;
+  font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--tsa-primary); margin-bottom: 4px;
+}
+h1 {
+  margin: 0 0 6px; font-size: var(--tsa-fs-h1); font-weight: 700;
+  color: var(--tsa-text-primary); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.tha-sub { margin: 0 0 6px; color: var(--tsa-text-secondary); font-size: var(--tsa-fs-xs); }
+.asof {
+  margin: 0 0 12px; font-family: var(--tsa-font-mono); font-size: 12.5px;
+  font-weight: 700; color: var(--tsa-primary); font-variant-numeric: tabular-nums lining-nums;
+}
+.tsa-methodology {
+  background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-lg); padding: 9px 14px; margin-bottom: 14px;
+  font-size: var(--tsa-fs-xs); color: var(--tsa-text-secondary);
+}
+.tsa-methodology summary { cursor: pointer; font-weight: 600; color: var(--tsa-text-primary); list-style: none; }
+.tsa-methodology summary::-webkit-details-marker { display: none; }
+.tsa-methodology summary::before { content: "▸ "; color: var(--tsa-primary); }
+.tsa-methodology[open] summary::before { content: "▾ "; }
+.method-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--tsa-border);
+}
+.method-item {
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md); padding: 10px 12px; line-height: 1.55;
+}
+.method-item strong { display: block; color: var(--tsa-text-primary); margin-bottom: 4px; }
+.upload-console { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
+.upload-pane {
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.pane-title { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--tsa-text-primary); }
+.drop {
+  border: 2px dashed var(--tsa-border-strong); border-radius: var(--tsa-radius-lg);
+  padding: 18px 14px; text-align: center; color: var(--tsa-text-secondary);
+  background: var(--tsa-bg-surface); font-size: 13px; cursor: pointer;
+}
+.drop:hover, .drop.drag-over {
+  border-color: var(--tsa-primary); background: var(--tsa-bg-hover); color: var(--tsa-text-primary);
+}
+.file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--tsa-fs-xs); }
+.file-row input[type="file"] { font-size: 12px; color: var(--tsa-text-secondary); max-width: 100%; }
+.tz-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; }
+input[type="number"], select {
+  height: 30px; background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border-strong);
+  color: var(--tsa-text-primary); border-radius: var(--tsa-radius-md); padding: 0 8px;
+  font-family: var(--tsa-font-mono); font-size: 12.5px; outline: none;
+}
+input[type="number"]:focus, select:focus { border-color: var(--tsa-primary); }
+button {
+  background: var(--tsa-primary); border: 0; color: var(--tsa-primary-fg);
+  font-weight: 700; border-radius: var(--tsa-radius-md); padding: 5px 12px; cursor: pointer;
+  font-family: var(--tsa-font-sans); font-size: 12.5px;
+}
+.tha-secnav {
+  position: sticky; top: 0; z-index: 50; background: var(--tsa-bg-canvas);
+  border-bottom: 1px solid var(--tsa-border-strong); padding: 8px 0; margin-bottom: 14px;
+  display: flex; gap: 6px; flex-wrap: wrap;
+}
+.secnav-btn {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 10px;
+  border-radius: var(--tsa-radius-md); background: var(--tsa-bg-surface);
+  border: 1px solid var(--tsa-border); color: var(--tsa-text-secondary);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.secnav-btn:hover { background: var(--tsa-bg-hover); color: var(--tsa-primary); border-color: var(--tsa-primary); }
+.card {
+  background: var(--tsa-bg-surface); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-lg); padding: 14px 16px; margin-bottom: 14px;
+  box-shadow: var(--tsa-shadow-card); scroll-margin-top: 56px;
+}
+h2 { font-size: var(--tsa-fs-h2); font-weight: 700; margin: 0 0 10px; color: var(--tsa-primary); }
+h3 { font-size: 13px; font-weight: 700; margin: 14px 0 8px; color: var(--tsa-text-secondary); }
+.mut { color: var(--tsa-text-secondary); font-size: var(--tsa-fs-xs); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.kpi {
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border);
+  border-radius: var(--tsa-radius-md); padding: 9px 11px;
+}
+.kpi b {
+  display: block; font-size: 17px; font-family: var(--tsa-font-mono);
+  font-variant-numeric: tabular-nums lining-nums; line-height: 1.25; margin-bottom: 2px;
+}
+.kpi span { font-size: 11.5px; color: var(--tsa-text-secondary); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td {
+  border-bottom: 1px solid var(--tsa-border); padding: 5px 8px;
+  text-align: left; font-variant-numeric: tabular-nums;
+}
+th { color: var(--tsa-text-secondary); font-size: 12px; background: var(--tsa-bg-subtle); }
+.n { text-align: right; font-family: var(--tsa-font-mono); }
+tr.is-selected { background: var(--tsa-bg-hover); box-shadow: inset 3px 0 0 var(--tsa-primary); }
+.magic-link {
+  background: transparent; border: 0; padding: 0; color: var(--tsa-primary);
+  font-family: var(--tsa-font-mono); font-size: 13px; font-weight: 700;
+  cursor: pointer; text-decoration: underline;
+}
+table.heat th, table.heat td {
+  text-align: center; font-family: var(--tsa-font-mono); font-size: 12px;
+  border: 1px solid var(--tsa-border);
+}
+table.heat th.n, table.heat td.n { text-align: right; }
+.pos { color: var(--tsa-success); font-weight: 700; }
+.neg { color: var(--tsa-danger); font-weight: 700; }
+.pills { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pill {
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border);
+  color: var(--tsa-text-secondary); border-radius: 16px; padding: 4px 13px;
+  font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.pill.on { background: var(--tsa-primary); color: var(--tsa-primary-fg); border-color: var(--tsa-primary); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.scroll { max-height: 350px; overflow: auto; border: 1px solid var(--tsa-border); border-radius: var(--tsa-radius-md); }
+canvas {
+  display: block; width: 100%; height: auto;
+  background: var(--tsa-bg-subtle); border: 1px solid var(--tsa-border); border-radius: var(--tsa-radius-md);
+}
+@media (max-width: 900px) { .upload-console, .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .tsa-page { padding: 56px 12px 44px; } }
+</style>
 </head>
 <body>
-<div class="wrap">
-  <h1>THA — 交易紀錄分析 <span class="tag">v4</span></h1>
-  <div class="mut" style="margin-bottom:12px">對照 Excel v8.5 逐表重建：整倉總覽／LotTiers 馬丁偵測／ScatData／商品分析器／商品方向總表／樞紐分析／g_DASH。全程在你瀏覽器內運算。</div>
+<div id="sidebar-container"></div>
+<div class="tsa-page">
+  <header class="tha-hero">
+    <span class="eyebrow">TSA · TRADE HISTORY ANALYTICS ENGINE</span>
+    <h1>🧮 THA — 交易紀錄深度分析工作台 <span class="tsa-badge tsa-badge-yellow">v5.2</span></h1>
+    <p class="tha-sub">對照 Excel v8.5 逐表精準重建：整倉總覽／LotTiers 馬丁偵測／ScatData／商品分析器／商品方向總表／樞紐分析／延遲入場模擬。全程喺你瀏覽器本地即時運算，零資料外傳。</p>
+    <p class="asof" id="data-as-of">數據截至：N/A（無獨立源——數據由你拖入 CSV 喺瀏覽器即時運算）</p>
+  </header>
 
-  <p class="asof" id="data-as-of" style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px;font-weight:700;color:var(--acc)">數據截至：N/A（無獨立源——數據由你拖入 CSV 喺瀏覽器即時運算）</p>
-  <div class="card">
-    <h2>① 上載</h2>
-    <input type="file" id="file" accept=".csv,.txt"> <span class="mut">交易紀錄（必需）</span><br><br>
-    <input type="file" id="m1" accept=".csv" multiple> <span class="mut">分鐘資料（選填，做精確延遲入場）</span>
-    <div style="margin-top:8px">時間校正（小時）：<input type="number" id="tzoff" value="0" style="width:74px">
-      <span class="mut">伺服器比 UTC 快 N 小時就填 N。</span></div>
-    <div class="drop" id="drop" style="margin-top:10px">把交易紀錄 CSV 拖到這裡</div>
-    <div class="mut" id="m1stat" style="margin-top:6px"></div>
-  </div>
+  <details class="tsa-methodology">
+    <summary>演算法對帳口徑與深度診斷指南（Excel v8.5 清洗規則 · LotTiers 馬丁幾何倍數 · 延遲入場 D/S/T 路徑模擬）</summary>
+    <div class="method-grid">
+      <div class="method-item"><strong>① 資料清洗與整倉統計對齊口徑</strong>匯入交易 CSV 後自動過濾非買賣列並剔除手數細過 0.05 lot 之測試微單。勝負按「淨盈虧金額大於零」判定，Max DD 嚴格依平倉時間排序逐筆累加計算。</div>
+      <div class="method-item"><strong>② LotTiers 逐 Magic 馬丁階層自動識別</strong>支援同一份帳單混有多支 EA（按 Magic Number 分組）：以出現頻率最高之手數為基準層 L1，計算幾何平均倍數拆解各層盈虧。</div>
+      <div class="method-item"><strong>③ 延遲入場（Delayed Entry）精確 vs 近似模擬</strong>測試「逆走 D 點入場、再逆走 S 點止蝕、順走回原價加 T 點止賺」；若同步上載 M1 歷史 K 線即啟用逐根精確模擬（同根同時觸及保守判先中止蝕）。</div>
+    </div>
+  </details>
 
+  <section class="tsa-card" style="margin-bottom:14px">
+    <h2>① 資料上載與時區校正控制台</h2>
+    <div class="upload-console">
+      <div class="upload-pane">
+        <p class="pane-title">📂 主交易紀錄 CSV／TXT（必需）</p>
+        <div class="drop" id="drop">把交易紀錄 CSV 拖放到這裡，或點擊此處揀選檔案</div>
+        <div class="file-row">
+          <input type="file" id="file" accept=".csv,.txt">
+          <span class="mut">需含 Open Time／Type／Lots／Symbol／Net Pips 欄位</span>
+        </div>
+      </div>
+      <div class="upload-pane">
+        <p class="pane-title">⏱ M1 分鐘歷史路徑檔（選填，啟用精確延遲入場模擬）</p>
+        <div class="file-row">
+          <input type="file" id="m1" accept=".csv" multiple>
+          <span class="mut">可一次揀多個品種之 M1 CSV 檔</span>
+        </div>
+        <div class="tz-row">
+          <label for="tzoff"><b>伺服器時間校正（小時）：</b></label>
+          <input type="number" id="tzoff" value="0" style="width:76px">
+          <span class="mut">伺服器比 M1 UTC 快 N 小時就填 N</span>
+        </div>
+        <div class="mut" id="m1stat">尚未載入分鐘資料（預設以交易紀錄內之 MFE／MAE 作近似估算）</div>
+      </div>
+    </div>
+  </section>
   <div id="out"></div>
 </div>
-
 <script>
+
 const $=s=>document.querySelector(s);
 const fmt=(x,d=2)=>(x===null||x===undefined||isNaN(x))?'-':Number(x).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
 const pct=x=>isNaN(x)?'-':(x*100).toFixed(1)+'%';
 const p1=x=>isNaN(x)?'-':(Math.round(x*10)/10).toFixed(1);
 const money=x=>fmt(x,2);
+
+function getChartTheme(){
+  const cs=getComputedStyle(document.documentElement);
+  const pick=(k,fb)=>(cs.getPropertyValue(k)||'').trim()||fb;
+  return {
+    bgSubtle:pick('--tsa-bg-subtle','transparent'),
+    border:pick('--tsa-border','gray'),
+    borderStrong:pick('--tsa-border-strong','dimgray'),
+    text:pick('--tsa-text-primary','black'),
+    muted:pick('--tsa-text-secondary','gray'),
+    primary:pick('--tsa-primary','dodgerblue'),
+    success:pick('--tsa-success','seagreen'),
+    danger:pick('--tsa-danger','crimson'),
+    warning:pick('--tsa-warning','darkorange')
+  };
+}
+function heatBgStyle(val,maxRef,maxRatio){
+  if(!val)return '';
+  const ratio=Math.min(maxRatio,Math.abs(val)/maxRef);
+  const pctVal=Math.max(6,Math.round(ratio*100));
+  const tok=val>0?'var(--tsa-success)':'var(--tsa-danger)';
+  return `background:color-mix(in srgb, ${tok} ${pctVal}%, transparent)`;
+}
+function redrawAllThaCharts(){
+  if(!TRADES.length)return;
+  drawScat(); drawPivotBars(); drawEquity(); drawPnLCompare();
+  const sym=SEL.sym;
+  if(sym){
+    const all=TRADES.filter(t=>t.sym===sym);
+    const layerRows={}; all.forEach(t=>{if(t.layer){(layerRows[t.layer]=layerRows[t.layer]||[]).push(t);}});
+    const wd=Array.from({length:7},()=>({b:[],s:[]})), hr=Array.from({length:24},()=>({b:[],s:[]}));
+    all.forEach(t=>{if(t.ts===null)return;const d=new Date(t.ts*1000);(t.dir==='buy'?wd[(d.getUTCDay()+6)%7].b:wd[(d.getUTCDay()+6)%7].s).push(t);(t.dir==='buy'?hr[d.getUTCHours()].b:hr[d.getUTCHours()].s).push(t);});
+    drawAnalyzerCharts(sym,layerRows,wd,hr);
+  }
+}
+
 let TRADES=[], DROPPED=0, M1={}, TIERS=null, BEST={}, SEL={sym:null, mfeUnit:'pips', eqLayer:'ALL', eqMode:'both'};
 
 $('#file').addEventListener('change',e=>{if(e.target.files[0])readTrades(e.target.files[0]);});
 $('#m1').addEventListener('change',e=>loadM1([...e.target.files]));
 const drop=$('#drop');
-['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.style.borderColor='#5aa9e6';}));
-['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.style.borderColor='#3a4c60';}));
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag-over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag-over');}));
+drop.addEventListener('click',()=>$('#file').click());
 drop.addEventListener('drop',e=>{if(e.dataTransfer.files[0])readTrades(e.dataTransfer.files[0]);});
 
 /* ---------- 解析 ---------- */
@@ -208,7 +384,7 @@ function stat(arr){
 function render(){
   if(!TRADES.length)return;
   const all=stat(TRADES), h=[];
-  h.push(`<div class="nav"><a href="#s3">總覽</a><a href="#s4">馬丁分層</a><a href="#s5">商品×方向</a><a href="#s6">散點</a><a href="#s8">商品分析器</a><a href="#s9">樞紐</a><a href="#s10">月度</a><a href="#s11">延遲入場</a><a href="#s16">每層盈虧對照</a><a href="#s15">原始紀錄</a></div>`);
+  h.push(`<nav class="tha-secnav" aria-label="報告章節"><button type="button" class="secnav-btn" onclick="document.getElementById('s3')?.scrollIntoView({behavior:'smooth'})">總覽</button><button type="button" class="secnav-btn" onclick="document.getElementById('s4')?.scrollIntoView({behavior:'smooth'})">馬丁分層</button><button type="button" class="secnav-btn" onclick="document.getElementById('s5')?.scrollIntoView({behavior:'smooth'})">商品×方向</button><button type="button" class="secnav-btn" onclick="document.getElementById('s6')?.scrollIntoView({behavior:'smooth'})">散點</button><button type="button" class="secnav-btn" onclick="document.getElementById('s8')?.scrollIntoView({behavior:'smooth'})">商品分析器</button><button type="button" class="secnav-btn" onclick="document.getElementById('s9')?.scrollIntoView({behavior:'smooth'})">樞紐</button><button type="button" class="secnav-btn" onclick="document.getElementById('s10')?.scrollIntoView({behavior:'smooth'})">月度</button><button type="button" class="secnav-btn" onclick="document.getElementById('s11')?.scrollIntoView({behavior:'smooth'})">延遲入場</button><button type="button" class="secnav-btn" onclick="document.getElementById('s16')?.scrollIntoView({behavior:'smooth'})">每層盈虧對照</button><button type="button" class="secnav-btn" onclick="document.getElementById('s15')?.scrollIntoView({behavior:'smooth'})">原始紀錄</button></nav>`);
   h.push(secOverview(all));
   h.push(secTiers());
   h.push(secSymDir());
@@ -219,7 +395,7 @@ function render(){
   h.push(secDelay());
   h.push(secPnLCompare());
   h.push(secRaw());
-  h.push(`<div class="card"><div class="mut">v4：已對照 Excel v8.5 — 整倉總覽、LotTiers 馬丁偵測、ScatData（BUY/SELL × MAE/MFE，pips 與 $ 雙口徑）、商品分析器、商品方向總表（含四欄 MAE/MFE）、樞紐（日／月／星期／小時／商品）、月度 $ 熱力、延遲入場。</div></div>`);
+  h.push(`<div class="card"><div class="mut">v5.2：已對照 Excel v8.5 — 整倉總覽、LotTiers 馬丁偵測、ScatData（BUY/SELL × MAE/MFE，pips 與 $ 雙口徑）、商品分析器、商品方向總表（含四欄 MAE/MFE）、樞紐（日／月／星期／小時／商品）、月度 $ 熱力、延遲入場。</div></div>`);
   $('#out').innerHTML=h.join('');
   drawScat(); drawPivotBars(); drawEquity(); drawPnLCompare();
   const sel=document.querySelector('#symSel'); if(sel) sel.value=SEL.sym||sel.options[0].value;
@@ -259,7 +435,7 @@ function secTiers(){
   <th class="n">偵測倍數</th><th class="n">層差</th><th class="n">歸層比例</th><th>判定</th></tr>`;
   keys.sort((a,b)=>TIERS[b].n-TIERS[a].n).forEach(g=>{
     const t=TIERS[g], sel=(g===SEL.grp);
-    h+=`<tr style="${sel?'background:#12212e':''}"><td><a href="#" onclick="SEL.grp='${g}';render();return false;" style="color:#5aa9e6">${g}</a></td>
+    h+=`<tr class="${sel?'is-selected':''}"><td><button type="button" class="magic-link" onclick="SEL.grp='${g}';render();">${g}</button></td>
     <td class="n">${t.n}</td><td class="n">${t.base}</td><td class="n">${t.calib}</td>
     <td class="n">${fmt(t.mult,3)}</td><td class="n">${t.gap}</td><td class="n">${pct(t.ratio)}</td><td>${t.judged}</td></tr>`;
   });
@@ -328,23 +504,23 @@ function drawScat(){
   const tp=+(document.querySelector('#refTP')?.value||50), sl=+(document.querySelector('#refSL')?.value||20);
   [['buy','cvBuy'],['sell','cvSell']].forEach(([d,id])=>{
     const cv=$('#'+id); if(!cv)return;
-    const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad=44;
+    const th=getChartTheme(); const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad=44;
     ctx.clearRect(0,0,W,H);
     const arr=TRADES.filter(t=>t.dir===d && (symSel==='all'||t.sym===symSel));
     const xv=t=>unit==='pips'?t.maeP:t.maeD, yv=t=>unit==='pips'?t.mfeP:t.mfeD;
     const xmax=Math.max(10,...arr.map(xv))*1.08, ymax=Math.max(10,...arr.map(yv))*1.08;
     const X=v=>pad+(v/xmax)*(W-pad*1.3), Y=v=>H-pad-(v/ymax)*(H-pad*1.5);
-    ctx.strokeStyle='#3a4c60';ctx.setLineDash([4,4]);
+    ctx.strokeStyle=th.borderStrong;ctx.setLineDash([4,4]);
     if(unit==='pips'){ctx.beginPath();ctx.moveTo(X(sl),pad*.4);ctx.lineTo(X(sl),H-pad);ctx.stroke();
       ctx.beginPath();ctx.moveTo(pad,Y(tp));ctx.lineTo(W-pad*.6,Y(tp));ctx.stroke();}
     ctx.setLineDash([]);
-    ctx.strokeStyle='#243343';ctx.beginPath();ctx.moveTo(pad,pad*.4);ctx.lineTo(pad,H-pad);ctx.lineTo(W-pad*.6,H-pad);ctx.stroke();
-    ctx.fillStyle='#8fa4b8';ctx.font='11px sans-serif';
+    ctx.strokeStyle=th.border;ctx.beginPath();ctx.moveTo(pad,pad*.4);ctx.lineTo(pad,H-pad);ctx.lineTo(W-pad*.6,H-pad);ctx.stroke();
+    ctx.fillStyle=th.muted;ctx.font='11px sans-serif';
     ctx.fillText('MAE ('+(unit==='pips'?'pips':'$')+') →',W/2,H-8);
     ctx.save();ctx.translate(12,H/2);ctx.rotate(-Math.PI/2);ctx.fillText('MFE ('+(unit==='pips'?'pips':'$')+') →',0,0);ctx.restore();
-    arr.forEach(t=>{ctx.fillStyle=t.profit>=0?'rgba(57,183,133,0.6)':'rgba(217,83,79,0.6)';
+    arr.forEach(t=>{ctx.fillStyle=t.profit>=0?th.success:th.danger;
       ctx.beginPath();ctx.arc(X(Math.min(xv(t),xmax)),Y(Math.min(yv(t),ymax)),2.2,0,Math.PI*2);ctx.fill();});
-    ctx.fillStyle='#8fa4b8';ctx.fillText(arr.length+' 筆',W-pad*2.2,pad*0.8);
+    ctx.fillStyle=th.muted;ctx.fillText(arr.length+' 筆',W-pad*2.2,pad*0.8);
   });
 }
 
@@ -411,25 +587,25 @@ function renderAnalyzer(){
 function drawAnalyzerCharts(sym, layerRows, wd, hr){
   const cs=document.querySelector('#cvLayer'); 
   if(cs){
-    const ctx=cs.getContext('2d'),W=cs.width,H=cs.height,pad=44;
+    const th=getChartTheme(); const ctx=cs.getContext('2d'),W=cs.width,H=cs.height,pad=44;
     ctx.clearRect(0,0,W,H);
     const Ls=Object.keys(layerRows).map(Number).sort((a,b)=>a-b);
     const vals=Ls.map(L=>layerRows[L].reduce((s,t)=>s+t.profit,0));
     const ymin=Math.min(0,...vals), ymax=Math.max(0,...vals);
     const bw=(W-pad*1.4)/Math.max(1,Ls.length);
     const Y=v=>H-pad-((v-ymin)/((ymax-ymin)||1))*(H-pad*1.6);
-    ctx.strokeStyle='#243343';ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
+    ctx.strokeStyle=th.border;ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
     Ls.forEach((L,i)=>{const v=vals[i],x=pad+i*bw;
-      ctx.fillStyle=v>=0?'rgba(57,183,133,.8)':'rgba(217,83,79,.8)';
+      ctx.fillStyle=v>=0?th.success:th.danger;
       const y0=Y(0),y1=Y(v); ctx.fillRect(x+bw*0.18,Math.min(y0,y1),bw*0.64,Math.abs(y1-y0));
-      ctx.fillStyle='#8fa4b8';ctx.font='11px sans-serif';
+      ctx.fillStyle=th.muted;ctx.font='11px sans-serif';
       ctx.fillText('L'+L, x+bw*0.3, H-pad+14);
       ctx.fillText(fmt(v,0), x+bw*0.12, v>=0? y1-4 : y1+12);});
-    ctx.fillStyle='#8fa4b8';ctx.fillText(sym+' 各層淨 P&L（$）',pad,16);
+    ctx.fillStyle=th.muted;ctx.fillText(sym+' 各層淨 P&L（$）',pad,16);
   }
   const ct=document.querySelector('#cvTime');
   if(ct){
-    const ctx=ct.getContext('2d'),W=ct.width,H=ct.height,pad=40;
+    const th=getChartTheme(); const ctx=ct.getContext('2d'),W=ct.width,H=ct.height,pad=40;
     ctx.clearRect(0,0,W,H);
     const series=[];
     for(let d=0;d<2;d++){ const arr=d===0?'b':'s';
@@ -437,13 +613,13 @@ function drawAnalyzerCharts(sym, layerRows, wd, hr){
     const ymin=Math.min(0,...series[0],...series[1]), ymax=Math.max(0,...series[0],...series[1]);
     const bw=(W-pad*1.4)/24;
     const Y=v=>H-pad-((v-ymin)/((ymax-ymin)||1))*(H-pad*1.6);
-    ctx.strokeStyle='#243343';ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
+    ctx.strokeStyle=th.border;ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
     for(let i=0;i<24;i++){
       const x=pad+i*bw;
       const b=series[0][i], s=series[1][i];
-      ctx.fillStyle='rgba(90,169,230,.75)'; const y0=Y(0),yb=Y(b); ctx.fillRect(x+bw*0.08,Math.min(y0,yb),bw*0.38,Math.abs(yb-y0));
-      ctx.fillStyle='rgba(224,161,60,.8)'; const ys=Y(s); ctx.fillRect(x+bw*0.52,Math.min(y0,ys),bw*0.38,Math.abs(ys-y0));
-      if(i%3===0){ctx.fillStyle='#8fa4b8';ctx.font='11px sans-serif';ctx.fillText(String(i).padStart(2,'0'),x,H-pad+14);}
+      ctx.fillStyle=th.primary; const y0=Y(0),yb=Y(b); ctx.fillRect(x+bw*0.08,Math.min(y0,yb),bw*0.38,Math.abs(yb-y0));
+      ctx.fillStyle=th.warning; const ys=Y(s); ctx.fillRect(x+bw*0.52,Math.min(y0,ys),bw*0.38,Math.abs(ys-y0));
+      if(i%3===0){ctx.fillStyle=th.muted;ctx.font='11px sans-serif';ctx.fillText(String(i).padStart(2,'0'),x,H-pad+14);}
     }
     ctx.font='11px sans-serif';ctx.fillText('藍＝BUY　橙＝SELL　按開倉小時（UTC）淨 P&L（$）',pad,16);
   }
@@ -457,17 +633,17 @@ function secPivots(){
 }
 function drawPivotBars(){
   const cv=document.querySelector('#cvPivot'); if(!cv)return;
-  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad=46;
+  const th=getChartTheme(); const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad=46;
   ctx.clearRect(0,0,W,H);
   const hrs=Array.from({length:24},()=>0);
   TRADES.forEach(t=>{ if(t.ts===null)return; hrs[new Date(t.ts*1000).getUTCHours()]+=t.profit; });
   const ymin=Math.min(0,...hrs), ymax=Math.max(0,...hrs);
   const bw=(W-pad*1.4)/24;
   const Y=v=>H-pad-((v-ymin)/((ymax-ymin)||1))*(H-pad*1.5);
-  ctx.strokeStyle='#243343';ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
-  hrs.forEach((v,i)=>{const x=pad+i*bw; ctx.fillStyle=v>=0?'rgba(57,183,133,0.75)':'rgba(217,83,79,0.75)';
+  ctx.strokeStyle=th.border;ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
+  hrs.forEach((v,i)=>{const x=pad+i*bw; ctx.fillStyle=v>=0?th.success:th.danger;
     const y0=Y(0),y1=Y(v); ctx.fillRect(x+2, Math.min(y0,y1), bw-4, Math.abs(y1-y0));});
-  ctx.fillStyle='#8fa4b8';ctx.font='11px sans-serif';
+  ctx.fillStyle=th.muted;ctx.font='11px sans-serif';
   ctx.fillText('按開倉小時（UTC）的 P&L $',pad,18);
   for(let i=0;i<24;i+=3) ctx.fillText(String(i).padStart(2,'0'), pad+i*bw, H-pad+14);
 }
@@ -481,7 +657,7 @@ function secMonth(){
   let h=`<div class="card" id="s10"><h2>⑩ 月度 P&L（年 × 月，$）</h2><table class="heat"><tr><th>年</th>`;
   for(let m=1;m<=12;m++)h+=`<th>${m}月</th>`; h+=`<th class="n">合計</th></tr>`;
   ys.forEach(y=>{const tot=rows[y].reduce((a,b)=>a+b,0); h+=`<tr><td>${y}</td>`;
-    rows[y].forEach(v=>{const bg=v>0?`rgba(57,183,133,${Math.min(0.7,Math.abs(v)/3000)})`:v<0?`rgba(217,83,79,${Math.min(0.7,Math.abs(v)/3000)})`:'transparent';
+    rows[y].forEach(v=>{const bg=v?heatBgStyle(v,3000,0.65).replace(/^background:/,''):'transparent';
       h+=`<td style="background:${bg}">${v?fmt(v,0):''}</td>`;});
     h+=`<td class="n ${tot>=0?'pos':'neg'}">${fmt(tot,0)}</td></tr>`;});
   return h+`</table></div>`;
@@ -523,7 +699,7 @@ function secDelay(){
   layers.forEach(L=>{ if(!mat[L])return; h+=`<tr><td>L${L}</td>`;
     XS.forEach(D=>{const v=mat[L][D]; if(v===undefined){h+=`<td class="mut">-</td>`;return;}
       const a=Math.min(0.75,Math.abs(v)/60);
-      h+=`<td style="background:${v>0?`rgba(57,183,133,${a})`:`rgba(217,83,79,${a})`}">${fmt(v,0)}</td>`;});
+      h+=`<td style="${heatBgStyle(v,60,0.65)}">${fmt(v,0)}</td>`;});
     h+=`</tr>`;});
   h+=`</table></div>`;
   h+=`<div class="card"><h2>⑫ 每層最佳組合</h2><table><tr><th>層</th><th class="n">D</th><th class="n">S</th><th class="n">T</th>
@@ -630,7 +806,7 @@ function drawPnLCompare(){
   const GRP=SEL.grp;
   const base0=TRADES.filter(t=>(t.magic||'（無 Magic）')===GRP && t.layer);
   const layers=[...new Set(base0.map(t=>t.layer))].sort((a,b)=>a-b).filter(L=>BEST[L]);
-  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad=46;
+  const th=getChartTheme(); const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad=46;
   ctx.clearRect(0,0,W,H);
   const orig=[],del=[];
   layers.forEach(L=>{
@@ -644,14 +820,14 @@ function drawPnLCompare(){
   const ymin=Math.min(0,...orig,...del), ymax=Math.max(0,...orig,...del);
   const bw=(W-pad*1.4)/Math.max(1,layers.length);
   const Y=v=>H-pad-((v-ymin)/((ymax-ymin)||1))*(H-pad*1.6);
-  ctx.strokeStyle='#243343';ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
+  ctx.strokeStyle=th.border;ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-pad*.4,Y(0));ctx.stroke();
   layers.forEach((L,i)=>{
     const x=pad+i*bw;
-    ctx.fillStyle='rgba(90,169,230,.8)'; const y0=Y(0),y1=Y(orig[i]); ctx.fillRect(x+bw*0.14,Math.min(y0,y1),bw*0.3,Math.abs(y1-y0));
-    ctx.fillStyle='rgba(57,183,133,.85)'; const y2=Y(del[i]); ctx.fillRect(x+bw*0.52,Math.min(y0,y2),bw*0.3,Math.abs(y2-y0));
-    ctx.fillStyle='#8fa4b8';ctx.font='11px sans-serif';ctx.fillText('L'+L,x+bw*0.3,H-pad+14);
+    ctx.fillStyle=th.primary; const y0=Y(0),y1=Y(orig[i]); ctx.fillRect(x+bw*0.14,Math.min(y0,y1),bw*0.3,Math.abs(y1-y0));
+    ctx.fillStyle=th.success; const y2=Y(del[i]); ctx.fillRect(x+bw*0.52,Math.min(y0,y2),bw*0.3,Math.abs(y2-y0));
+    ctx.fillStyle=th.muted;ctx.font='11px sans-serif';ctx.fillText('L'+L,x+bw*0.3,H-pad+14);
   });
-  ctx.fillStyle='#8fa4b8';ctx.font='12px sans-serif';
+  ctx.fillStyle=th.muted;ctx.font='12px sans-serif';
   ctx.fillText('藍＝原來　綠＝最佳組合（$）',pad,18);
 }
 
@@ -673,7 +849,7 @@ const lowerBound=(a,x)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if
 
 function drawEquity(){
   const cv=document.querySelector('#cvEq'); if(!cv) return;
-  const ctx=cv.getContext('2d');
+  const th=getChartTheme(); const ctx=cv.getContext('2d');
   const W=cv.width, H=cv.height;
   ctx.clearRect(0,0,W,H);
 
@@ -687,7 +863,7 @@ function drawEquity(){
   arr=arr.slice().sort((a,b)=>a.order-b.order);
 
   const L=48, R=W-26;
-  if(arr.length<2){ ctx.fillStyle='#8fa4b8'; ctx.font='12px sans-serif'; ctx.fillText('此層交易不足，無法畫線', L, 40); return; }
+  if(arr.length<2){ ctx.fillStyle=th.muted; ctx.font='12px sans-serif'; ctx.fillText('此層交易不足，無法畫線', L, 40); return; }
 
   // 兩條曲線
   const s1=[], s2=[];
@@ -719,10 +895,10 @@ function drawEquity(){
     if(ymax===ymin){ ymax=ymin+1; }
     const Y=v=>eqBot-((v-ymin)/(ymax-ymin))*(eqBot-eqTop);
     // 0 線
-    ctx.strokeStyle='#243343'; ctx.lineWidth=1; ctx.beginPath();
+    ctx.strokeStyle=th.border; ctx.lineWidth=1; ctx.beginPath();
     ctx.moveTo(L,Y(0)); ctx.lineTo(R,Y(0)); ctx.stroke();
     // 刻度
-    ctx.fillStyle='#6f8598'; ctx.font='11px sans-serif';
+    ctx.fillStyle=th.muted; ctx.font='11px sans-serif';
     ctx.fillText(fmt(ymax,0), 4, eqTop+10);
     ctx.fillText(fmt(ymin,0), 4, eqBot-2);
     // 曲線
@@ -731,12 +907,12 @@ function drawEquity(){
       for(let i=0;i<s.length;i++){ const x=X(i), y=Y(s[i]); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
       ctx.stroke();
     };
-    plot(s1,'#5aa9e6',1.8);
-    plot(s2,'#39b785',1.8);
+    plot(s1,th.primary,1.8);
+    plot(s2,th.success,1.8);
     // 標籤
     ctx.font='12px sans-serif';
-    ctx.fillStyle='#5aa9e6'; ctx.fillText('原策略  $'+fmt(s1[s1.length-1],0), L, eqTop+12);
-    ctx.fillStyle='#39b785'; ctx.fillText('最佳組合  $'+fmt(s2[s2.length-1],0), L+200, eqTop+12);
+    ctx.fillStyle=th.primary; ctx.fillText('原策略  $'+fmt(s1[s1.length-1],0), L, eqTop+12);
+    ctx.fillStyle=th.success; ctx.fillText('最佳組合  $'+fmt(s2[s2.length-1],0), L+200, eqTop+12);
   }
 
   function drawPanelDD(){
@@ -745,7 +921,7 @@ function drawEquity(){
     for(const v of d2) mx=Math.max(mx,Math.abs(v));
     const Y=v=>ddTop+(Math.abs(v)/mx)*(ddBot-ddTop);
     // 基準
-    ctx.strokeStyle='#243343'; ctx.lineWidth=1; ctx.beginPath();
+    ctx.strokeStyle=th.border; ctx.lineWidth=1; ctx.beginPath();
     ctx.moveTo(L,ddTop); ctx.lineTo(R,ddTop); ctx.stroke();
     // 面積
     const area=(s,fill,stroke)=>{
@@ -755,10 +931,10 @@ function drawEquity(){
       ctx.fillStyle=fill; ctx.fill();
       ctx.strokeStyle=stroke; ctx.lineWidth=1.2; ctx.stroke();
     };
-    area(d1,'rgba(90,169,230,0.28)','#5aa9e6');
-    area(d2,'rgba(57,183,133,0.28)','#39b785');
+    area(d1,'rgba(56,189,248,0.20)',th.primary);
+    area(d2,'rgba(34,197,94,0.20)',th.success);
     // 刻度
-    ctx.fillStyle='#6f8598'; ctx.font='11px sans-serif';
+    ctx.fillStyle=th.muted; ctx.font='11px sans-serif';
     ctx.fillText('0', L-16, ddTop+4);
     ctx.fillText('-'+fmt(mx,0), L-40, ddBot);
     ctx.fillText('回撤 $　原 '+fmt(Math.min(...d1),0)+'　最佳 '+fmt(Math.min(...d2),0), L+2, ddTop-8);
@@ -793,6 +969,12 @@ function secRaw(){
    <td class="n">${fmt(t.maeP,1)}</td><td class="n">${fmt(t.mfeP,1)}</td><td class="mut">${t.comment}</td></tr>`).join('')}
   </table></div></div>`;
 }
+
+window.addEventListener('tsa-theme-change', redrawAllThaCharts);
+if (typeof MutationObserver !== 'undefined') {
+  new MutationObserver(redrawAllThaCharts).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+}
+
 </script>
 <script src="../sidebar.js"></script>
 </body>
