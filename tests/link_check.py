@@ -37,9 +37,13 @@ def normalize(url: str) -> str | None:
 
 
 def build_real_files() -> set[str]:
-    """docs-相對可達目標集：全部檔案＋有 index.html 嘅目錄（Pages 目錄 URL 語義）。"""
-    real = {str(p.relative_to(DOCS)) for p in DOCS.rglob('*') if p.is_file()}
-    real |= {str(p.parent.relative_to(DOCS)) for p in DOCS.rglob('index.html')}
+    """docs-相對可達目標集：全部檔案＋有 index.html 嘅目錄（Pages 目錄 URL 語義）。
+
+    一律用 `/`：連結目標係 URL 路徑。用 ``str(Path)`` 喺 Windows 會變反斜線，令所有指去
+    子目錄嘅連結喺 Windows 本機誤報死鏈（Linux CI 睇唔到呢個問題，所以本機同 CI 結果唔一致）。
+    """
+    real = {p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*') if p.is_file()}
+    real |= {p.parent.relative_to(DOCS).as_posix() for p in DOCS.rglob('index.html')}
     return real
 
 

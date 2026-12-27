@@ -162,6 +162,21 @@ class TestForexNewsPage(unittest.TestCase):
         lc = _load_link_check()
         self.assertEqual(lc.check_forex_manifest(), [])
 
+    def test_l21_gate_real_file_set_uses_url_separators(self):
+        """連結目標係 URL 路徑：目標集一定要用 `/`。之前用 str(Path)，喺 Windows 會變反斜線，
+        令 4,499 條連結有 2,199 條喺本機誤報死鏈（Linux CI 睇唔到）。"""
+        lc = _load_link_check()
+        real = lc.build_real_files()
+        self.assertIn("forex_reports/manifest.json", real)
+        self.assertIn("zigzag/index.html", real)
+        self.assertIn("zigzag", real)                              # folder URL (has index.html)
+        self.assertFalse(any("\\" in r for r in real))
+        self.assertIsNone(lc.resolve_check(".", "forex_reports/manifest.json", real))
+        self.assertIsNone(lc.resolve_check("zigzag", "../sidebar.js", real))
+        self.assertIsNone(lc.resolve_check("forex_reports", "../forex_reports/index.html", real))
+        self.assertIsNotNone(lc.resolve_check("zigzag", "nope.json", real))
+        self.assertEqual(lc.resolve_check(".", "../secret.txt", real), "ESCAPED_SITE_ROOT")
+
     def test_l21_gate_manifest_cases(self):
         lc = _load_link_check()
         with tempfile.TemporaryDirectory() as d:
