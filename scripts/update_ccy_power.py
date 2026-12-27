@@ -541,7 +541,6 @@ if __name__ == "__main__":
         inject = '<script>window.__CCY_POWER_DATA__ = ' + json.dumps(data_json) + ';</script>\n'
         inject += '<script>window.__CCY_TIMELINE_DATA__ = ' + json.dumps(timeline_json) + ';</script>\n'
         html = html.replace('</head>', inject + '</head>')
-        html = ensure_responsive(html)
         with open(HTML_PATH, 'w') as f: f.write(html)
         print("[OK] HTML inline data injected (power + timeline)")
 

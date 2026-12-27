@@ -1,10 +1,10 @@
 # Trade Strategy Analyzer (TSA) 技術白皮書
 
 > **文件性質：** 審核級技術白皮書（供外部技術審核 / Audit）
-> **版本：** v1.0（2026-10-20）
-> **適用系統版本：** TSA v4.x（前端 v3.0 分析引擎 + DDE v3/v4/v5 評分引擎 + Martin Autopsy V3/V4 + MT4 Monitor Daemon）
+> **版本：** v1.1（2026-12-27）｜首版 v1.0（2026-10-20）
+> **適用系統版本：** TSA v4.x（前端 v3.0 分析引擎 + DDE v5 評分引擎 + Martin Autopsy V3/V4 + MT4 Monitor Daemon）＋ 2026-11～12 全站擴展模組（見 §8）
 > **語言：** 繁體中文 + 英文技術名詞
-> **維護者：** 丁蟹 🦀（系統架構）、Coder Agent（代碼實作）
+> **維護者：** 丁蟹 🦀（系統架構）、Coder Agent（代碼實作）｜v1.1 增補：AutoClaw（AC lane）
 
 ---
 
@@ -17,6 +17,7 @@
 5. 參數／配置表（Parameters & Configuration）
 6. 已知缺陷與限制（Known Defects & Limitations）＋修復優先序
 7. 版本歷史（Version History）
+8. 全站擴展（2026-11～12，v1.1 增補）
 
 ---
 
@@ -33,12 +34,14 @@
 | **DDE 評分排名** | 統一評分標準，跨 EA、跨信號比較「跟單（Copy Trade）」可行性 |
 | **Martin Autopsy** | 深入剖析馬丁格爾策略嘅層數、回撤、恢復力、黑名單風險 |
 | **MT4 帳戶監控** | 即時監控多個 MT4 帳戶狀態，偵測開倉／平倉／保證金風險事件 |
-| **CCY Power 儀錶板** | 每小時更新貨幣強弱指數（跨 D1/H4/H1/M30 時框） |
+| **CCY Power 儀錶板** | 每小時更新貨幣強弱指數（跨 D1/H4/H1 時框；M30 已於 2026-12-15 退役） |
+
+> **v1.1 增註**：上表係 2026-10 嘅核心能力。2026-11～12 新增嘅模組（波幅表、Pair DNA、ZigZag 波段報告、CrossMA、BT 研發檔案庫、策略檔適應性健檢、THA、外匯新聞、首頁健康燈等）見 §8 同 `PRD.md` v2.0 §3。
 
 ### 1.2 設計哲學
 
 1. **離線優先** — 分析引擎零外部 API 依賴，所有統計在本地（瀏覽器／Python）完成
-2. **單文件架構** — 前端分析器以單一 `index.html` 部署（GitHub Pages 靜態託管）
+2. **靜態託管** — 前端以靜態頁部署（GitHub Pages）。v1.1 更正：分析器功能頁係 `analyzer.html`（v1.0 寫嘅 `index.html` 而家係密碼鎖報告中心）；全站導航由 `shell.html`＋`sidebar.js` 提供（見 §8）
 3. **Lot-Based 層級偵測** — 馬丁層級一律以「手數（Lot Size）」判定，與 EA 實際設定一致（已徹底取代舊式 pip-based 分層，見 §6.1）
 4. **排名制評分** — DDE v5 用「跨信號百分位排名」取代絕對分數，消除量綱差異
 
@@ -238,7 +241,7 @@ Final Score = Entry × 0.4 + Strategy × 0.6
 
 ### 3.6 DDE v3 評分（Copy Strategy，已被 v5 取代，保留作歷史對照）
 
-**出處：** `PRD.md` §3
+**出處：** `docs/prd/PRD_v0.10_20261115_信號評分主線.md` §3
 
 ```
 DDE v3 Score = Trigger Rate × 0.40 + Alpha Capture × 0.40 + DDE × 0.20
@@ -370,7 +373,7 @@ Rating：≥85→S+ ｜ ≥70→S ｜ ≥55→A ｜ ≥40→B ｜ ≥25→C ｜ 
 
 ### 3.11 馬丁偵測（Martin Detection）
 
-**出處：** `PRD.md` §4 / `dde_v5_scorer.py`
+**出處：** `docs/prd/PRD_v0.10_20261115_信號評分主線.md` §4 / `dde_v5_scorer.py`
 
 | 類型 | 判定 | 含義 |
 |------|------|------|
@@ -569,15 +572,17 @@ data.json + timeline.json + pairs.json + SQLite ──► GitHub Pages CCY Power
 | # | 缺陷 | 嚴重度 | 證據位置 | 狀態 |
 |---|------|--------|----------|------|
 | 1 | **Pip-based 層級分類錯誤**：用淨利潤硬分層（L1<50, L2<100...），與 EA 手數層級完全無關，55/73 信號（75%）受影響，L1 平均誤差 32.6% | HIGH | `dde_v4_scorer.py:28-32,72-86`（`compute_layer_net_profit`），fallback 觸發點 `:140-142` | ✅ 2026-05-25 修復為 lot-based |
-| 2 | **CoP 勝率永遠 100%**：CoP 只睇盈利交易，勝率分母變盈利交易本身 | HIGH（P0） | `PRD.md` §14.1；評分維度設計 | 🔶 已記錄，待改進（v5 已移除 CoP 勝率維度） |
-| 3 | **v3/v4 評分唔統一**：Signal Ranking 與 CCY Ranking 用唔同公式，結果唔互通 | MEDIUM（P0） | `PRD.md` §14.1；v3/v4 scorer 並存 | ✅ v5 統一為排名制（但 v3/v4 仍在 repo） |
-| 4 | **ETE 分辨力近零**：Early Trigger Efficiency 跨 wait_pips 全部 96–97% | MEDIUM | `PRD.md` §3.1；評分歷史 | ✅ v3 起以 DDE 取代 |
+| 2 | **CoP 勝率永遠 100%**：CoP 只睇盈利交易，勝率分母變盈利交易本身 | HIGH（P0） | `docs/prd/PRD_v0.10_20261115_信號評分主線.md` §14.1；評分維度設計 | 🔶 已記錄，待改進（v5 已移除 CoP 勝率維度） |
+| 3 | **v3/v4 評分唔統一**：Signal Ranking 與 CCY Ranking 用唔同公式，結果唔互通 | MEDIUM（P0） | `docs/prd/PRD_v0.10_20261115_信號評分主線.md` §14.1；v3/v4 scorer 並存 | ✅ v5 統一為排名制（但 v3/v4 仍在 repo） |
+| 4 | **ETE 分辨力近零**：Early Trigger Efficiency 跨 wait_pips 全部 96–97% | MEDIUM | `docs/prd/PRD_v0.10_20261115_信號評分主線.md` §3.1；評分歷史 | ✅ v3 起以 DDE 取代 |
 | 5 | **前端 60s tolerance 與後端 floor-to-minute 不一致**：倉位數差 9 個 | MEDIUM | `index.html` buildPositions（v3.0 修復）；`CHANGELOG.md` v3.0 | ✅ v3.0 統一 floor-to-minute |
 | 6 | **Sortino 缺 risk-free 扣減** | LOW | `index.html` calcStats（v3.0 修復） | ✅ v3.0 加入 0.02/252 |
 | 7 | **層數偵測硬編碼比率**（固定 0.02=L1 等） | MEDIUM | v3.0 changelog | ✅ v3.0 改動態唯一手數映射 |
 | 8 | **美洲盤時段 0–5 HKT 缺失** | LOW | `CHANGELOG.md` v3.0 | ✅ v3.0 修復 |
 
 ### 6.2 現存缺陷與限制（審核時仍未修）
+
+> **v1.1 註**：本節係 2026-10-20 審核時嘅快照；2026-12-27 未逐項重新審核，部分項目（例如 L9／L10 帳戶監控相關）嘅現況可能已變。
 
 | # | 缺陷／限制 | 嚴重度 | 證據位置 | 影響 |
 |---|-----------|--------|----------|------|
@@ -593,7 +598,7 @@ data.json + timeline.json + pairs.json + SQLite ──► GitHub Pages CCY Power
 | L10 | **監控 API key 寫死喺源碼**（非 env） | HIGH | `mt4_monitor/server.py:20` | 換 key 要改代碼；key 屬靜態共享密鑰 |
 | L11 | **保證金門檻為單一全局值**（120%/150%），未按帳戶風險偏好區分 | LOW | `mt4_monitor/__init__.py:50-51` | 不同帳戶需要不同警報級別 |
 | L12 | **批次報告生成無輸出完整性檢查**（成功/失敗/跳過僅統計，唔保證報告內容一致） | LOW | `batch_generate_reports.py` | 需人手核實生成結果 |
-| L13 | **AutoLot 信號**：6 個信號 unique lots 數 >> SET 層數（如 10437/3291/1980/10864/1470/23617） | LOW | `PRD.md` §13.3 | 手數映射層級對 AutoLot 可能失真 |
+| L13 | **AutoLot 信號**：6 個信號 unique lots 數 >> SET 層數（如 10437/3291/1980/10864/1470/23617） | LOW | `docs/prd/PRD_v0.10_20261115_信號評分主線.md` §13.3 | 手數映射層級對 AutoLot 可能失真 |
 | L14 | **前端依賴單一全局 `_layerMapping`**：多信號同時分析（compare）時共享映射，可能串數據 | MEDIUM | `index.html` buildLayerMapping（`_layerMapping` 全局變量） | 比較分析時若層級集不同，第二個 CSV 會覆寫映射 |
 
 ### 6.3 建議修復優先序（Fix Priority）
@@ -628,6 +633,8 @@ data.json + timeline.json + pairs.json + SQLite ──► GitHub Pages CCY Power
 | v0.7（評分） | 2026-05-09→10 | **Lot-Based 層級重構**：69 signals 全部 lot-based 重生成，AutoLot 偵測 |
 | v0.8（評分） | 2026-05-25 | 四方 Agent 全面優化：修復 pip-based bug、DD 控制維度、CoP 勝率問題記錄 |
 | v0.9（評分） | 2026-06-19 | **DDE v5 統一評分**：排名制 4 維度、EA_MAP 去重、QA 加強 |
+
+> **白皮書版本**：v1.0（2026-10-20 首版）→ v1.1（2026-12-27：新增 §8 全站擴展、更正 §1.2、加 §6.2 快照聲明）。
 
 ### 7.2 2026-10-20 修復紀錄：TSA Index 工具 2 個 JS Bug
 
@@ -682,11 +689,57 @@ v5（2026-06-19）  排名制：WR 15 + PF 20 + DD 25 + Martin 40（現行）
 
 ---
 
+## 8. 全站擴展（2026-11～12，v1.1 增補）
+
+> 本章補述 v1.0 之後新增嘅模組同資料流；逐模組嘅初心／用途／現況見 `PRD.md` v2.0 §3。
+
+### 8.1 新增模組一覽
+
+| 模組 | 入口 | 用途 | 產生器／資料源 |
+|---|---|---|---|
+| 波幅表 | `volatility_table/index.html` | 33 隻商品 × 6 週期（M5–D1）× 三檔（80/15/5%）波幅區間 | `scripts/build_volatility_table_mt5.py`（MT5 歷史燭；週六更新） |
+| Pair DNA | `pair_dna/index.html` | 四象限、12 個月季節性、近 30 日紅綠燈 | `scripts/build_pair_dna_seasonality.py`（同波幅表同一條鏈） |
+| ZigZag 波段報告 | `zigzag/index.html` | 33 隻商品 × 3 時框波段摘要 | `scripts/zigzag_p2_report.py`＋`engine/zigzag.py`（12/5/3） |
+| CCY Power | `ccy_power/index.html` | 多週期貨幣強弱（H1／H4／D1） | `scripts/update_ccy_power.py`（MT4 面板讀取檔；每小時） |
+| CrossMA 參數記錄 | `crossma/index.html` | 每日每商品每時框最佳均線交叉參數 | OC 排程彙總（`docs/admin/crossma/all.json`） |
+| 外匯新聞 | `forex_news.html` | 每日早晚研報 | `docs/forex_reports/` |
+| BT 研發檔案庫 | `bt/index.html` | 回測選股、.set 血統、覆盤、濾網排行榜 | 回測登記庫（`docs/data/bt_registry/` 等） |
+| 策略檔適應性健檢 | `set_fit/index.html` | .set 檔對照波幅／資金壓力（瀏覽器本機） | 讀波幅表＋Pair DNA 數據 |
+| THA 交易紀錄分析 | `tha/v52.html` | 上載交易紀錄深度分析（瀏覽器本機） | 用家上載 CSV |
+| 拔河計算機 | `tug_of_war_calculator.html` | 雙向網格逃生與保證金 | 純計算 |
+
+### 8.2 全站資料鏈（文字圖）
+
+```
+數據源 → Python 產生器 → docs/ 靜態數據檔 → GitHub Pages 前端
+AlgoForest CSV   → 評分引擎（dde_v5）        → 加密排名檔 → Signal／CCY 排名（密碼鎖）
+MT5 歷史燭        → zigzag＋merge＋buckets    → 波幅檔     → 波幅表／Pair DNA／策略檔健檢
+MT4 面板讀取檔    → update_ccy_power          → 強弱數據檔 → CCY Power
+MT4 回測報告      → 回測登記庫                → 回測數據檔 → BT 研發檔案庫
+各來源新鮮度      → generate_health_json      → 健康燈檔   → 首頁健康燈
+```
+
+### 8.3 導航與存取
+
+- 全站導航：`shell.html`＋`sidebar.js`（一個側邊欄＋內容區，舊網址照用）
+- 密碼鎖頁：首頁、Signal 排名、CCY 排名、管理後台、工作板；排名類數據檔加密存放
+- 全站通告：`docs/data/alerts.json` 單一來源
+
+### 8.4 v1.0 之後嘅變動（摘要）
+
+- 2026-11-05：個別信號深度報告停產
+- 2026-12-15：CCY Power M30 退役
+- 2026-12-16：按日期覆盤移除
+- 2026-12-26：全站介面統一重構（PR #175／#177／#178／#179／#181）；BT 2.0 工作台
+- 數據新鮮度以首頁健康燈（`docs/home/health.json`）為準；排程真相源＝GitHub #156
+
+---
+
 ## 附錄 A：源碼位置索引（審核對照用）
 
 | 組件 | 檔案 |
 |------|------|
-| 前端分析器（倉位/評分/統計/渲染） | `index.html`（root，~6,100 行） |
+| 前端分析器（倉位/評分/統計/渲染） | `analyzer.html`（root；v1.0 所講嘅 `index.html` 現為密碼鎖報告中心） |
 | DDE v5 評分引擎 | `dde_v5_scorer.py` |
 | DDE v4 評分引擎 | `dde_v4_scorer.py` |
 | 信號排名生成器 | `generate_signal_ranking_v5.py` |
@@ -699,6 +752,11 @@ v5（2026-06-19）  排名制：WR 15 + PF 20 + DD 25 + Martin 40（現行）
 | 監控 Watchdog | `mt4_monitor/watchdog.py` / `watchdog_daemon.py` / `forexdata_watchdog.py` |
 | 本地分析 API | `scripts/api_server.py` / `history_manager.py` / `v2_snapshot.py` |
 | CCY Power 更新 | `scripts/update_ccy_power.py` / `ccy_power_history_api.py` |
+| 波幅表／Pair DNA 產生器（v1.1 補） | `scripts/build_volatility_table_mt5.py` / `scripts/build_pair_dna_seasonality.py` / `scripts/weekly_tools_refresh.py` |
+| ZigZag 波段引擎（v1.1 補） | `engine/zigzag.py` / `scripts/zigzag_p2_report.py` |
+| 健康燈（v1.1 補） | `scripts/generate_health_json.py` |
+| 排名日鏈（v1.1 補） | `scripts/ranking_daily_chain.py` / `scripts/prep_ranking_data.py` |
+| 共用 K 線／交易包（v1.1 補） | `scripts/export_shared_ohlc.py` / `scripts/export_shared_trades.py` |
 
 ## 附錄 B：文件清潔度聲明（Security Cleanliness）
 
@@ -717,3 +775,4 @@ v5（2026-06-19）  排名制：WR 15 + PF 20 + DD 25 + Martin 40（現行）
 
 *本白皮書由 Coder Agent 基於源碼審核撰寫，所有公式均可由附錄 A 對應檔案核實。*
 *生成日期：2026-10-20*
+*修訂：v1.1（2026-12-27）— 新增 §8 全站擴展（2026-11～12）；§1.2 更正；§6.2 快照聲明；文內 `PRD.md` 引用改指存檔 v0.10。*

@@ -82,11 +82,11 @@
     return (h >>> 0).toString(16);
   }
 
-  /* 預設全站通行密碼：'tsa2026'（對應 djb2 hex 雜湊值為 '39bdfd25'）
+  /* 預設全站通行密碼：'TSA-ffisthebest'（對應 djb2 hex 雜湊值為 'b726092d'；2026-12-27 老闆指示由 tsa2026 改換）
    * 如日後需更改密碼，只需修改下方預設字串或直接替換 passHash 常數即可。 */
   window.TSA_AUTH_CONFIG = window.TSA_AUTH_CONFIG || {
     storageKey: 'tsa-auth-v1',
-    passHash: '39bdfd25' // tsaSimpleHash('tsa2026')
+    passHash: 'b726092d' // tsaSimpleHash('TSA-ffisthebest')
   };
 
   window.tsaIsUnlocked = function(){
