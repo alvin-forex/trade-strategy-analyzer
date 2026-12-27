@@ -3,8 +3,8 @@
 OC 2026-12-20 派工：每日波段報告排程化（CrossMA 同款鏈路）。The report must never fake freshness:
 a symbol+TF that is behind is flagged ``stale`` with its last bar time, and a day with no new
 closed H1 bar produces nothing.  These tests pin that plus the UTC-axis time arithmetic, the
-"confirmed pivot" rule (>= Depth bars after it), the compact JSON budget, and the page shell
-(static sidebar CSS + design tokens, no hard-coded colours).
+"confirmed pivot" rule (>= Depth bars after it), the compact JSON budget, and that the job writes
+data only (never the hand-designed page shell — see test_zigzag_page.py for the page).
 """
 
 from __future__ import annotations
@@ -157,20 +157,21 @@ class TestReportAndOutputs(unittest.TestCase):
         self.assertEqual(rep["symbols"]["S01USD"]["pip"], 1e-05)       # not in the 28-pair list: 10^-digits
         self.assertLess(len(json.dumps(rep, ensure_ascii=False, separators=(",", ":"))), 60_000)
 
-    def test_render_html_shell(self):
+    def test_daily_run_never_touches_the_page_shell(self):
+        """跑批只寫 JSON。index.html 係固定設計頁（主線 Batch 3 版面），日日覆寫會冲走設計系統改版。"""
         self._small_windows()
-        rep = ZD.build_report(FakeSource(), self.SYMS[:4], "2026-12-22", REF, "x")
-        rep["file_name"] = "zigzag_report_20261222.json"
-        html = ZD.render_html(rep, [{"date": "2026-12-04", "first_version": True},
-                                     {"date": "2026-12-22", "file": rep["file_name"], "data_cut": rep["data_cut"]}])
-        for needle in ('href="../sidebar.css"', 'href="../tsa_tokens.css"', 'src="../sidebar.js"',
-                       'id="data-as-of"', "18:00", "first_version_20261204.html", 'id="sec-main"',
-                       'id="sec-d1"', 'id="sec-history"', "zigzag_report_20261222.json", "overflow-x:auto"):
-            self.assertIn(needle, html)
-        self.assertIsNone(re.search(r"[: (]#[0-9a-fA-F]{3,8}\b", html), "no hard-coded colours: tokens only")
-        for tok in re.findall(r"var\(--([a-z0-9-]+)\)", html):
-            self.assertIn("--" + tok, ("--bg", "--bg-card", "--bg-hover", "--border", "--text", "--text2", "--primary",
-                                       "--accent", "--green", "--red", "--yellow", "--orange", "--gold"))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ZD, "REPO", d):
+            day_dir = os.path.join(d, "docs", "zigzag")
+            os.makedirs(day_dir)
+            shell = os.path.join(day_dir, "index.html")
+            Path(shell).write_text("<!DOCTYPE html><html><body>hand-designed page</body></html>", encoding="utf-8")
+            out = ZD.generate(FakeSource(), report_date="2026-12-22", symbols=self.SYMS[:5])
+            self.assertFalse(out["skipped"])
+            self.assertEqual(sorted(os.listdir(day_dir)),
+                             ["index.html", "reports_index.json", "zigzag_report_20261222.json"])
+            self.assertEqual(Path(shell).read_text(encoding="utf-8"),
+                             "<!DOCTYPE html><html><body>hand-designed page</body></html>")
+            self.assertFalse(hasattr(ZD, "render_html"), "the daily job must not render HTML at all")
 
     def test_write_outputs_history_and_weekend_skip(self):
         self._small_windows()
@@ -179,7 +180,8 @@ class TestReportAndOutputs(unittest.TestCase):
             self.assertFalse(out["skipped"])
             day_dir = os.path.join(d, "docs", "zigzag")
             self.assertTrue(os.path.exists(os.path.join(day_dir, "zigzag_report_20261222.json")))
-            self.assertTrue(os.path.exists(os.path.join(day_dir, "index.html")))
+            self.assertTrue(os.path.exists(os.path.join(day_dir, "reports_index.json")))
+            self.assertFalse(os.path.exists(os.path.join(day_dir, "index.html")), "the daily job writes data only")
             hist = self._hist(day_dir)
             self.assertEqual([h["date"] for h in hist], ["2026-12-04", "2026-12-22"])
             self.assertTrue(hist[0]["first_version"])
@@ -218,8 +220,14 @@ class TestRealOutputsIfPresent(unittest.TestCase):
         self.assertEqual(rep["summary"]["cells"], rep["summary"]["symbols"] * 4)
         self.assertLess(rp.stat().st_size, 60_000)
         self.assertEqual(rep["data_cut"], latest["data_cut"])
+        # the page shell is hand-designed and loads the JSON itself; every listed issue must be a real file
+        for h in hist:
+            if not h.get("first_version"):
+                self.assertTrue((p.parent / h["file"]).is_file(), h["file"])
+                self.assertRegex(h["file"], r"^zigzag_report_\d{8}\.json$")
+        self.assertEqual(hist[0], {"date": "2026-12-04", "first_version": True})
         index = (p.parent / "index.html").read_text(encoding="utf-8")
-        self.assertIn(latest["file"], index)
+        self.assertIn("fetchJson('reports_index.json')", index)
         self.assertIn('href="../sidebar.css"', index)
 
 

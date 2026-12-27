@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ZigZag 波段日報（#104 續線）——每日 33 隻 × M1/H1/H4（＋D1 基線），原生 MT5 料 → 靜態頁＋JSON → branch＋PR。
+"""ZigZag 波段日報（#104 續線）——每日 33 隻 × M1/H1/H4（＋D1 基線），原生 MT5 料 → JSON → branch＋PR。
 
 Run from the repo root on the machine that has the MT5 terminal (same rule as weekly_tools_refresh.py):
 
@@ -11,7 +11,11 @@ Run from the repo root on the machine that has the MT5 terminal (same rule as we
 
 OC 2026-12-20 派工（#104）: 接 CrossMA 同款鏈路（掃描→生成→推送→letter flag→GitHub 卡交貨），
 docs/zigzag/ 舊檔唔覆蓋——12-04 首版（scripts/zigzag_p2_report.py／zigzag_report_20261204.json／
-first_version_20261204.html）原封不動；日報每日一個新 JSON，index.html 係「最新一期＋歷史清單」。
+first_version_20261204.html）原封不動；日報每日一個新 JSON＋更新 reports_index.json。
+
+版面：docs/zigzag/index.html 係固定嘅設計系統頁（主線 Batch 3 版面），自己讀 reports_index.json 指去最新一期
+再載 JSON 畫表。跑批**唔會**寫 index.html——每日生成器覆寫成頁，會冲走設計系統改版（#172 就係咁同
+PR #179 Batch 3 撞過），亦令每日 PR 同主線日日衝突。
 
 料源（如實聲明）: 本機 MT5 終端經 MetaTrader5 套件原生拉 bar；時間係 broker 伺服器牆鐘
 （Alpari EET，UTC+2／夏令 UTC+3），唔做時區平移，同 BT 線 hst 口徑一致。個別品種某 TF 未同步時
@@ -60,7 +64,6 @@ sys.path.insert(0, REPO)
 from engine.bar import Bar  # noqa: E402
 from engine.zigzag import zigzag  # noqa: E402
 from engine.bt_registry.mt4_htm_parser import bt_pip_size  # noqa: E402
-from engine.responsive_fix import ensure_responsive  # noqa: E402
 
 
 # ---------- logging / subprocess (same shape as weekly_tools_refresh.py) ----------
@@ -278,128 +281,6 @@ def build_report(source, symbols, report_date: str, ref: datetime.datetime, gene
     }
 
 
-# ---------- rendering ----------
-
-def _pct(v):
-    return "—" if v is None else f"{v}%"
-
-
-def _pips(v):
-    return "—" if v is None else f"{v:.1f}"
-
-
-def _dir(d):
-    if d == "up":
-        return "<span class='up'>升</span>"
-    if d == "down":
-        return "<span class='down'>跌</span>"
-    return "—"
-
-
-def _cell_tf(st):
-    if st.get("bands", 0) == 0:
-        body = "<td class='na'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td>"
-    else:
-        body = (f"<td>{st['bands']}（{st['up']}/{st['down']}）</td><td>{_pct(st['avg_amp_pct'])}</td>"
-                f"<td>{_pips(st['max_amp_pips'])}</td><td>{_dir(st['last_dir'])}</td>"
-                f"<td>{st['last_confirmed']['bars_ago'] if st['last_confirmed'] else '—'}</td>")
-    cls = " class='stale'" if st.get("stale") else ""
-    title = f" title='最後 bar {st.get('last')}（未同步到最新，屬舊料）'" if st.get("stale") else ""
-    return f"<td{cls}{title}>{st['bars']}</td>" + body
-
-
-def render_html(report: dict, history: list) -> str:
-    syms = report["symbols"]
-    cut = report["data_cut"]
-    rows = []
-    for s, r in syms.items():
-        if r.get("status") == "ERR":
-            rows.append(f"<tr><td class='sym'>{s}</td><td class='stale' colspan='19'>ERR：{r.get('reason', '')}</td></tr>")
-            continue
-        rows.append(f"<tr><td class='sym'>{s}</td>" + "".join(_cell_tf(r[tf]) for tf in REPORT_TFS) + "</tr>")
-    d1_rows = []
-    for s, r in syms.items():
-        st = r.get("D1")
-        if not st:
-            d1_rows.append(f"<tr><td class='sym'>{s}</td><td class='stale' colspan='9'>ERR</td></tr>")
-            continue
-        cls = " class='stale'" if st.get("stale") else ""
-        d1_rows.append(
-            f"<tr><td class='sym'>{s}</td><td{cls}>{st['first'] or '—'} → {st['last'] or '—'}</td><td>{st['bars']}</td>"
-            f"<td>{st['bands']}（{st['up']}/{st['down']}）</td><td>{_pct(st['avg_amp_pct'])}</td><td>{_pct(st['max_amp_pct'])}</td>"
-            f"<td>{_pips(st['avg_amp_pips'])}</td><td>{_pips(st['max_amp_pips'])}</td><td>{_dir(st['last_dir'])}</td>"
-            f"<td>{st['last_confirmed']['bars_ago'] if st['last_confirmed'] else '—'}</td></tr>")
-    summ = report["summary"]
-    h4_with_bands = sum(1 for r in syms.values() if r.get("H4", {}).get("bands", 0) > 0)
-    total_bands = sum(r.get(tf, {}).get("bands", 0) for r in syms.values() for tf in REPORT_TFS)
-    stale_note = ("、".join(summ["stale_list"][:12]) + ("…" if summ["stale_cells"] > 12 else "")) if summ["stale_cells"] else "無"
-    hist_items = []
-    for h in history:
-        if h.get("first_version"):
-            hist_items.append(f"<li>{h['date']} 首版（一次性，M1 zip 聚合）："
-                              f"<a href='first_version_20261204.html'>頁面</a>｜<a href='zigzag_report_20261204.json'>JSON</a></li>")
-        else:
-            hist_items.append(f"<li>{h['date']}（數據截至 {h['data_cut'][11:16]} 伺服器時間）："
-                              f"<a href='{h['file']}'>{h['file']}</a></li>")
-    w = report["windows"]
-    html = f"""<!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ZigZag 波段日報 {report['report_date']}（33 隻 × M1／H1／H4）</title>
-<link rel="stylesheet" href="../sidebar.css">
-<link rel="stylesheet" href="../tsa_tokens.css">
-<style>
-body{{font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;margin:0;padding:20px 24px;background:var(--bg);color:var(--text)}}
-h1{{font-size:1.5rem;color:var(--primary);margin:0 0 10px}} h2{{font-size:1.15rem;margin-top:28px;color:var(--primary)}}
-.tw{{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}}
-table{{border-collapse:collapse;width:100%;min-width:1280px;font-size:.82rem;margin-top:12px}}
-th,td{{border:1px solid var(--border);padding:4px 7px;text-align:right;white-space:nowrap}}
-th{{background:var(--bg-card);color:var(--text2);position:sticky;top:0}}
-td.sym{{text-align:left;font-weight:600}} td.na{{color:var(--text2)}} td.stale{{color:var(--orange);font-weight:600}}
-.up{{color:var(--green)}} .down{{color:var(--red)}} .sub{{color:var(--text2);font-size:.76rem}}
-.meta{{font-size:.85rem;color:var(--text2);line-height:1.7}}
-.note{{background:var(--bg-card);border-left:3px solid var(--primary);padding:10px 14px;font-size:.85rem;line-height:1.8;margin-top:16px}}
-.note a,.hist a{{color:var(--primary)}} .gate{{color:var(--green);font-weight:600}}
-.kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}}
-.kpi{{background:var(--bg-card);border:1px solid var(--border);padding:10px 12px;min-width:0}}
-.kpi b{{font-size:1.25rem;color:var(--primary);white-space:nowrap}} .kpi span{{display:block;color:var(--text2);font-size:.78rem}}
-h1,h2,.kpi{{overflow-wrap:anywhere}}
-@media (max-width:768px){{.kpis{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
-</style></head><body>
-<h1>ZigZag 波段日報 — 33 隻 × M1／H1／H4（{report['report_date']}）</h1>
-<p class="meta">生成 {report['generated_at']}｜模組 engine/zigzag.py（Depth 12／Deviation 5 points／Backstep 3）｜
-P1 過閘狀態：<span class="gate">vs MT4 dump 2050 燭 122/122 pivot 三元組全等 100%</span><br>
-料源：本機 MT5 終端原生 bar（broker 伺服器時間）｜
-M1 窗 {w['M1']['first']} → {w['M1']['last']}｜H1 窗 {w['H1']['first']} → {w['H1']['last']}｜H4 窗 {w['H4']['first']} → {w['H4']['last']}</p>
-<div class="kpis">
-<div class="kpi"><b id="data-as-of">{cut[11:16]}</b><span>數據截至（最後一根已收 H1 bar，伺服器時間 {cut}）</span></div>
-<div class="kpi"><b>{summ['cells'] - summ['stale_cells']}/{summ['cells']}</b><span>同步到最新嘅格數（品種 × TF）</span></div>
-<div class="kpi"><b>{h4_with_bands}/{summ['symbols']}</b><span>H4 半年窗內有確認波段嘅品種</span></div>
-<div class="kpi"><b>{total_bands}</b><span>M1＋H1＋H4 確認波段合計</span></div>
-</div>
-<h2 id="sec-main">① 主表：33 隻 × M1／H1／H4 波段摘要</h2>
-<div class='tw'><table><thead><tr><th rowspan="2">品種</th><th colspan="6">M1（5 個交易日）</th><th colspan="6">H1（30 日）</th><th colspan="6">H4（180 日）</th></tr>
-<tr>{'<th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅(pips)</th><th>末段</th><th>確認 pivot 距今(根)</th>' * 3}</tr></thead>
-<tbody>{''.join(rows)}</tbody></table></div>
-<h2 id="sec-d1">② D1 歷史基線（原生 D1，3 年窗）</h2>
-<div class='tw'><table><thead><tr><th>品種</th><th>日期窗</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅%</th><th>均幅(pips)</th><th>最大幅(pips)</th><th>末段</th><th>確認 pivot 距今(燭)</th></tr></thead>
-<tbody>{''.join(d1_rows)}</tbody></table></div>
-<h2 id="sec-history">③ 歷史報告</h2>
-<ol class="hist">{''.join(hist_items)}</ol>
-<div class="note"><b>料源與假設聲明（如實）</b><br>
-· 料源係本機 MT5 終端（{report['source']['kind']}）原生 bar；時間係 broker 伺服器牆鐘，冇做時區平移。<br>
-· 未同步到最新嘅格（橙色燭數，滑鼠顯示最後 bar 時間）：{stale_note}——屬舊料，如實標，唔補數。<br>
-· pips 跟老闆 12-18 裁決：外匯 1 pip＝倒數第二位、黃金一律 0.01、其他 10^-digits。12-04 首版用「1 pip＝10×point」，黃金數字相差 10 倍，屬口徑更正。<br>
-· ZigZag 係重繪指標：末段 pivot 會隨新燭改動。「確認 pivot 距今」只計後面已經有夠 12 根燭嘅 pivot；最尾未夠 12 根嘅暫定 pivot 只記錄喺 JSON（<code>provisional</code>）。<br>
-· 每日 09:05 HKT 自動跑批（#104，腳本 <code>scripts/zigzag_daily.py</code>）；週六日冇新 bar 就唔出。<br>
-· 數據 JSON：<a href='{report['file_name']}'><code>{report['file_name']}</code></a>（精簡摘要，每隻每 TF 一組）。</div>
-<p class="meta">ZCODE（本機 lane）｜#104 ZigZag 產品線續線：每日波段報告</p>
-<script src="../sidebar.js"></script>
-</body></html>
-"""
-    return ensure_responsive(html)
-
-
 # ---------- outputs ----------
 
 def _read_history() -> list:
@@ -425,10 +306,8 @@ def write_outputs(report: dict) -> dict:
     hist_all = [{"date": "2026-12-04", "first_version": True}] + history
     with open(os.path.join(out, "reports_index.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(hist_all, fh, ensure_ascii=False, indent=1)
-    with open(os.path.join(out, "index.html"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(render_html(report, hist_all))
     size = os.path.getsize(jpath)
-    say(f"JSON {fname}（{size:,} bytes）｜index.html（{os.path.getsize(os.path.join(out, 'index.html')):,} bytes）")
+    say(f"JSON {fname}（{size:,} bytes）｜reports_index.json（{len(history)} 期）｜index.html 不寫（固定設計頁）")
     return {"file_name": fname, "json_bytes": size}
 
 
@@ -546,7 +425,7 @@ def publish(result: dict, dry_run: bool, with_pr: bool = True, with_letter: bool
         f"- 數據截至：{report['data_cut']}（broker 伺服器時間，最後一根已收 H1 bar）\n"
         f"- 同步：{s['cells'] - s['stale_cells']}/{s['cells']} 格（品種 × M1/H1/H4/D1）；stale：{'、'.join(s['stale_list']) or '無'}\n"
         f"- 零波段格數：{s['zero_band_cells']}\n"
-        f"- 純數據重匯：`{result['file_name']}`＋`index.html`＋`reports_index.json`；冇改 generator、冇改版面。\n"
+        f"- 純數據重匯：`{result['file_name']}`＋`reports_index.json`；版面 `index.html` 係固定設計頁（自己讀 JSON），跑批唔會改。\n"
         "- 請 OC 驗收後代併（Tier 3）。\n"
     )
     git("checkout", "-q", "-b", p["branch"])

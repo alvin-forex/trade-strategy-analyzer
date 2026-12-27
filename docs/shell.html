@@ -5,24 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TSA 統一導航 Shell</title>
 <!--
-  TSA Shell Mode（2026-11-17 老闆拍板試點）
+  TSA Shell Mode（2026-11-17 老闆拍板試點 / 2026-12-22 Batch 1 統一底座升級）
   ─────────────────────────────────────────────
   全站唯一 sidebar 實體：本頁負責導航，內容頁載入 iframe。
-  - iframe 內頁面：sidebar.js 偵測 window!==window.top 自動唔注入（原有設計 hook）
-  - standalone 直開頁面（搜索引擎／舊書籤）：照舊自行注入 sidebar，零破壞
+  - iframe 內頁面：sidebar.js 偵測 window!==window.top 自動唔注入側邊欄，但仍自動注入 tsa-theme.css
+  - standalone 直開頁面（搜索引擎／舊書籤）：照舊自行注入 sidebar 與密碼閘門，零破壞
   - Deep link：#/admin/index.html → shell.html#/admin/index.html
-  - 本頁唔載 sidebar.js（佢本身就係 sidebar 持有人）——QA EXPECTED_PAGES 例外項
-  視覺：沿用 docs/sidebar.css 變數（--sidebar-*）同 CLAUDE.md 深色主題。
+  視覺：全面採用 docs/tsa-theme.css 與 docs/sidebar.css 雙主題 Design System（--tsa-*）。
 -->
+<link rel="stylesheet" href="tsa-theme.css">
 <link rel="stylesheet" href="sidebar.css">
 <style>
-  :root{ --bg-primary:#1a1a2e; --bg-secondary:#16213e; --text:#e2e8f0; --text2:#94a3b8; }
-  [data-theme="light"]{ --bg-primary:#f8fafc; --bg-secondary:#ffffff; --text:#0f172a; --text2:#475569; }
   *{ box-sizing:border-box; }
   html,body{ margin:0; padding:0; height:100%; }
   body{
-    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-    background:var(--bg-primary); color:var(--text);
+    font-family:var(--tsa-font-sans);
+    background:var(--tsa-bg-canvas);
+    color:var(--tsa-text-primary);
   }
   .shell-layout{ display:flex; height:100vh; }
   /* sidebar.css 將 #tsa-sidebar 定義做 position:fixed（per-page 模式用）；
@@ -31,49 +30,56 @@
   @media(min-width:769px){
     #tsa-sidebar.shell-sidebar{
       position:static !important; height:100vh; overflow-y:auto;
-      flex:0 0 var(--sidebar-w);
+      flex:0 0 var(--tsa-sidebar-w);
     }
   }
   /* 複用 sidebar.css 嘅內部結構樣式（#tsa-sidebar 規則直接套用） */
-  .shell-content{ flex:1; display:flex; flex-direction:column; min-width:0; }
-  #page-frame{ flex:1; width:100%; border:0; background:var(--bg-secondary); }
+  .shell-content{ flex:1; display:flex; flex-direction:column; min-width:0; position:relative; }
+  #page-frame{ flex:1; width:100%; border:0; background:var(--tsa-bg-canvas); }
   /* 未載入頁面時嘅 landing */
   .shell-welcome{
     flex:1; overflow-y:auto; padding:48px 40px;
   }
-  .shell-welcome h1{ font-size:26px; margin:0 0 8px; }
-  .shell-welcome p.sub{ color:var(--text2); margin:0 0 28px; font-size:14px; }
+  .shell-welcome h1{ font-size:26px; margin:0 0 8px; color:var(--tsa-text-primary); }
+  .shell-welcome p.sub{ color:var(--tsa-text-secondary); margin:0 0 28px; font-size:14px; }
   .quick-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; max-width:960px; }
   .quick-card{
-    display:block; padding:18px 16px; border-radius:12px; text-decoration:none;
-    background:var(--bg-secondary); color:var(--text);
-    border:1px solid var(--sidebar-border);
+    display:block; padding:18px 16px; border-radius:var(--tsa-radius-lg); text-decoration:none;
+    background:var(--tsa-bg-surface); color:var(--tsa-text-primary);
+    border:1px solid var(--tsa-border);
+    box-shadow:var(--tsa-shadow-card);
+    transition:border-color .15s, background-color .15s, transform .15s;
   }
-  .quick-card:hover{ border-color:var(--sidebar-active); }
-  .quick-card .qc-title{ font-size:15px; font-weight:600; margin-bottom:4px; }
-  .quick-card .qc-desc{ font-size:12px; color:var(--text2); }
+  .quick-card:hover{
+    border-color:var(--tsa-primary);
+    background:var(--tsa-bg-hover);
+  }
+  .quick-card .qc-title{ font-size:15px; font-weight:600; margin-bottom:4px; color:var(--tsa-text-primary); }
+  .quick-card .qc-desc{ font-size:12px; color:var(--tsa-text-secondary); line-height:1.45; }
   /* landing 說明區 */
-  .shell-about{ max-width:960px; margin-top:36px; font-size:14px; line-height:1.75; color:var(--text2); }
-  .shell-about h2{ font-size:16px; color:var(--text); margin:26px 0 8px; }
+  .shell-about{ max-width:960px; margin-top:36px; font-size:14px; line-height:1.75; color:var(--tsa-text-secondary); }
+  .shell-about h2{ font-size:16px; color:var(--tsa-text-primary); margin:26px 0 8px; }
   .shell-about p{ margin:0 0 10px; }
   .shell-about ul{ margin:0 0 10px; padding-left:22px; }
   .shell-about li{ margin-bottom:6px; }
   .shell-about code{
-    background:var(--bg-secondary); border:1px solid var(--sidebar-border);
-    border-radius:4px; padding:1px 6px; font-size:12.5px; color:var(--sidebar-active);
+    background:var(--tsa-bg-subtle); border:1px solid var(--tsa-border);
+    border-radius:var(--tsa-radius-sm); padding:1px 6px; font-size:12.5px;
+    font-family:var(--tsa-font-mono); color:var(--tsa-primary);
   }
   /* 載入指示 */
   .shell-loading{
-    position:absolute; top:10px; right:14px; font-size:12px; color:var(--text2);
-    background:var(--bg-secondary); border:1px solid var(--sidebar-border);
+    position:absolute; top:10px; right:14px; font-size:12px; color:var(--tsa-text-secondary);
+    background:var(--tsa-bg-surface); border:1px solid var(--tsa-border);
     border-radius:999px; padding:4px 12px; display:none; z-index:50;
+    box-shadow:var(--tsa-shadow-card);
   }
-  .shell-content{ position:relative; }
   /* Mobile（≤768px）：交俾 sidebar.css 原生規則——#tsa-sidebar transform 滑入、
-     #tsa-sidebar-toggle 顯示、#tsa-overlay.show 顯示。呢度只保留 body flex 唔受 has-sidebar 影響 */
+     #tsa-sidebar-toggle 顯示、#tsa-overlay.show 顯示。同時為歡迎頁預留左上角漢堡掣安全距離 */
   @media(max-width:768px){
     .shell-layout{ display:block; }
     .shell-content{ height:100vh; }
+    .shell-welcome{ padding:64px 20px 32px; }
   }
 </style>
 </head>
@@ -106,10 +112,11 @@
       <a href="#/tug_of_war_calculator.html" class="sidebar-link sub-link" data-page="tug_of_war"><span class="icon">⚔️</span>拔河計算機</a>
     </div>
     <div class="sidebar-footer">
-      <button class="sidebar-theme-toggle" id="tsa-theme-btn" title="切換亮/暗模式">
+      <button class="sidebar-theme-toggle" id="tsa-theme-btn" type="button" title="切換亮/暗模式">
         <span class="theme-icon">🌙</span>
         <span class="theme-label">深色模式</span>
       </button>
+      <button class="sidebar-lock-btn" id="tsa-lock-btn" type="button" title="鎖定網站（需重新輸入密碼）">🔒 鎖定網站</button>
     </div>
   </nav>
 
@@ -128,7 +135,7 @@
         <a class="quick-card" href="#/set_fit/index.html"><div class="qc-title">🧪 策略檔適應性健檢</div><div class="qc-desc">拖放 MT4/MT5 .set 檔（SMA／MKD／DragonWave），對照波幅與資金壓力即刻評分</div></a>
         <a class="quick-card" href="#/bt/index.html"><div class="qc-title">🗂️ BT 研發檔案庫</div><div class="qc-desc">回測血統、.set 參數對照、防禦模擬與跨 EA 濾網排行榜</div></a>
         <a class="quick-card" href="#/ccy_power/index.html"><div class="qc-title">⚡ CCY Power</div><div class="qc-desc">每小時自動更新貨幣強弱</div></a>
-        <a class="quick-card" href="#/reviews/"><div class="qc-title">📅 覆盤報告</div><div class="qc-desc">每日／每週自動覆盤</div></a>
+        <a class="quick-card" href="#/zigzag/index.html"><div class="qc-title">📐 ZigZag 波段報告</div><div class="qc-desc">33 隻商品 × 3TF 波段摘要與 D1 歷史基線明細</div></a>
       </div>
 
       <div class="shell-about">
@@ -147,9 +154,9 @@
           <li>手機／窄視窗：左上角 ☰ 打開側邊欄，撳外面任何位置收返埋。</li>
         </ul>
 
-        <h2>加密頁面</h2>
-        <p>Signal 排名、CCY 排名同首頁屬 StatiCrypt 加密頁，揀入去會見到密碼輸入框，
-           解鎖後就可以喺同一個 shell 內瀏覽，側邊欄唔會消失。</p>
+        <h2>訪問保護與加密頁面</h2>
+        <p>全站已啟用輕量級單一通行密碼閘門，輸入一次即全站通行；如需離開座位，可隨時撳左下角「🔒 鎖定網站」重新上鎖。
+           Signal 排名、CCY 排名同首頁如仍處於舊版加密頁過渡期，解鎖後一樣可以喺同一個 Shell 內順暢瀏覽。</p>
       </div>
     </div>
   </div>
@@ -161,6 +168,11 @@
 <script src="sidebar.js"></script>
 <script>
 (function(){
+  /* 啟動全站單一輕量密碼閘門（若已解鎖會自動略過） */
+  if (typeof window.mountTsaAuthGate === 'function') {
+    window.mountTsaAuthGate();
+  }
+
   var shellLinksEl = document.getElementById('shell-links');
   if (shellLinksEl && typeof window.renderTsaNavHtml === 'function') {
     shellLinksEl.innerHTML = window.renderTsaNavHtml('#/', true);
@@ -170,9 +182,10 @@
   var loading = document.getElementById('shell-loading');
   var links   = Array.prototype.slice.call(document.querySelectorAll('#shell-links .sidebar-link'));
 
-  /* ── 主題（localStorage 同 standalone sidebar.js 共用 'tsa-theme' key）── */
-  var themeBtn  = document.getElementById('tsa-theme-btn');
-  var themeIcon = document.querySelector('.theme-icon');
+  /* ── 主題與鎖定（localStorage 同 standalone sidebar.js 共用 'tsa-theme' key）── */
+  var themeBtn   = document.getElementById('tsa-theme-btn');
+  var lockBtn    = document.getElementById('tsa-lock-btn');
+  var themeIcon  = document.querySelector('.theme-icon');
   var themeLabel = document.querySelector('.theme-label');
 
   function updateThemeUI(theme){
@@ -180,14 +193,17 @@
     else { themeIcon.textContent='🌙'; themeLabel.textContent='深色模式'; }
   }
   function applyThemeToFrame(theme){
-    /* 同源 iframe：直接設 data-theme，頁面 CSS 變數即時響應；
-       加密頁（StatiCrypt 殼）可能蓋返自己樣式——可接受 */
+    /* 同源 iframe：直接設 data-theme 並派發 tsa-theme-change 事件，等圖表頁（如 ApexCharts）即時重繪 */
     try{
       var doc = frame.contentDocument;
       if(doc && doc.documentElement) doc.documentElement.setAttribute('data-theme', theme);
+      if(frame.contentWindow){
+        frame.contentWindow.dispatchEvent(new CustomEvent('tsa-theme-change', { detail: { theme: theme } }));
+      }
     }catch(e){ /* cross-origin（唔應該發生）靜默 */ }
   }
-  var savedTheme = localStorage.getItem('tsa-theme') || 'dark';
+  var savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('tsa-theme') || 'dark'; } catch(e) {}
   document.documentElement.setAttribute('data-theme', savedTheme);
   updateThemeUI(savedTheme);
 
@@ -195,10 +211,17 @@
     var current = document.documentElement.getAttribute('data-theme');
     var next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem('tsa-theme', next);
+    try { localStorage.setItem('tsa-theme', next); } catch(e) {}
     updateThemeUI(next);
     applyThemeToFrame(next);
+    window.dispatchEvent(new CustomEvent('tsa-theme-change', { detail: { theme: next } }));
   };
+
+  if(lockBtn){
+    lockBtn.onclick = function(){
+      if(typeof window.tsaLock === 'function') window.tsaLock();
+    };
+  }
 
   /* ── hash ↔ iframe 雙向同步 ──
      格式：#/<docs-root-relative-path>，例 #/admin/index.html
@@ -222,7 +245,7 @@
   function currentHashPath(){ return normalize(location.hash); }
 
   function showFrame(show){
-    frame.style.display  = show ? 'block' : 'none';
+    frame.style.display   = show ? 'block' : 'none';
     welcome.style.display = show ? 'none'  : 'block';
     loading.style.display = show ? 'block' : 'none';
   }
