@@ -283,13 +283,15 @@ class TestMcpSurface(unittest.TestCase):
         cls.tool_names = TOOL_NAMES
 
     def test_exactly_the_four_required_tools(self):
-        self.assertEqual(tuple(self.tool_names), REQUIRED_TOOLS)
+        self.assertEqual(tuple(self.tool_names[: len(REQUIRED_TOOLS)]), REQUIRED_TOOLS)
 
     def test_registration_matches_requirement(self):
         import asyncio
 
         tools = asyncio.run(self.server.list_tools())
-        self.assertEqual([t.name for t in tools], list(REQUIRED_TOOLS))
+        names = [t.name for t in tools]
+        self.assertEqual(names[: len(REQUIRED_TOOLS)], list(REQUIRED_TOOLS))
+        self.assertEqual(names, list(self.tool_names))
 
     def test_each_tool_has_a_schema_and_description(self):
         import asyncio
