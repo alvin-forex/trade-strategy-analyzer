@@ -40,14 +40,15 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from . import api
+from .bt_registry import mcp_tools as _quant_tools
 from .version import ENGINE_VERSION
 
-SERVER_NAME = "tsa-volatility-engine"
+SERVER_NAME = "tsa-quant-mcp"
 SERVER_INSTRUCTIONS = (
-    "Martingale Scanner volatility engine (ZigZag 12/5/3 + Merge 35% + 80/15/5 "
-    "buckets). Times are MT5 server-time labels 'YYYY-MM-DDTHH:MM'. "
-    "Every tool returns {'ok': true, ...} or {'ok': false, 'error': {...}}. "
-    "Bar counts are compared first, pips second — that is the vendor's own order."
+    "TSA Quantitative Engine & BT Registry MCP server: 4 volatility-engine tools "
+    "(ZigZag 12/5/3 + Merge 35% + 80/15/5 buckets) plus 6 BT-registry / M1-risk / "
+    "what-if / pre-flight / live-vs-BT tools. Every tool returns {'ok': true, ...} "
+    "or {'ok': false, 'error': {...}}."
 )
 
 
@@ -248,11 +249,133 @@ def build_server() -> Any:
             meta_in=meta_in,
         )
 
+    @server.tool(
+        name="query_bt_leaderboard",
+        title="Query BT leaderboard",
+        description=(
+            "Query the local BT registry SQLite database for top backtest runs "
+            "filtered by EA family, symbol, timeframe, Walk-Forward criteria, "
+            "minimum PF, and maximum DD%."
+        ),
+    )
+    def query_bt_leaderboard(
+        ea_family: str = "",
+        symbol: str = "",
+        tf: str = "",
+        wf_only: bool = True,
+        min_pf: float = 1.5,
+        max_dd: float = 15.0,
+        limit: int = 25,
+        db_path: str = "",
+    ) -> Dict[str, Any]:
+        return _quant_tools.query_bt_leaderboard(
+            ea_family=ea_family,
+            symbol=symbol,
+            tf=tf,
+            wf_only=wf_only,
+            min_pf=min_pf,
+            max_dd=max_dd,
+            limit=limit,
+            db_path=db_path,
+        )
+
+    @server.tool(
+        name="inspect_run_m1_risk",
+        title="Inspect run M1 risk",
+        description=(
+            "Return true M1 WorstBskMAE, AvgBskMAE, AvgMFE/MAE, and per-layer "
+            "survival distribution for a single BT run_id from bt_baskets and bt_trades."
+        ),
+    )
+    def inspect_run_m1_risk(run_id: str, db_path: str = "") -> Dict[str, Any]:
+        return _quant_tools.inspect_run_m1_risk(run_id=run_id, db_path=db_path)
+
+    @server.tool(
+        name="run_whatif_defence",
+        title="Run what-if defence simulator",
+        description=(
+            "Replay a BT run_id through whatif_simulator.standard_variants "
+            "(basket_sl, account_sl, CoP/CoL) and return a compact side-by-side comparison."
+        ),
+    )
+    def run_whatif_defence(
+        run_id: str,
+        db_path: str = "",
+        history_dir: str = "",
+    ) -> Dict[str, Any]:
+        return _quant_tools.run_whatif_defence(
+            run_id=run_id,
+            db_path=db_path,
+            history_dir=history_dir,
+        )
+
+    @server.tool(
+        name="get_filter_leaderboard",
+        title="Get indicator filter leaderboard",
+        description=(
+            "Query bt_filter_board for cross-EA indicator filters ordered by "
+            "pf_after and poison_intercept_pct."
+        ),
+    )
+    def get_filter_leaderboard(ea_family: str = "", db_path: str = "") -> Dict[str, Any]:
+        return _quant_tools.get_filter_leaderboard(ea_family=ea_family, db_path=db_path)
+
+    @server.tool(
+        name="preflight_validate_set",
+        title="Pre-flight validate .set file",
+        description=(
+            "Validate a .set file path or raw text against exact template key counts "
+            "(230 S10 Pro / 108 SMA / 145 MKD), EA x TF iron laws (MKD=M5, SMA=H4), "
+            "MKD lot5/lot>0 RS=2 guard, MaxSpread/ExitMaxSpread, offline-dead filters, "
+            "and FX vs XAU AbsVlt isolation."
+        ),
+    )
+    def preflight_validate_set(
+        set_path_or_text: str,
+        symbols: Optional[List[str]] = None,
+        expected_tf: str = "",
+    ) -> Dict[str, Any]:
+        return _quant_tools.preflight_validate_set(
+            set_path_or_text=set_path_or_text,
+            symbols=symbols,
+            expected_tf=expected_tf,
+        )
+
+    @server.tool(
+        name="analyze_live_vs_bt",
+        title="Analyze live/Demo statement vs BT",
+        description=(
+            "Parse an MT4 .htm/.htm.gz statement via mt4_htm_parser, compute Win%, "
+            "AvgW/AvgL, PF, and MaxDD%, and optionally measure drift against a bt_run_id."
+        ),
+    )
+    def analyze_live_vs_bt(
+        statement_path: str,
+        bt_run_id: str = "",
+        db_path: str = "",
+    ) -> Dict[str, Any]:
+        return _quant_tools.analyze_live_vs_bt(
+            statement_path=statement_path,
+            bt_run_id=bt_run_id,
+            db_path=db_path,
+        )
+
     return server
 
 
 #: names in registration order — kept for the self-test and ``--list``
-TOOL_NAMES = ("get_rates", "extract_waves", "compute_buckets", "export_table")
+TOOL_NAMES = (
+    "get_rates",
+    "extract_waves",
+    "compute_buckets",
+    "export_table",
+    "query_bt_leaderboard",
+    "inspect_run_m1_risk",
+    "run_whatif_defence",
+    "get_filter_leaderboard",
+    "preflight_validate_set",
+    "analyze_live_vs_bt",
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
