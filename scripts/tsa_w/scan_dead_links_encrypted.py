@@ -40,8 +40,8 @@ from link_check import ATTR_RE, build_real_files, normalize, resolve_check  # no
 
 # 加密 6 頁（老闆 10-28 兩層制；2026-11-01 admin 重組後 14→6，與
 # tests/encryption_check.py CORE_PAGES 同步維護）
-GENERAL = ['docs/admin/index.html', 'docs/index.html', 'docs/signal_ranking.html']
-OWNER = ['docs/admin/db-browser.html', 'docs/admin/tasks_board.html', 'docs/admin/mt5_mcp_tools.html']
+GENERAL = ['docs/admin/db-browser.html', 'docs/admin/index.html', 'docs/index.html', 'docs/signal_ranking.html']
+OWNER = ['docs/admin/tasks_board.html', 'docs/admin/mt5_mcp_tools.html']
 
 # 2026-11-04（OpenClaw 回批附帶請求）：JS fetch() 第一參字面量——單/雙引號/反引號。
 # fetch( 後必須緊接引號先命中，`fetch(base + '/x.json')` 拼接表達式天然唔掃；
