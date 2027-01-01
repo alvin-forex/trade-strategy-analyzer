@@ -10,8 +10,8 @@ PW_GENERAL = open('/home/z/my-project/.keys/tsa_pw_general.txt').read().strip()
 PW_OWNER = open('/home/z/my-project/.keys/tsa_pw_owner.txt').read().strip()
 cc = OpenCC('s2t')
 
-GENERAL = ['docs/admin/index.html', 'docs/index.html', 'docs/signal_ranking.html']
-OWNER = ['docs/admin/db-browser.html', 'docs/admin/tasks_board.html', 'docs/admin/mt5_mcp_tools.html']
+GENERAL = ['docs/admin/db-browser.html', 'docs/admin/index.html', 'docs/index.html', 'docs/signal_ranking.html']
+OWNER = ['docs/admin/tasks_board.html', 'docs/admin/mt5_mcp_tools.html']
 
 # 已判定為合法繁體/粵語用法嘅字（唔當簡體處理）：台(平台) 晒(睇晒) 游(游標) 群(群組) 准(批准)
 FALSE_POS = set('台晒游群准')

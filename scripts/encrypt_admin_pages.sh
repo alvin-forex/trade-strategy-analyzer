@@ -8,8 +8,10 @@
 # password + same salt → byte-identical ciphertext → zero git-diff noise.
 #
 # 兩層制 (老闆裁決 2026-10-28「兩層密碼，都係防君子」):
-#   general 層 — 12 頁，密碼檔 TSA_PW_FILE（一般報告/分析頁）
-#   owner   層 —  db-browser / tasks_board / mt5_mcp_tools 三頁，
+#   general 層 — 一般報告/分析頁，密碼檔 TSA_PW_FILE。
+#                 db-browser 2026-12-27 由 owner 降落呢層（老闆：「呢頁都係公開的」，
+#                 同全站通行密碼看齊；ZCODE PR：db-browser 死頁修復兼降層）
+#   owner   層 —  tasks_board / mt5_mcp_tools / ccy_edge_report / ccy_allpairs_report 四頁，
 #                 密碼檔 TSA_OWNER_PW_FILE（主人專屬頁）
 #   密碼本身 NEVER commit；只有路徑被引用。轉換注意：本腳本只會加密
 #   plaintext 頁（already-encrypted 會 SKIP）——已用舊單層密碼鎖住的頁要
@@ -53,6 +55,7 @@ ST_REMEMBER="${TSA_ST_REMEMBER:-30}"
 WRAPPER="scripts/staticrypt/encrypt_pages_deterministic.mjs"
 
 PAGES=(
+  "docs/admin/db-browser.html"
   "docs/admin/index.html"
   "docs/index.html"
   "docs/signal_ranking.html"
@@ -62,7 +65,6 @@ PAGES=(
 
 # 兩層制 owner 頁（老闆裁決 2026-10-28）：只有主人看，獨立密碼。
 OWNER_PAGES=(
-  "docs/admin/db-browser.html"
   "docs/admin/tasks_board.html"
   "docs/admin/mt5_mcp_tools.html"
   "docs/admin/ccy_edge_report.html"
