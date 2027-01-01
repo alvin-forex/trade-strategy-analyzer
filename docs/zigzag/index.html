@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ZigZag 波段報告 33×3TF（2026-12-04）</title>
+<title>ZigZag 波段日報 33 隻 × M1／H1／H4</title>
 <link rel="stylesheet" href="../sidebar.css">
 <link rel="stylesheet" href="../tsa_tokens.css">
 <link rel="stylesheet" href="../tsa-theme.css">
@@ -65,6 +65,17 @@ h1 .h1-tail{display:inline-block;margin-left:10px;font-family:var(--tsa-font-mon
 .hidden-row{display:none!important}
 .empty-msg{display:none;padding:18px;text-align:center;font-size:var(--tsa-fs-body);color:var(--tsa-text-secondary)}
 
+/* ---------- daily report: data-driven additions (#104) ---------- */
+#zzMainTable{min-width:1480px}
+.zz-table tbody td.stale{color:var(--tsa-warning);font-weight:600}
+.zz-state{padding:18px;text-align:center;font-size:var(--tsa-fs-body);color:var(--tsa-text-secondary)}
+.zz-error{display:none;padding:14px 16px;margin-bottom:16px;background:var(--tsa-bg-surface);border:1px solid var(--tsa-danger);border-radius:var(--tsa-radius-lg);font-size:var(--tsa-fs-body);color:var(--tsa-text-primary)}
+.zz-error a{color:var(--tsa-primary)}
+.zz-hist{margin:0;padding-left:22px;font-size:var(--tsa-fs-body);line-height:2}
+.zz-hist a{color:var(--tsa-primary)}
+.zz-hist li.active>a.zz-pick{font-weight:700;text-decoration:none}
+.zz-back{display:none}
+
 /* ---------- methodology card ---------- */
 .tsa-methodology{background:var(--tsa-bg-surface);border:1px solid var(--tsa-border);border-left:3px solid var(--tsa-primary);border-radius:var(--tsa-radius-lg);box-shadow:var(--tsa-shadow-card);margin-top:16px;overflow:hidden}
 .tsa-methodology>summary{display:flex;align-items:center;justify-content:space-between;padding:11px 16px;font-size:var(--tsa-fs-body);font-weight:700;color:var(--tsa-text-primary);cursor:pointer;list-style:none}
@@ -89,262 +100,336 @@ h1 .h1-tail{display:inline-block;margin-left:10px;font-family:var(--tsa-font-mon
     <div class="hero-top">
       <div class="hero-main">
         <p class="eyebrow">TSA · ZIGZAG SWING ENGINE</p>
-        <h1>ZigZag 波段報告<span class="h1-tail">33 隻商品 × 3TF（2026-12-04）</span></h1>
-        <p class="hero-sub">H1/H4 主窗：2026-11-19 03:38 → 2026-11-24 17:54（M1 raw dump 聚合，衍生 bars；H4 19/33 隻 0 段）｜D1 欄＝歷史基線（parquet 原生 D1，24 隻跨 4 組日期窗，總跨度 2024-06-19 → 2026-04-30，314–522 燭／隻；各商品實窗見表②）</p>
+        <h1>ZigZag 波段日報<span class="h1-tail" id="zzAsOf">載入中…</span></h1>
+        <p class="hero-sub" id="zzHeroSub">每日 09:05 HKT 自動跑批：33 隻商品 × M1／H1／H4 波段摘要＋D1 三年基線，料源係本機 MT5 終端原生 bar。</p>
       </div>
       <div class="meta">
-        <span>生成 2026-12-04 01:54 UTC</span>
-        <span>Depth 12 / Dev 5 / Backstep 3</span>
+        <span id="zzGenerated">生成 —</span>
+        <span id="zzParams">Depth 12 / Dev 5 / Backstep 3</span>
         <span class="tsa-badge tsa-badge-green">MT4 對拍 122/122 (100%)</span>
-        <a class="tsa-btn tsa-btn-ghost" href="zigzag_report_20261204.json">⬇ JSON</a>
+        <a class="tsa-btn tsa-btn-ghost" id="zzJsonLink" href="reports_index.json">⬇ JSON</a>
       </div>
     </div>
   </header>
 
-  <div class="tsa-kpi-strip" aria-label="波段報告核心摘要">
+  <div id="zzError" class="zz-error" role="alert"></div>
+
+  <div class="tsa-kpi-strip" aria-label="波段日報核心摘要">
     <div class="tsa-kpi">
-      <div class="tsa-kpi-label">H1 主窗確認覆蓋</div>
-      <div class="tsa-kpi-val">33 / 33 隻</div>
-      <div class="kpi-sub">2026-11-19 → 2026-11-24</div>
+      <div class="tsa-kpi-label">數據截至（伺服器時間）</div>
+      <div class="tsa-kpi-val" id="zzKpiCut">—</div>
+      <div class="kpi-sub" id="zzKpiCutSub">最後一根已收 H1 bar</div>
     </div>
     <div class="tsa-kpi">
-      <div class="tsa-kpi-label">H4 主窗確認波段</div>
-      <div class="tsa-kpi-val">14 / 33 隻</div>
-      <div class="kpi-sub">24 燭短窗（19 隻 0 段）</div>
+      <div class="tsa-kpi-label">同步到最新嘅格數</div>
+      <div class="tsa-kpi-val" id="zzKpiSync">—</div>
+      <div class="kpi-sub">品種 × M1／H1／H4／D1</div>
     </div>
     <div class="tsa-kpi">
-      <div class="tsa-kpi-label">D1 原生歷史基線</div>
-      <div class="tsa-kpi-val">24 / 33 隻</div>
-      <div class="kpi-sub">314–522 燭 · 跨 4 組窗（9 隻缺料）</div>
+      <div class="tsa-kpi-label">H4 半年窗內有確認波段</div>
+      <div class="tsa-kpi-val" id="zzKpiH4">—</div>
+      <div class="kpi-sub">品種計</div>
     </div>
     <div class="tsa-kpi">
-      <div class="tsa-kpi-label">MT4 演算法對拍閘</div>
-      <div class="tsa-kpi-val gate-val">100% 全等</div>
-      <div class="kpi-sub">vs MT4 2050 燭 · 122/122 三元組</div>
+      <div class="tsa-kpi-label">確認波段合計</div>
+      <div class="tsa-kpi-val" id="zzKpiBands">—</div>
+      <div class="kpi-sub">M1＋H1＋H4</div>
     </div>
   </div>
 
   <div class="zz-toolbar tsa-card" role="group" aria-label="商品分組與即時搜尋">
     <div class="ctrl-grp" id="zzGrpBtns">
-      <button class="pill active" data-zgrp="ALL" type="button">全部 33 隻</button>
-      <button class="pill" data-zgrp="FX" type="button">外匯 28 隻</button>
-      <button class="pill" data-zgrp="XAU" type="button">黃金 5 隻</button>
+      <button class="pill active" data-zgrp="ALL" type="button">全部</button>
+      <button class="pill" data-zgrp="FX" type="button">外匯</button>
+      <button class="pill" data-zgrp="XAU" type="button">黃金</button>
     </div>
-    <label class="chk-lbl"><input id="zzOnlyH4" type="checkbox"> 只看 H4 已確認波段</label>
-    <label class="chk-lbl"><input id="zzOnlyD1" type="checkbox"> 只看有 D1 歷史基線</label>
+    <label class="chk-lbl"><input id="zzOnlyStale" type="checkbox"> 只看有未同步格（舊料）</label>
+    <label class="chk-lbl"><input id="zzOnlyH4" type="checkbox"> 只看 H4 有確認波段</label>
     <input id="zzSymSearch" class="search-in" type="search" placeholder="搜尋商品（如 JPY、EUR、XAU）…" aria-label="即時商品搜尋">
-    <span id="zzMatchCount" class="zz-count" aria-live="polite">顯示 33 / 33 隻</span>
+    <span id="zzMatchCount" class="zz-count" aria-live="polite">—</span>
     <div class="zz-jumps">
       <a class="tsa-btn tsa-btn-ghost" href="#zz-sec-main">① 3TF 主表</a>
       <a class="tsa-btn tsa-btn-ghost" href="#zz-sec-d1">② D1 基線表</a>
+      <a class="tsa-btn tsa-btn-ghost" href="#zz-sec-history">③ 歷史報告</a>
     </div>
   </div>
 
   <section class="zz-sec" id="zz-sec-main">
-    <h2>① 主表：33 隻 × 3TF 波段摘要（含 % 與 pips）<span class="sec-sub">雙層表頭與首欄商品凍結</span></h2>
+    <h2>① 主表：33 隻 × M1／H1／H4 波段摘要<span class="sec-sub">雙層表頭與首欄商品凍結</span></h2>
     <div class="tsa-table-wrap zz-wrap" role="region" aria-label="3TF 波段摘要主表" tabindex="0">
       <table class="tsa-table zz-table" id="zzMainTable">
         <thead>
-          <tr><th rowspan="2" class="sticky-col">商品</th><th colspan="5">H1（主窗）</th><th colspan="5">H4（主窗）</th><th colspan="2">D1 主窗</th><th colspan="2">D1 歷史基線</th></tr>
-          <tr class="sub-hdr"><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>末段／最大幅</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>末段／最大幅</th><th>燭數</th><th>狀態</th><th>段數（升/跌）</th><th>均幅(pips)</th></tr>
+          <tr><th rowspan="2" class="sticky-col">商品</th><th colspan="6">M1（5 個交易日）</th><th colspan="6">H1（30 日）</th><th colspan="6">H4（180 日）</th></tr>
+          <tr class="sub-hdr"><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅(pips)</th><th>末段</th><th>確認 pivot 距今(根)</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅(pips)</th><th>末段</th><th>確認 pivot 距今(根)</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅(pips)</th><th>末段</th><th>確認 pivot 距今(根)</th></tr>
         </thead>
-        <tbody>
-          <tr data-sym="AUDCAD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDCAD</td><td>87</td><td>6（3/3）</td><td>0.696%</td><td>66.3</td><td><span class='dir-dn'>↓</span> 0.9333% <span class='sub'>(89.3p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>34（17/17）</td><td>231.4</td></tr>
-          <tr data-sym="AUDCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDCHF</td><td>87</td><td>6（3/3）</td><td>0.8573%</td><td>47.9</td><td><span class='dir-dn'>↓</span> 1.4693% <span class='sub'>(82.7p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>20（10/10）</td><td>160.5</td></tr>
-          <tr data-sym="AUDJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDJPY</td><td>87</td><td>5（3/2）</td><td>1.0285%</td><td>108.3</td><td><span class='dir-up'>↑</span> 1.2093% <span class='sub'>(126.8p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>26（13/13）</td><td>560.7</td></tr>
-          <tr data-sym="AUDNZD" data-grp="FX" data-h4ok="0" data-d1ok="0"><td class='sym'>AUDNZD</td><td>87</td><td>6（3/3）</td><td>0.4687%</td><td>56.9</td><td><span class='dir-dn'>↓</span> 0.8887% <span class='sub'>(107.4p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="AUDUSD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDUSD</td><td>87</td><td>5（3/2）</td><td>0.8431%</td><td>56.0</td><td><span class='dir-up'>↑</span> 1.1045% <span class='sub'>(73.8p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>39（19/20）</td><td>241.2</td></tr>
-          <tr data-sym="CADCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>CADCHF</td><td>87</td><td>2（1/1）</td><td>0.7348%</td><td>43.0</td><td><span class='dir-dn'>↓</span> 0.7407% <span class='sub'>(43.5p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>33（16/17）</td><td>180.5</td></tr>
-          <tr data-sym="CADJPY" data-grp="FX" data-h4ok="0" data-d1ok="0"><td class='sym'>CADJPY</td><td>87</td><td>3（2/1）</td><td>0.7726%</td><td>85.5</td><td><span class='dir-up'>↑</span> 1.015% <span class='sub'>(112.2p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="CHFJPY" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>CHFJPY</td><td>87</td><td>3（2/1）</td><td>0.9405%</td><td>177.7</td><td><span class='dir-up'>↑</span> 1.175% <span class='sub'>(221.5p)</span></td><td>24</td><td>2（1/1）</td><td>0.9997%</td><td>189.1</td><td><span class='dir-up'>↑</span> 1.175% <span class='sub'>(221.5p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>24（12/12）</td><td>651.7</td></tr>
-          <tr data-sym="EURAUD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURAUD</td><td>87</td><td>6（3/3）</td><td>0.6437%</td><td>106.1</td><td><span class='dir-up'>↑</span> 1.0066% <span class='sub'>(167.0p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>31（15/16）</td><td>577.0</td></tr>
-          <tr data-sym="EURCAD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>EURCAD</td><td>87</td><td>4（2/2）</td><td>0.5139%</td><td>80.7</td><td><span class='dir-dn'>↓</span> 0.7369% <span class='sub'>(116.1p)</span></td><td>24</td><td>1（0/1）</td><td>0.7369%</td><td>116.1</td><td><span class='dir-dn'>↓</span> 0.7369% <span class='sub'>(116.1p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>35（17/18）</td><td>365.5</td></tr>
-          <tr data-sym="EURCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURCHF</td><td>87</td><td>4（2/2）</td><td>0.4764%</td><td>43.9</td><td><span class='dir-dn'>↓</span> 0.6727% <span class='sub'>(62.1p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>35（17/18）</td><td>165.6</td></tr>
-          <tr data-sym="EURGBP" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURGBP</td><td>87</td><td>5（2/3）</td><td>0.2764%</td><td>23.1</td><td><span class='dir-dn'>↓</span> 0.3292% <span class='sub'>(27.6p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>26（13/13）</td><td>181.8</td></tr>
-          <tr data-sym="EURJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURJPY</td><td>87</td><td>3（2/1）</td><td>0.9208%</td><td>160.3</td><td><span class='dir-up'>↑</span> 1.0608% <span class='sub'>(185.7p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>23（11/12）</td><td>745.2</td></tr>
-          <tr data-sym="EURNZD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>EURNZD</td><td>87</td><td>5（2/3）</td><td>0.5692%</td><td>113.9</td><td><span class='dir-dn'>↓</span> 0.9122% <span class='sub'>(181.8p)</span></td><td>24</td><td>1（0/1）</td><td>0.6628%</td><td>133.3</td><td><span class='dir-dn'>↓</span> 0.6628% <span class='sub'>(133.3p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>31（15/16）</td><td>558.2</td></tr>
-          <tr data-sym="EURUSD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>EURUSD</td><td>87</td><td>5（3/2）</td><td>0.6157%</td><td>67.5</td><td><span class='dir-up'>↑</span> 1.1385% <span class='sub'>(125.3p)</span></td><td>24</td><td>1（0/1）</td><td>1.1385%</td><td>125.3</td><td><span class='dir-dn'>↓</span> 1.1385% <span class='sub'>(125.3p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>29（14/15）</td><td>378.5</td></tr>
-          <tr data-sym="GBPAUD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPAUD</td><td>87</td><td>4（2/2）</td><td>0.704%</td><td>138.6</td><td><span class='dir-up'>↑</span> 0.852% <span class='sub'>(167.2p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>27（14/13）</td><td>669.2</td></tr>
-          <tr data-sym="GBPCAD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>GBPCAD</td><td>87</td><td>5（2/3）</td><td>0.41%</td><td>77.0</td><td><span class='dir-dn'>↓</span> 0.6101% <span class='sub'>(114.8p)</span></td><td>24</td><td>1（0/1）</td><td>0.6101%</td><td>114.8</td><td><span class='dir-dn'>↓</span> 0.6101% <span class='sub'>(114.8p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>32（16/16）</td><td>476.2</td></tr>
-          <tr data-sym="GBPCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPCHF</td><td>87</td><td>2（1/1）</td><td>0.4655%</td><td>51.1</td><td><span class='dir-dn'>↓</span> 0.5046% <span class='sub'>(55.5p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>29（14/15）</td><td>315.5</td></tr>
-          <tr data-sym="GBPJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPJPY</td><td>87</td><td>3（2/1）</td><td>0.974%</td><td>202.5</td><td><span class='dir-up'>↑</span> 1.0268% <span class='sub'>(214.8p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>21（11/10）</td><td>756.1</td></tr>
-          <tr data-sym="GBPNZD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPNZD</td><td>87</td><td>5（2/3）</td><td>0.5011%</td><td>119.7</td><td><span class='dir-dn'>↓</span> 0.8961% <span class='sub'>(213.2p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>27（13/14）</td><td>661.8</td></tr>
-          <tr data-sym="GBPUSD" data-grp="FX" data-h4ok="1" data-d1ok="0"><td class='sym'>GBPUSD</td><td>87</td><td>5（3/2）</td><td>0.6469%</td><td>84.7</td><td><span class='dir-up'>↑</span> 1.0134% <span class='sub'>(133.2p)</span></td><td>24</td><td>1（0/1）</td><td>1.0134%</td><td>133.2</td><td><span class='dir-dn'>↓</span> 1.0134% <span class='sub'>(133.2p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="NZDCAD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>NZDCAD</td><td>87</td><td>4（2/2）</td><td>0.6336%</td><td>49.8</td><td><span class='dir-dn'>↓</span> 1.0417% <span class='sub'>(82.2p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>35（18/17）</td><td>228.9</td></tr>
-          <tr data-sym="NZDCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>NZDCHF</td><td>87</td><td>4（2/2）</td><td>0.7635%</td><td>35.2</td><td><span class='dir-dn'>↓</span> 1.4999% <span class='sub'>(69.6p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>30（15/15）</td><td>193.4</td></tr>
-          <tr data-sym="NZDJPY" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>NZDJPY</td><td>87</td><td>3（2/1）</td><td>0.9544%</td><td>82.8</td><td><span class='dir-up'>↑</span> 1.1699% <span class='sub'>(101.1p)</span></td><td>24</td><td>1（1/0）</td><td>1.1699%</td><td>101.1</td><td><span class='dir-up'>↑</span> 1.1699% <span class='sub'>(101.1p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>34（17/17）</td><td>401.9</td></tr>
-          <tr data-sym="NZDUSD" data-grp="FX" data-h4ok="1" data-d1ok="0"><td class='sym'>NZDUSD</td><td>87</td><td>3（2/1）</td><td>1.051%</td><td>57.6</td><td><span class='dir-up'>↑</span> 1.4279% <span class='sub'>(78.7p)</span></td><td>24</td><td>1（1/0）</td><td>1.0602%</td><td>57.6</td><td><span class='dir-up'>↑</span> 1.0602% <span class='sub'>(57.6p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="USDCAD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>USDCAD</td><td>87</td><td>5（2/3）</td><td>0.4817%</td><td>69.1</td><td><span class='dir-dn'>↓</span> 0.8273% <span class='sub'>(119.0p)</span></td><td>24</td><td>1（0/1）</td><td>0.8273%</td><td>119.0</td><td><span class='dir-dn'>↓</span> 0.8273% <span class='sub'>(119.0p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td>31（15/16）</td><td>334.1</td></tr>
-          <tr data-sym="USDCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>USDCHF</td><td>87</td><td>5（2/3）</td><td>0.6993%</td><td>58.9</td><td><span class='dir-dn'>↓</span> 1.012% <span class='sub'>(85.3p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>28（14/14）</td><td>281.6</td></tr>
-          <tr data-sym="USDJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>USDJPY</td><td>87</td><td>3（2/1）</td><td>0.5631%</td><td>89.4</td><td><span class='dir-up'>↑</span> 0.6887% <span class='sub'>(109.1p)</span></td><td>24</td><td class='na' title='窗內未形成確認波段'>0（0/0）</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td>5</td><td class='na'>N/A（窗不足）</td><td>28（14/14）</td><td>639.1</td></tr>
-          <tr data-sym="XAUAUD" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUAUD</td><td>84</td><td>2（1/1）</td><td>4.4914%</td><td>2421.3</td><td><span class='dir-dn'>↓</span> 5.2073% <span class='sub'>(2747.1p)</span></td><td>24</td><td>1（0/1）</td><td>3.7755%</td><td>2095.5</td><td><span class='dir-dn'>↓</span> 3.7755% <span class='sub'>(2095.5p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="XAUEUR" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUEUR</td><td>84</td><td>2（1/1）</td><td>4.9196%</td><td>1609.5</td><td><span class='dir-dn'>↓</span> 5.6471% <span class='sub'>(1804.1p)</span></td><td>24</td><td>1（0/1）</td><td>4.1921%</td><td>1414.9</td><td><span class='dir-dn'>↓</span> 4.1921% <span class='sub'>(1414.9p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="XAUGBP" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUGBP</td><td>84</td><td>2（1/1）</td><td>4.8811%</td><td>1337.3</td><td><span class='dir-dn'>↓</span> 5.5167% <span class='sub'>(1476.1p)</span></td><td>24</td><td>1（0/1）</td><td>4.2454%</td><td>1198.6</td><td><span class='dir-dn'>↓</span> 4.2454% <span class='sub'>(1198.6p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="XAUJPY" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUJPY</td><td>84</td><td>2（1/1）</td><td>4.9564%</td><td>2817.8</td><td><span class='dir-dn'>↓</span> 5.9063% <span class='sub'>(3279.5p)</span></td><td>24</td><td>1（0/1）</td><td>4.0065%</td><td>2356.0</td><td><span class='dir-dn'>↓</span> 4.0065% <span class='sub'>(2356.0p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-          <tr data-sym="XAUUSD" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUUSD</td><td>84</td><td>2（1/1）</td><td>4.6044%</td><td>1649.0</td><td><span class='dir-dn'>↓</span> 5.3347% <span class='sub'>(1868.6p)</span></td><td>24</td><td>1（0/1）</td><td>3.8741%</td><td>1429.4</td><td><span class='dir-dn'>↓</span> 3.8741% <span class='sub'>(1429.4p)</span></td><td>5</td><td class='na'>N/A（窗不足）</td><td class='na'>N/A（缺料）</td><td class='na'>—</td></tr>
-        </tbody>
+        <tbody id="zzMainBody"><tr><td class="sym" colspan="19"><div class="zz-state">載入中…</div></td></tr></tbody>
       </table>
       <div id="zzMainEmpty" class="empty-msg">沒有符合當前篩選條件的商品。</div>
     </div>
   </section>
 
   <section class="zz-sec" id="zz-sec-d1">
-    <h2>② D1 歷史基線明細（24 隻原生 D1 燭＋9 隻缺料標記）<span class="sec-sub">各商品實測日期窗與最大波幅對照</span></h2>
+    <h2>② D1 歷史基線（原生 D1，3 年窗）<span class="sec-sub">各商品實測日期窗與波段統計</span></h2>
     <div class="tsa-table-wrap zz-wrap" role="region" aria-label="D1 歷史基線明細表" tabindex="0">
       <table class="tsa-table zz-table" id="zzD1Table">
         <thead>
-          <tr><th class="sticky-col">商品</th><th>實測日期窗</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>均幅(pips)</th><th>最大幅%</th><th>最大幅(pips)</th><th>末段</th><th>狀態</th></tr>
+          <tr><th class="sticky-col">商品</th><th>日期窗</th><th>燭數</th><th>段數（升/跌）</th><th>均幅%</th><th>最大幅%</th><th>均幅(pips)</th><th>最大幅(pips)</th><th>末段</th><th>確認 pivot 距今(燭)</th></tr>
         </thead>
-        <tbody>
-          <tr data-sym="AUDCAD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDCAD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>34（17/17）</td><td>2.567%</td><td>231.4</td><td>7.5556%</td><td>689.8</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="AUDCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDCHF</td><td>2025-04-25→2026-04-26</td><td>314</td><td>20（10/10）</td><td>3.0238%</td><td>160.5</td><td>4.5493%</td><td>233.6</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="AUDJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDJPY</td><td>2024-06-19→2026-01-30</td><td>507</td><td>26（13/13）</td><td>5.771%</td><td>560.7</td><td>17.5964%</td><td>1924.5</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="AUDUSD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>AUDUSD</td><td>2024-08-30→2026-04-30</td><td>522</td><td>39（19/20）</td><td>3.6957%</td><td>241.2</td><td>10.162%</td><td>600.9</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="CADCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>CADCHF</td><td>2024-06-19→2026-01-30</td><td>507</td><td>33（16/17）</td><td>2.9719%</td><td>180.5</td><td>8.6506%</td><td>573.8</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="CHFJPY" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>CHFJPY</td><td>2024-06-19→2026-01-30</td><td>506</td><td>24（12/12）</td><td>3.675%</td><td>651.7</td><td>8.1366%</td><td>1399.8</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURAUD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURAUD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>31（15/16）</td><td>3.3674%</td><td>577.0</td><td>8.8322%</td><td>1505.8</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURCAD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>EURCAD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>35（17/18）</td><td>2.3643%</td><td>365.5</td><td>7.5623%</td><td>1114.8</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURCHF</td><td>2024-08-30→2026-04-30</td><td>522</td><td>35（17/18）</td><td>1.7723%</td><td>165.6</td><td>4.3156%</td><td>415.7</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURGBP" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURGBP</td><td>2024-06-19→2026-01-30</td><td>507</td><td>26（13/13）</td><td>2.139%</td><td>181.8</td><td>5.0871%</td><td>423.0</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>EURJPY</td><td>2024-06-19→2026-01-30</td><td>507</td><td>23（11/12）</td><td>4.4952%</td><td>745.2</td><td>11.9877%</td><td>2102.9</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURNZD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>EURNZD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>31（15/16）</td><td>2.9292%</td><td>558.2</td><td>7.0148%</td><td>1311.5</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="EURUSD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>EURUSD</td><td>2024-08-30→2026-04-30</td><td>522</td><td>29（14/15）</td><td>3.393%</td><td>378.5</td><td>7.8274%</td><td>840.1</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="GBPAUD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPAUD</td><td>2024-08-30→2026-04-30</td><td>522</td><td>27（14/13）</td><td>3.3188%</td><td>669.2</td><td>10.2179%</td><td>2006.5</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="GBPCAD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>GBPCAD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>32（16/16）</td><td>2.617%</td><td>476.2</td><td>6.2378%</td><td>1102.5</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="GBPCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPCHF</td><td>2024-06-19→2026-01-30</td><td>507</td><td>29（14/15）</td><td>2.8454%</td><td>315.5</td><td>7.6533%</td><td>890.2</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="GBPJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPJPY</td><td>2024-10-23→2026-04-30</td><td>476</td><td>21（11/10）</td><td>3.8241%</td><td>756.1</td><td>7.9311%</td><td>1578.8</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="GBPNZD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>GBPNZD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>27（13/14）</td><td>2.9587%</td><td>661.8</td><td>5.2241%</td><td>1220.0</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="NZDCAD" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>NZDCAD</td><td>2024-06-19→2026-01-30</td><td>506</td><td>35（18/17）</td><td>2.7993%</td><td>228.9</td><td>6.2672%</td><td>511.6</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="NZDCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>NZDCHF</td><td>2024-06-19→2026-01-30</td><td>506</td><td>30（15/15）</td><td>3.886%</td><td>193.4</td><td>10.5404%</td><td>582.4</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="NZDJPY" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>NZDJPY</td><td>2024-06-19→2026-01-30</td><td>507</td><td>34（17/17）</td><td>4.5509%</td><td>401.9</td><td>16.1408%</td><td>1598.2</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="USDCAD" data-grp="FX" data-h4ok="1" data-d1ok="1"><td class='sym'>USDCAD</td><td>2024-06-19→2026-01-30</td><td>507</td><td>31（15/16）</td><td>2.3967%</td><td>334.1</td><td>7.8068%</td><td>1047.6</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="USDCHF" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>USDCHF</td><td>2024-10-23→2026-04-30</td><td>476</td><td>28（14/14）</td><td>3.3965%</td><td>281.6</td><td>9.213%</td><td>815.8</td><td><span class='dir-up'>↑</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="USDJPY" data-grp="FX" data-h4ok="0" data-d1ok="1"><td class='sym'>USDJPY</td><td>2024-08-30→2026-04-30</td><td>522</td><td>28（14/14）</td><td>4.2771%</td><td>639.1</td><td>10.2475%</td><td>1430.3</td><td><span class='dir-dn'>↓</span></td><td><span class='tsa-badge tsa-badge-green'>OK</span></td></tr>
-          <tr data-sym="AUDNZD" data-grp="FX" data-h4ok="0" data-d1ok="0"><td class='sym'>AUDNZD</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="CADJPY" data-grp="FX" data-h4ok="0" data-d1ok="0"><td class='sym'>CADJPY</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="GBPUSD" data-grp="FX" data-h4ok="1" data-d1ok="0"><td class='sym'>GBPUSD</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="NZDUSD" data-grp="FX" data-h4ok="1" data-d1ok="0"><td class='sym'>NZDUSD</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="XAUAUD" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUAUD</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="XAUEUR" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUEUR</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="XAUGBP" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUGBP</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="XAUJPY" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUJPY</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-          <tr data-sym="XAUUSD" data-grp="XAU" data-h4ok="1" data-d1ok="0"><td class='sym'>XAUUSD</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'>—</td><td class='na'><span class='na-pill'>N/A</span></td></tr>
-        </tbody>
+        <tbody id="zzD1Body"><tr><td class="sym" colspan="10"><div class="zz-state">載入中…</div></td></tr></tbody>
       </table>
       <div id="zzD1Empty" class="empty-msg">沒有符合當前篩選條件的商品。</div>
     </div>
   </section>
 
+  <section class="zz-sec" id="zz-sec-history">
+    <h2>③ 歷史報告<span class="sec-sub">撳日期可以用同一版面睇該期數據</span></h2>
+    <ol class="zz-hist" id="zzHistory"><li>載入中…</li></ol>
+    <p><button class="tsa-btn tsa-btn-ghost zz-back" id="zzBackLatest" type="button">↩ 返最新一期</button></p>
+  </section>
+
   <details class="tsa-methodology" open>
     <summary>料源與假設聲明（如實）</summary>
     <div class="note-body">
-      · H1/H4＝AC_M1_33_20261119_1124_gap.zip M1 raw dump UTC 對齊聚合（衍生 bars，非終端原生 TF 燭）；原生 33×3TF 料源通道到位後以同管線重跑替換。<br>
-      · H4 主窗僅 24 根燭，目前 19/33 隻未形成確認波段（0 段），屬短窗限制而非漏算。<br>
-      · point／digits／pip 按 MT4 慣例推定並逐隻寫入 JSON：FX 5 位（1 pip=0.0001）、FX-JPY 3 位（1 pip=0.01）、XAU 2 位（1 pip=0.10）、XAUJPY 0 位（1 pip=10），統一採 1 pip = 10 × point；Deviation = 5 points。<br>
-      · D1 主窗 N/A 屬料源限制（M1 窗僅 4–6 日燭 &lt; Depth+1=13）；表②改以 parquet 歷史基線替代（parquet 原生 D1，24 隻跨 4 組日期窗，總跨度 2024-06-19 → 2026-04-30，314–522 燭／隻，各商品日期區間不一，橫向比較時請留意窗差）。<br>
-      · ZigZag 屬重繪指標，末段 pivot 隨新燭更新（MT4 dump 實證同語義）；本報告為窗內確認 pivot 口徑。<br>
-      · 數據 JSON：<a href="zigzag_report_20261204.json"><code>zigzag_report_20261204.json</code></a>（H1／H4／D1 歷史基線均含逐段 <code>band_detail</code> 與 <code>amp_pips</code>，供 Scanner EA／卡號 76 守門分流 P3 接入）。
+      · 料源係本機 MT5 終端原生 bar；時間係 broker 伺服器牆鐘（EET，UTC+2／夏令 UTC+3），冇做時區平移。<br>
+      · 未同步到最新嘅格（橙色燭數，滑鼠顯示最後 bar 時間）：<span id="zzStaleList">—</span>——屬舊料，如實標，唔補數、唔扮新。<br>
+      · pips 跟老闆 2026-12-18 裁決：外匯 1 pip＝倒數第二位、黃金一律 0.01、其他 10^-digits。2026-12-04 首版用「1 pip＝10×point」，黃金數字相差 10 倍，屬口徑更正。<br>
+      · ZigZag 係重繪指標：末段 pivot 會隨新燭改動。「確認 pivot 距今」只計後面已經有夠 12 根燭嘅 pivot；最尾未夠 12 根嘅暫定 pivot 只記錄喺 JSON（<code>provisional</code>）。<br>
+      · 每日 09:05 HKT 自動跑批（#104，腳本 <code>scripts/zigzag_daily.py</code>）；冇新已收 H1 bar（週末／假期）就唔出新一期。<br>
+      · 版面係固定嘅設計系統頁，數據由 <code>reports_index.json</code> 指去最新一期 JSON 動態載入；跑批只寫 JSON，唔會覆寫本頁。
     </div>
   </details>
-  <p class="footer-meta">ZCODE_w（首版）＋ AGY（[本機] 審查修正 PR）｜Issue 104 ZigZag 產品線 P2</p>
+  <p class="footer-meta">ZCODE（本機 lane）｜#104 ZigZag 產品線續線：每日波段報告｜首版（2026-12-04）：<a href="first_version_20261204.html">頁面</a>・<a href="zigzag_report_20261204.json">JSON</a></p>
 </div>
 <script>
-(function() {
-  var curGrp = 'ALL';
-  var onlyH4 = false;
-  var onlyD1 = false;
-  var curQuery = '';
+(function () {
+  var TFS = ['M1', 'H1', 'H4'];
+  var STALE_WARN_DAYS = 4;        // weekend + one public holiday is normal; longer means the pipeline is behind
+  var state = { grp: 'ALL', onlyStale: false, onlyH4: false, q: '', report: null, history: [], current: '' };
 
-  var grpWrap = document.getElementById('zzGrpBtns');
-  var chkH4 = document.getElementById('zzOnlyH4');
-  var chkD1 = document.getElementById('zzOnlyD1');
-  var searchIn = document.getElementById('zzSymSearch');
-  var countEl = document.getElementById('zzMatchCount');
-  var mainRows = [].slice.call(document.querySelectorAll('#zzMainTable tbody tr'));
-  var d1Rows = [].slice.call(document.querySelectorAll('#zzD1Table tbody tr'));
-  var mainEmpty = document.getElementById('zzMainEmpty');
-  var d1Empty = document.getElementById('zzD1Empty');
-  var totalCount = mainRows.length;
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pct(v) { return v === null || v === undefined ? '—' : v + '%'; }
+  function pips(v) { return v === null || v === undefined ? '—' : Number(v).toFixed(1); }
+  function ago(st) { return st && st.last_confirmed ? st.last_confirmed.bars_ago : '—'; }
+  function dir(d) {
+    if (d === 'up') return '<span class="dir-up">↑</span>';
+    if (d === 'down') return '<span class="dir-dn">↓</span>';
+    return '—';
+  }
+  function na(text, title) {
+    return '<td class="na"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + text + '</td>';
+  }
+  function group(sym) { return sym.indexOf('XAU') === 0 ? 'XAU' : 'FX'; }
 
+  // data_cut "YYYY-MM-DDTHH:MM" is broker server wall-clock; only a day-level age matters here
+  function dataAgeDays(report, now) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec((report && report.data_cut) || '');
+    if (!m) return null;
+    return Math.floor((now - Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) / 86400000);
+  }
+
+  function tfCells(st) {
+    if (!st) return na('—') + na('—') + na('—') + na('—') + na('—') + na('—');
+    var title = st.stale ? '最後 bar ' + st.last + '（未同步到最新，屬舊料）' : '';
+    var bars = '<td' + (st.stale ? ' class="stale"' : '') + (title ? ' title="' + esc(title) + '"' : '') + '>' + (st.bars || 0) + '</td>';
+    if (!st.bands) return bars + na('0（0/0）', '窗內未形成確認波段') + na('—') + na('—') + na('—') + na('—');
+    return bars + '<td>' + st.bands + '（' + st.up + '/' + st.down + '）</td><td>' + pct(st.avg_amp_pct) + '</td><td>' + pips(st.max_amp_pips) + '</td><td>' + dir(st.last_dir) + '</td><td>' + ago(st) + '</td>';
+  }
+
+  function mainRow(sym, rec) {
+    var head = '<tr data-sym="' + esc(sym) + '" data-grp="' + group(sym) + '"';
+    if (!rec || rec.status === 'ERR') {
+      return head + ' data-stale="1" data-h4ok="0"><td class="sym">' + esc(sym) + '</td><td class="na stale" colspan="18">ERR：' + esc((rec && rec.reason) || '冇料') + '</td></tr>';
+    }
+    var stale = TFS.some(function (tf) { return !!(rec[tf] && rec[tf].stale); });
+    var h4ok = !!(rec.H4 && rec.H4.bands > 0);
+    return head + ' data-stale="' + (stale ? 1 : 0) + '" data-h4ok="' + (h4ok ? 1 : 0) + '"><td class="sym">' + esc(sym) + '</td>' + TFS.map(function (tf) { return tfCells(rec[tf]); }).join('') + '</tr>';
+  }
+
+  function d1Row(sym, rec) {
+    var st = rec && !rec.status ? rec.D1 : null;
+    var head = '<tr data-sym="' + esc(sym) + '" data-grp="' + group(sym) + '" data-stale="' + (st && st.stale ? 1 : 0) + '" data-h4ok="0">';
+    if (!st) return head + '<td class="sym">' + esc(sym) + '</td>' + na('—') + na('—') + na('—') + na('—') + na('—') + na('—') + na('—') + na('—') + na('<span class="na-pill">N/A</span>') + '</tr>';
+    var cls = st.stale ? ' class="stale"' : '';
+    var stats = st.bands
+      ? '<td>' + st.bands + '（' + st.up + '/' + st.down + '）</td><td>' + pct(st.avg_amp_pct) + '</td><td>' + pct(st.max_amp_pct) + '</td><td>' + pips(st.avg_amp_pips) + '</td><td>' + pips(st.max_amp_pips) + '</td>'
+      : na('0（0/0）') + na('—') + na('—') + na('—') + na('—');
+    return head + '<td class="sym">' + esc(sym) + '</td><td' + cls + '>' + esc(st.first || '—') + ' → ' + esc(st.last || '—') + '</td><td>' + (st.bars || 0) + '</td>' + stats +
+      '<td>' + dir(st.last_dir) + '</td><td>' + ago(st) + '</td></tr>';
+  }
+
+  function kpiValues(report) {
+    var syms = report.symbols || {};
+    var keys = Object.keys(syms);
+    var s = report.summary || {};
+    var h4 = 0, bands = 0;
+    keys.forEach(function (k) {
+      var r = syms[k] || {};
+      if (r.H4 && r.H4.bands > 0) h4++;
+      TFS.forEach(function (tf) { bands += (r[tf] && r[tf].bands) || 0; });
+    });
+    var cells = s.cells === undefined ? keys.length * 4 : s.cells;
+    var staleCells = s.stale_cells === undefined ? 0 : s.stale_cells;
+    return {
+      cut: (report.data_cut || '').slice(11, 16) || '—',
+      sync: (cells - staleCells) + ' / ' + cells,
+      h4: h4 + ' / ' + (s.symbols === undefined ? keys.length : s.symbols),
+      bands: String(bands)
+    };
+  }
+
+  function fetchJson(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(url + ' HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  function showError(msg) {
+    var box = $('zzError');
+    box.innerHTML = '日報數據載入失敗（' + esc(msg) + '）。可以直接開 <a href="reports_index.json">reports_index.json</a> 查每一期嘅 JSON。';
+    box.style.display = 'block';
+    if (!state.report) $('zzAsOf').textContent = '載入失敗';     // otherwise the heading still describes the report on screen
+  }
+
+  function renderHistory() {
+    $('zzHistory').innerHTML = state.history.map(function (h) {
+      if (h.first_version) {
+        return '<li>2026-12-04 首版（一次性，M1 zip 聚合；pips 口徑同之後唔同）：<a href="first_version_20261204.html">頁面</a>｜<a href="zigzag_report_20261204.json">JSON</a></li>';
+      }
+      var act = h.file === state.current ? ' class="active"' : '';
+      return '<li' + act + '><a href="#" class="zz-pick" data-file="' + esc(h.file) + '">' + esc(h.date) + '</a>（數據截至 ' + esc((h.data_cut || '').slice(11, 16)) + ' 伺服器時間）｜<a href="' + esc(h.file) + '">JSON</a></li>';
+    }).join('');
+  }
+
+  function render(report) {
+    state.report = report;
+    var syms = report.symbols || {};
+    var keys = Object.keys(syms);
+    var k = kpiValues(report);
+    var w = report.windows || {};
+    var age = dataAgeDays(report, Date.now());
+    var p = report.params || {};
+    $('zzAsOf').textContent = keys.length + ' 隻 × M1／H1／H4（' + report.report_date + ' 期）';
+    document.title = 'ZigZag 波段日報 ' + report.report_date + '（' + keys.length + ' 隻 × M1／H1／H4）';
+    var staleChip = age === null ? '' : (age > STALE_WARN_DAYS
+      ? ' <span class="tsa-badge tsa-badge-red">數據已 ' + age + ' 日冇更新</span>'
+      : ' <span class="tsa-badge tsa-badge-green">' + (age === 0 ? '今日更新' : age + ' 日前更新') + '</span>');
+    $('zzHeroSub').innerHTML =
+      '數據截至 <b>' + esc(report.data_cut) + '</b>（最後一根已收 H1 bar，broker 伺服器時間）' + staleChip +
+      '｜M1 窗 ' + esc((w.M1 || {}).first) + ' → ' + esc((w.M1 || {}).last) +
+      '｜H1 窗 ' + esc((w.H1 || {}).first) + ' → ' + esc((w.H1 || {}).last) +
+      '｜H4 窗 ' + esc((w.H4 || {}).first) + ' → ' + esc((w.H4 || {}).last);
+    $('zzGenerated').textContent = '生成 ' + report.generated_at;
+    $('zzParams').textContent = 'Depth ' + p.depth + ' / Dev ' + p.deviation_points + ' / Backstep ' + p.backstep;
+    $('zzJsonLink').href = report.file_name || state.current;
+    $('zzKpiCut').textContent = k.cut;
+    $('zzKpiCutSub').textContent = report.data_cut + '（伺服器時間）';
+    $('zzKpiSync').textContent = k.sync;
+    $('zzKpiH4').textContent = k.h4;
+    $('zzKpiBands').textContent = k.bands;
+    $('zzMainBody').innerHTML = keys.map(function (s) { return mainRow(s, syms[s]); }).join('');
+    $('zzD1Body').innerHTML = keys.map(function (s) { return d1Row(s, syms[s]); }).join('');
+    var sl = (report.summary || {}).stale_list || [];
+    $('zzStaleList').textContent = sl.length ? sl.slice(0, 12).join('、') + (sl.length > 12 ? '…' : '') : '無';
+    var latest = state.history.filter(function (h) { return !h.first_version; })[0];
+    $('zzBackLatest').style.display = latest && latest.file !== state.current ? 'inline-flex' : 'none';
+    renderHistory();
+    applyZzFilter();
+    syncHeaderTop();
+  }
+
+  function loadReport(file) {
+    state.current = file;
+    return fetchJson(file).then(function (rep) {
+      rep.file_name = file;
+      render(rep);
+    });
+  }
+
+  // ---------- filters (same behaviour as the first-version page) ----------
   function matchRow(tr, q) {
     var grp = tr.getAttribute('data-grp') || '';
     var sym = (tr.getAttribute('data-sym') || '').toUpperCase();
+    var stale = tr.getAttribute('data-stale') === '1';
     var h4ok = tr.getAttribute('data-h4ok') === '1';
-    var d1ok = tr.getAttribute('data-d1ok') === '1';
-    if (curGrp !== 'ALL' && grp !== curGrp) return false;
-    if (onlyH4 && !h4ok) return false;
-    if (onlyD1 && !d1ok) return false;
+    if (state.grp !== 'ALL' && grp !== state.grp) return false;
+    if (state.onlyStale && !stale) return false;
+    if (state.onlyH4 && !h4ok) return false;
     if (q && sym.indexOf(q) === -1) return false;
     return true;
   }
 
   function applyZzFilter() {
-    var q = curQuery.trim().toUpperCase();
-    var visMain = 0;
-    for (var i = 0; i < mainRows.length; i++) {
-      var ok = matchRow(mainRows[i], q);
-      mainRows[i].classList.toggle('hidden-row', !ok);
-      if (ok) visMain++;
-    }
-    var visD1 = 0;
-    for (var j = 0; j < d1Rows.length; j++) {
-      var ok2 = matchRow(d1Rows[j], q);
-      d1Rows[j].classList.toggle('hidden-row', !ok2);
-      if (ok2) visD1++;
-    }
-    if (countEl) countEl.textContent = '顯示 ' + visMain + ' / ' + totalCount + ' 隻';
-    if (mainEmpty) mainEmpty.style.display = visMain === 0 ? 'block' : 'none';
-    if (d1Empty) d1Empty.style.display = visD1 === 0 ? 'block' : 'none';
+    var q = state.q.trim().toUpperCase();
+    var mainRows = [].slice.call(document.querySelectorAll('#zzMainBody tr'));
+    var d1Rows = [].slice.call(document.querySelectorAll('#zzD1Body tr'));
+    var visMain = 0, visD1 = 0;
+    mainRows.forEach(function (tr) { var ok = matchRow(tr, q); tr.classList.toggle('hidden-row', !ok); if (ok) visMain++; });
+    d1Rows.forEach(function (tr) { var ok = matchRow(tr, q); tr.classList.toggle('hidden-row', !ok); if (ok) visD1++; });
+    if (mainRows.length && $('zzMatchCount')) $('zzMatchCount').textContent = '顯示 ' + visMain + ' / ' + mainRows.length + ' 隻';
+    $('zzMainEmpty').style.display = (mainRows.length && visMain === 0) ? 'block' : 'none';
+    $('zzD1Empty').style.display = (d1Rows.length && visD1 === 0) ? 'block' : 'none';
+    return { main: visMain, d1: visD1, total: mainRows.length };
   }
 
-  if (grpWrap) {
-    grpWrap.addEventListener('click', function(e) {
+  function syncHeaderTop() {
+    var tbl = $('zzMainTable');
+    if (!tbl || !tbl.tHead || !tbl.tHead.rows[0]) return;
+    var h = tbl.tHead.rows[0].getBoundingClientRect().height;
+    if (h > 0) {
+      var ths = tbl.querySelectorAll('tr.sub-hdr th');
+      for (var i = 0; i < ths.length; i++) ths[i].style.top = Math.round(h) + 'px';
+    }
+  }
+
+  function init() {
+    var grpWrap = $('zzGrpBtns');
+    grpWrap.addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-zgrp]');
       if (!btn) return;
-      curGrp = btn.getAttribute('data-zgrp') || 'ALL';
+      state.grp = btn.getAttribute('data-zgrp') || 'ALL';
       var btns = grpWrap.querySelectorAll('.pill');
-      for (var i = 0; i < btns.length; i++) {
-        btns[i].classList.toggle('active', btns[i] === btn);
-      }
+      for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i] === btn);
       applyZzFilter();
     });
-  }
-  if (chkH4) {
-    chkH4.addEventListener('change', function() {
-      onlyH4 = !!chkH4.checked;
-      applyZzFilter();
+    $('zzOnlyStale').addEventListener('change', function () { state.onlyStale = this.checked; applyZzFilter(); });
+    $('zzOnlyH4').addEventListener('change', function () { state.onlyH4 = this.checked; applyZzFilter(); });
+    $('zzSymSearch').addEventListener('input', function () { state.q = this.value || ''; applyZzFilter(); });
+    $('zzHistory').addEventListener('click', function (e) {
+      var a = e.target.closest('a.zz-pick[data-file]');
+      if (!a) return;
+      e.preventDefault();
+      loadReport(a.getAttribute('data-file')).catch(function (err) { showError(err.message); });
     });
-  }
-  if (chkD1) {
-    chkD1.addEventListener('change', function() {
-      onlyD1 = !!chkD1.checked;
-      applyZzFilter();
+    $('zzBackLatest').addEventListener('click', function () {
+      var latest = state.history.filter(function (h) { return !h.first_version; })[0];
+      if (latest) loadReport(latest.file).catch(function (err) { showError(err.message); });
     });
-  }
-  if (searchIn) {
-    searchIn.addEventListener('input', function() {
-      curQuery = searchIn.value || '';
-      applyZzFilter();
-    });
+    if (typeof ResizeObserver !== 'undefined' && $('zzMainTable').tHead) {
+      new ResizeObserver(syncHeaderTop).observe($('zzMainTable').tHead);
+    }
+    window.addEventListener('resize', syncHeaderTop);
+
+    fetchJson('reports_index.json').then(function (idx) {
+      if (!Array.isArray(idx)) throw new Error('reports_index.json 格式唔啱');
+      state.history = idx;
+      renderHistory();
+      var latest = idx.filter(function (h) { return !h.first_version; })[0];
+      if (!latest) throw new Error('未有日報');
+      return loadReport(latest.file);
+    }).catch(function (err) { showError(err.message); });
   }
 
-  var mainTbl = document.getElementById('zzMainTable');
-  function syncHeaderTop() {
-    if (!mainTbl || !mainTbl.tHead || !mainTbl.tHead.rows[0]) return;
-    var h = mainTbl.tHead.rows[0].getBoundingClientRect().height;
-    if (h > 0) {
-      var subThs = mainTbl.querySelectorAll('tr.sub-hdr th');
-      for (var i = 0; i < subThs.length; i++) {
-        subThs[i].style.top = Math.round(h) + 'px';
-      }
-    }
-  }
-  syncHeaderTop();
-  if (typeof ResizeObserver !== 'undefined' && mainTbl && mainTbl.tHead) {
-    new ResizeObserver(syncHeaderTop).observe(mainTbl.tHead);
-  }
-  window.addEventListener('resize', syncHeaderTop);
-  window.addEventListener('load', syncHeaderTop);
+  window.ZZ_PAGE = { esc: esc, pct: pct, pips: pips, dataAgeDays: dataAgeDays, tfCells: tfCells, mainRow: mainRow, d1Row: d1Row,
+                     kpiValues: kpiValues, matchRow: matchRow, applyZzFilter: applyZzFilter, render: render, loadReport: loadReport,
+                     STALE_WARN_DAYS: STALE_WARN_DAYS, state: state };
+  init();
 })();
 </script>
 <script src="../sidebar.js"></script>
