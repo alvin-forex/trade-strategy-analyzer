@@ -177,6 +177,8 @@
     </head>
 
     <body class="staticrypt-body">
+<!-- #152 WP-A1：排名數據凍結止血標示（老闆 12-16 08:54 批；OC 12-20 指示即刻動工） -->
+        <div id="ranking-stale-banner" role="status" style="margin:0;padding:10px 16px;background:#7A2E2E;color:#ffffff;font:600 14px/1.5 -apple-system,'Segoe UI','Microsoft JhengHei',sans-serif;text-align:center;">⚠️ 數據截至 2026-11-14——排名評分自該日凍結，暫停更新中，數字僅供對照。</div>
 <!-- W-FINAL：NAV 之 #sidebar-container -->
 <div id="sidebar-container"></div>
 
@@ -834,7 +836,33 @@ exports.init = init;
             const templateConfig = {
                 rememberExpirationKey: "staticrypt_expiration" + rememberLayerSuffix,
                 rememberPassphraseKey: "staticrypt_passphrase" + rememberLayerSuffix,
-                replaceHtmlCallback: null,
+                // #152 WP-A1：解鎖後將密碼頁同一個「數據截至」止血標示帶入新文檔（直接寫入 plainHTML，唔等 fetch），
+                // 再讀 health.json ranking_fresh.last_batch_date 更新日期（管線恢復後日期自動跟）
+                replaceHtmlCallback: function (plainHTML) {
+                    var shellBar = document.getElementById('ranking-stale-banner');
+                    var bar = shellBar ? shellBar.outerHTML : '';
+                    var text = shellBar ? shellBar.textContent : '';
+                    var html = plainHTML;
+                    if (bar) {
+                        var m = /<body[^>]*>/i.exec(html);
+                        html = m
+                            ? html.slice(0, m.index + m[0].length) + bar + html.slice(m.index + m[0].length)
+                            : bar + html;
+                    }
+                    document.write(html);
+                    document.close();
+                    if (!bar) return;
+                    fetch('./home/health.json', { cache: 'no-cache' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (h) {
+                            var d = h && h._meta && h._meta.detail && h._meta.detail.ranking_fresh
+                                && h._meta.detail.ranking_fresh.last_batch_date;
+                            var el = document.getElementById('ranking-stale-banner');
+                            if (!d || !el) return;
+                            el.textContent = text.replace(/\d{4}-\d{2}-\d{2}/, d);
+                        })
+                        .catch(function () {});
+                },
                 clearLocalStorageCallback: null,
             };
 
